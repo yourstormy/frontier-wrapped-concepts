@@ -65,17 +65,30 @@ button, input { font: inherit; color: inherit; }
 .vnav { position: fixed; z-index: 100; right: 24px; top: 22px; display: flex; gap: 2px; padding: 4px;
   background: rgba(24,24,24,.88); border: 1px solid #2c2c2c; backdrop-filter: blur(8px);
   font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
-.vnav a { padding: 7px 10px; color: #8a8a8a; text-decoration: none; white-space: nowrap; }
+.vnav a { display:grid; place-items:center; min-width:26px; min-height:28px; color:#aaa; text-decoration:none; white-space:nowrap; }
 .vnav a:hover { color: #fff; }
 .vnav a.on { background: #fff; color: #000; }
 html.shot .vnav { display: none; }
+
+/* Fit nine review links beside the lockup without covering the artwork. */
+@media (min-width:901px) and (max-width:1450px) {
+  .title h1, .title .yr {font-size:min(80px, calc(6.35vw - 8px)); letter-spacing:-.02em;}
+  .form-wrap {max-width:calc(100% - 112px);}
+}
+@media (min-width:901px) and (max-width:1510px) {
+  html:not(.shot) .form-side .lockup {margin-right:clamp(0px, calc(752px - 50vw), 276px);}
+}
+@media (min-width:901px) and (max-width:980px) {
+  .vnav a {min-width:24px;}
+}
+@media (min-width:901px) and (max-height:639px) {body{overflow-y:auto;}}
 
 @media (max-width: 900px) {
   body { overflow: auto; }
   .frame { flex-direction: column; height: auto; min-height: 0; }
   .half { flex: none; }
   .art { height: 78svh; min-height: 520px; }
-  .title h1, .title .yr { font-size: 10.6vw; letter-spacing: -.02em; }
+  .title h1, .title .yr { font-size: min(80px, calc(12vw - 11px)); letter-spacing: -.02em; }
   .title .lbl br { display: none; }
   .title .lbl { max-width: 52%; text-align: right; }
   .title .row { flex-direction: row; }
@@ -87,6 +100,8 @@ html.shot .vnav { display: none; }
   .fld input { font-size: 17px; }
   .plus { position: static; flex: none; }
   .privacy { position: static; margin-top: 8px; }
-  .vnav { position: absolute; top: auto; right: 12px; bottom: 12px; }
+  html:not(.shot) .frame {padding-top:60px;}
+  .vnav {position:absolute; top:8px; right:12px; left:12px; max-width:420px; margin:auto; padding:2px;}
+  .vnav a {flex:1; min-height:36px;}
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .001ms !important; } }

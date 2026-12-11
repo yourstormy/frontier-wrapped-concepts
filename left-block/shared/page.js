@@ -106,6 +106,11 @@ function mount({ key, gl = false } = {}) {
   const $ = s => document.querySelector(s);
   const input = $('[data-input]'), fld = $('[data-fld]'), msg = $('[data-msg]'), chips = $('[data-chips]'), cta = $('[data-cta]');
   const wallets = [];
+  const narrow = matchMedia('(max-width: 420px)');
+  const defaultHint = input.placeholder;
+  const fitHint = () => { input.placeholder = narrow.matches ? 'Wallet address' : defaultHint; };
+  narrow.addEventListener('change', fitHint);
+  fitHint();
   const say = t => { msg.textContent = t || ''; msg.classList.toggle('show', !!t); fld.classList.toggle('err', !!t); };
   const render = () => {
     chips.innerHTML = wallets.map((w, i) => `<div class="chip"><span>${short(w)}</span><button type="button" data-rm="${i}" aria-label="Remove wallet">×</button></div>`).join('');
@@ -127,11 +132,23 @@ function mount({ key, gl = false } = {}) {
   cta.addEventListener('click', () => { if (cta.classList.contains('ready')) { commit(); cta.textContent = 'Scanning Solana…'; } });
 
   // review nav
-  const V = [['v1-lattice', 'V1', 'Lattice'], ['v2-starburst', 'V2', 'Starburst'], ['v3-tunnel', 'V3', 'Tunnel'], ['v4-snowfall', 'V4', 'Snowfall'], ['v5-stage', 'V5', 'Stage'], ['v6-showreel', 'V6', 'Showreel'], ['v7-candles', 'V7', 'Candles'], ['v8-liquidity', 'V8', 'Liquidity']];
+  const V = [
+    ['v1-lattice', 'V1', 'Lattice'],
+    ['v2-starburst', 'V2', 'Starburst'],
+    ['v3-tunnel', 'V3', 'Tunnel'],
+    ['v4-snowfall', 'V4', 'Snowfall'],
+    ['v5-stage', 'V5', 'Stage'],
+    ['v6-showreel', 'V6', 'Showreel'],
+    ['v7-candles', 'V7', 'Candles'],
+    ['v8-liquidity', 'V8', 'Liquidity'],
+    ['v9-market-replay', 'V9', 'Market Replay'],
+  ];
   const nav = document.createElement('nav');
   nav.className = 'vnav';
+  nav.setAttribute('aria-label', 'Graphic variants');
   nav.innerHTML = V.map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" title="${name}">${n}</a>`).join('');
   document.body.appendChild(nav);
+  nav.querySelector('.on')?.setAttribute('aria-current', 'page');
 
   const art = $('[data-art]');
   return { art, canvas: $('[data-canvas]'), gl: $('[data-gl]') };
