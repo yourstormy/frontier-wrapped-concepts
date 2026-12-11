@@ -70,16 +70,19 @@ button, input { font: inherit; color: inherit; }
 .vnav a.on { background: #fff; color: #000; }
 html.shot .vnav { display: none; }
 
-/* Fit nine review links beside the lockup without covering the artwork. */
+/* Fit the ten review links beside the lockup without covering the artwork. */
+.vnav a:last-child {min-width:30px;}
 @media (min-width:901px) and (max-width:1450px) {
   .title h1, .title .yr {font-size:min(80px, calc(6.35vw - 8px)); letter-spacing:-.02em;}
   .form-wrap {max-width:calc(100% - 112px);}
 }
-@media (min-width:901px) and (max-width:1510px) {
-  html:not(.shot) .form-side .lockup {margin-right:clamp(0px, calc(752px - 50vw), 276px);}
+@media (min-width:901px) and (max-width:1600px) {
+  html:not(.shot) .form-side .lockup {margin-right:clamp(0px, calc(810px - 50vw), 316px);}
 }
-@media (min-width:901px) and (max-width:980px) {
-  .vnav a {min-width:24px;}
+@media (min-width:901px) and (max-width:1030px) {
+  .vnav {gap:0; right:16px;}
+  .vnav a {min-width:23px;}
+  html:not(.shot) .form-side .lockup {margin-right: clamp(0px,calc(50vw - 180px),285px);}
 }
 @media (min-width:901px) and (max-height:639px) {body{overflow-y:auto;}}
 
@@ -102,6 +105,6 @@ html.shot .vnav { display: none; }
   .privacy { position: static; margin-top: 8px; }
   html:not(.shot) .frame {padding-top:60px;}
   .vnav {position:absolute; top:8px; right:12px; left:12px; max-width:420px; margin:auto; padding:2px;}
-  .vnav a {flex:1; min-height:36px;}
+  .vnav a {flex:1; min-width:0; min-height:36px;}
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .001ms !important; } }

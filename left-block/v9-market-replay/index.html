@@ -6,10 +6,15 @@
     <title>V9 Market Replay — Frontier Wrapped 2026</title>
     <link rel="stylesheet" href="../../shared/fonts.css" />
     <link rel="stylesheet" href="../shared/page.css" />
-    <link rel="stylesheet" href="replay.css" />
+    <link rel="stylesheet" href="../shared/market/replay.css" />
   </head>
   <body>
-    <div id="ft-market-replay" lang="en" aria-label="Frontier Wrapped 2026, SOL market replay">
+    <div
+      id="ft-market-replay"
+      data-variant="v9-market-replay"
+      lang="en"
+      aria-label="Frontier Wrapped 2026, SOL market replay"
+    >
       <div class="ft-art">
         <div class="ft-readout">
           <div class="ft-market"><strong>SOL / USD</strong><span>1D</span></div>
@@ -17,13 +22,7 @@
           <div class="ft-detail"></div>
         </div>
         <div class="ft-actions">
-          <button
-            class="ft-reset"
-            type="button"
-            hidden
-            aria-label="Reset view and return to the market tour"
-            title="Reset view (Home)"
-          >
+          <button class="ft-reset" type="button" hidden aria-label="Reset view" title="Reset view (Home)">
             <svg
               width="16"
               height="16"
@@ -57,9 +56,9 @@
           class="ft-scene"
           tabindex="0"
           role="application"
-          aria-label="SOL price helix. Drag or use the arrow keys to orbit. Scroll, pinch or use plus and minus to zoom. Shift and drag to pan. Select two candles to measure a move. Space toggles motion and Home resets the view."
+          aria-label="SOL price ring. Drag or use the arrow keys to orbit. Scroll, pinch or use plus and minus to zoom. Shift and drag to pan. Select two candles to measure a move. Home resets the view."
         ></canvas>
-        <div class="ft-guide"><span class="ft-help"></span><span class="ft-scale"></span></div>
+        <div class="ft-move"><span class="ft-delta"></span><span class="ft-period"></span></div>
       </div>
       <div class="ft-picker">
         <div class="ft-range">
@@ -71,7 +70,7 @@
           <div class="ft-price ft-entry">
             <span><span class="ft-prefix"></span><time></time></span><strong></strong>
           </div>
-          <div class="ft-move"><span class="ft-delta"></span><span class="ft-period"></span></div>
+          <div class="ft-guide"><span class="ft-help"></span><span class="ft-scale"></span></div>
           <div class="ft-price ft-exit">
             <span><span class="ft-prefix"></span><time></time></span><strong></strong>
           </div>
@@ -81,7 +80,7 @@
     </div>
     <script src="../shared/page.js"></script>
     <script src="../../assets/three.bundle.js"></script>
-    <script src="orbit.js"></script>
-    <script src="replay.js"></script>
+    <script src="../shared/market/orbit.js"></script>
+    <script src="../shared/market/replay.js"></script>
   </body>
 </html>

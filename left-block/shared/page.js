@@ -142,6 +142,7 @@ function mount({ key, gl = false } = {}) {
     ['v7-candles', 'V7', 'Candles'],
     ['v8-liquidity', 'V8', 'Liquidity'],
     ['v9-market-replay', 'V9', 'Market Replay'],
+    ['v10-market-helix', 'V10', 'Market Helix'],
   ];
   const nav = document.createElement('nav');
   nav.className = 'vnav';

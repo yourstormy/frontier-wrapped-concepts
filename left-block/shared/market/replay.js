@@ -1,9 +1,11 @@
-// SOL/USD market helix. The time ruler and both projections share one UTC range.
+// SOL/USD ring and helix. The time ruler and both projections share one UTC range.
 (() => {
   'use strict';
   const root = document.getElementById('ft-market-replay'),
     $ = (s) => root.querySelector(s);
-  const ui = window.FTPage.mount({ key: 'v9-market-replay' });
+  const key = root.dataset.variant,
+    ring = key === 'v9-market-replay';
+  const ui = window.FTPage.mount({ key });
   ui.canvas.replaceWith(root);
   const art = $('.ft-art'),
     scene = $('.ft-scene'),
@@ -398,14 +400,16 @@
     [276, 317, 'Autumn sell-off'],
   ];
 
-  const initial = !reduced.matches && !window.FTPage.isShot;
+  const initial = !ring && !reduced.matches && !window.FTPage.isShot;
   let episode = 3,
     [a, b] = moments[episode],
     tour = initial,
     cursor = initial ? a + 11 : b,
     hold = 0,
     clock = 0,
-    dayAngle = a + 17,
+    dayAngle = (a + b) / 2,
+    focusDay = cursor,
+    focusPrice = data[cursor][3] / 100,
     turn = null,
     custom = false,
     anchor = -1,
@@ -442,7 +446,7 @@
     prices = days.map((_, i) => money(i));
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
-  const orbit = window.createMarketOrbit(data, dates, months, mono);
+  const orbit = window.createMarketOrbit(data, dates, months, mono, ring);
   orbit.view.copy(orbit.autoPose(dayAngle, 0));
   const show = (node, value) => {
     if (node.textContent !== value) node.textContent = value;
@@ -462,9 +466,36 @@
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     return [c, box.width, box.height];
   }
+  function autoLens(immediate = false) {
+    if (!w || !h || ring) return;
+    const {
+      zoom: z,
+      x,
+      y,
+    } = orbit.framing(w, h, focusDay, focusPrice, clock, orbit.autoPose(dayAngle, clock));
+    // Frame each end of a cut separately. The last-to-first transition
+    // must not sweep the whole year backwards through the camera.
+    if (turn) {
+      const previous = orbit.framing(w, h, turn.day, turn.price, clock, orbit.autoPose(dayAngle, clock));
+      targetZoom = z * (1 - 0.24 * Math.sin(Math.PI * turn.blend) ** 2);
+      targetX = ((previous.x + (x - previous.x) * turn.blend) * targetZoom) / z;
+      targetY = ((previous.y + (y - previous.y) * turn.blend) * targetZoom) / z;
+    } else {
+      targetZoom = z;
+      targetX = x;
+      targetY = y;
+    }
+    if (immediate) {
+      zoom = targetZoom;
+      panX = targetX;
+      panY = targetY;
+    }
+  }
   function resize() {
+    const first = !w;
     [ctx, w, h] = setup(scene);
     [rctx, rw, rh] = setup(ruler);
+    if (first || tour) autoLens(true);
     if (w > 0 && rw > 0) render();
   }
   const line = (c, x, y, X, Y, col, width = 1) => {
@@ -525,11 +556,28 @@
       to = selecting ? Math.max(anchor, other) : b;
     const head = selecting ? to : cursor,
       day = Math.floor(head);
-    orbit.draw(ctx, w, h, { zoom, panX, panY, flat, from, to, head, over });
+    orbit.draw(ctx, w, h, {
+      zoom,
+      panX,
+      panY,
+      flat,
+      from,
+      to,
+      head,
+      over,
+      free: dirty || custom || selecting,
+    });
     track(from, to, head);
     show(delta, closeChange(from, day));
-    const caption = selecting ? 'Select dates' : custom ? 'Your range' : moments[episode][2];
-    show(period, w < 370 ? day - from + 'd change' : caption + ' · ' + (day - from) + 'd');
+    const caption = custom ? 'Your range' : moments[episode][2];
+    show(
+      period,
+      selecting
+        ? 'Pick end date'
+        : ring || w < 370
+          ? day - from + 'd change'
+          : caption + ' · ' + (day - from) + 'd',
+    );
     function price(el, prefix, i) {
       show(el.querySelector('strong'), prices[i]);
       show(el.querySelector('.ft-prefix'), prefix + ' · ');
@@ -554,7 +602,11 @@
           usd.format(close / 100);
     }
     show(detail, info);
-    const hint = touch ? 'Drag to orbit · Pinch to zoom' : 'Drag to orbit · Scroll to zoom';
+    const hint = ring
+      ? 'Drag to rotate'
+      : touch
+        ? 'Drag to orbit · Pinch to zoom'
+        : 'Drag to orbit · Scroll to zoom';
     show(
       guide,
       selecting
@@ -563,13 +615,18 @@
           ? 'Select two candles'
           : unwrapped
             ? 'Drag to move dates'
-            : zoom > 1.4
+            : zoom > 1.4 && !tour
               ? touch
                 ? 'Two fingers to pan'
                 : 'Shift + drag to pan'
               : hint,
     );
     show(scale, unwrapped ? '1D' : zoom.toFixed(2) + '×');
+    if (!ring && reduced.matches) {
+      show(reset.querySelector('span'), 'Reset view');
+      reset.setAttribute('aria-label', 'Reset view');
+    }
+    if (ring) root.classList.toggle('free-camera', dirty || unwrapped || custom || selecting || resetting);
     art.classList.toggle('inspecting', over >= 0);
     art.classList.toggle('picking', selecting);
     art.classList.toggle('moving', !!drag?.moved);
@@ -589,7 +646,11 @@
     button.setAttribute('aria-pressed', String(unwrapped));
     button.setAttribute(
       'aria-label',
-      unwrapped ? 'Rewrap the year into a helix' : 'Unwrap the year into a flat chart',
+      unwrapped
+        ? ring
+          ? 'Rewrap the year into a ring'
+          : 'Rewrap the year into a helix'
+        : 'Unwrap the year into a flat chart',
     );
   }
   function active() {
@@ -607,23 +668,31 @@
     clock += dt;
     if (turn) {
       turn.ms += dt;
-      const t = clamp(0, 1, turn.ms / 1100);
-      dayAngle = turn.start + (turn.end - turn.start) * t * t * (3 - 2 * t);
+      const t = clamp(0, 1, turn.ms / 2450),
+        v = t * t * t * (10 - 15 * t + 6 * t * t);
+      dayAngle = turn.start + (turn.end - turn.start) * v;
+      turn.blend = v;
       if (t === 1) turn = null;
     } else if (cursor < b) {
-      cursor = Math.min(b, cursor + ((b - a) * dt) / Math.max(5200, (b - a) * 185));
-      dayAngle += (a + (b - a) * 0.36 + (cursor - a) * 0.38 - dayAngle) * (1 - Math.exp(-dt / 400));
-    } else if ((hold += dt) > 2200) {
+      cursor = Math.min(b, cursor + ((b - a) * dt) / Math.max(6000, (b - a) * 212));
+      const chase = 1 - Math.exp(-dt / 520);
+      dayAngle += ((a + b) * 0.5 + (cursor - (a + b) * 0.5) * 0.68 - dayAngle) * chase;
+      focusDay += (cursor - focusDay) * (1 - Math.exp(-dt / 280));
+      focusPrice += (data[Math.floor(cursor)][3] / 100 - focusPrice) * chase;
+    } else if ((hold += dt) > 2100) {
       episode = (episode + 1) % moments.length;
       [a, b] = moments[episode];
       cursor = a;
       hold = 0;
-      const end = a + (b - a) * 0.36;
+      const end = a + (b - a) * 0.16;
       dayAngle += Math.round((end - dayAngle) / 136) * 136;
-      turn = { start: dayAngle, end, ms: 0 };
+      turn = { start: dayAngle, end, day: focusDay, price: focusPrice, ms: 0, blend: 0 };
+      focusDay = a;
+      focusPrice = data[a][3] / 100;
       sync();
     }
     orbit.view.copy(orbit.autoPose(dayAngle, clock));
+    autoLens(true);
   }
   function tick(now) {
     frame = 0;
@@ -693,7 +762,13 @@
     anchor = -1;
     hold = 0;
     resetting = true;
-    tour = !window.FTPage.isShot && !reduced.matches && !custom;
+    tour = !ring && !window.FTPage.isShot && !reduced.matches && !custom;
+    if (!ring) {
+      focusDay = cursor;
+      focusPrice = data[Math.floor(cursor)][3] / 100;
+      dayAngle = (a + b) * 0.5 + (cursor - (a + b) * 0.5) * 0.68;
+      autoLens();
+    }
     if (custom) cursor = b;
     dirty = false;
     refresh();
@@ -708,14 +783,27 @@
     sync();
     refresh();
   }
+  function focusSelection(i) {
+    if (unwrapped) return;
+    dayAngle = ring ? (a + b) / 2 : i;
+    resetting = true;
+    if (ring) {
+      targetX = targetY = 0;
+    } else {
+      const frame = orbit.framing(w, h, i, data[i][3] / 100, clock, orbit.autoPose(i, clock));
+      pan((frame.x * targetZoom) / frame.zoom, (frame.y * targetZoom) / frame.zoom);
+    }
+  }
   function moveTo(mid, len = b - a) {
     const left = clamp(0, end - len, Math.round(mid - len / 2));
     manual(left, left + len);
+    focusSelection(Math.round((a + b) / 2));
   }
   function setPoint(k, value) {
     const t = Math.round(value);
     if (k === 0) manual(clamp(0, b - 1, t), b);
     else manual(a, clamp(a + 1, end, t));
+    focusSelection(k ? b : a);
   }
   function handlesAt(i) {
     return 10 + ((rw - 20) * i) / end;
@@ -725,7 +813,7 @@
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
   function pan(x, y) {
-    const bound = Math.max(0.08, (targetZoom - 1) * 0.5 + 0.12);
+    const bound = Math.max(0.08, (targetZoom - 1) * 0.5 + 0.14);
     targetX = clamp(-bound, bound, x);
     targetY = clamp(-bound, bound, y);
     refresh();
@@ -738,7 +826,7 @@
     targetZoom = next;
     // Keep the ray through the pointer fixed while the field of view changes.
     const dx = x / w - 0.5,
-      dy = (y - (w < 475 ? 13 : 15)) / h - 0.5;
+      dy = ring ? y / h - 0.448 : (y - (w < 475 ? 13 : 15)) / h - 0.5;
     pan(dx + (targetX - dx) * ratio, dy + (targetY - dy) * ratio);
   }
   scene.addEventListener(
@@ -929,7 +1017,7 @@
     if (custom || anchor >= 0) {
       custom = false;
       [a, b] = moments[episode];
-      cursor = b;
+      cursor = ring || reduced.matches ? b : a;
       sync();
     }
     home();

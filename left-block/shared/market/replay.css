@@ -286,3 +286,44 @@
     display: none;
   }
 }
+
+/* The original ring keeps its percentage inside the negative space. During
+   manual orbit the number docks below the ruler so it never covers a candle. */
+#ft-market-replay[data-variant='v9-market-replay'] .ft-scene {
+  mask-image: none;
+}
+#ft-market-replay[data-variant='v9-market-replay'] .ft-move {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  padding: 8px;
+  color: #fff;
+}
+#ft-market-replay[data-variant='v9-market-replay'] .ft-delta {
+  font-size: clamp(25px, 6.55cqw, 47px);
+}
+#ft-market-replay[data-variant='v9-market-replay'] .ft-guide {
+  position: static;
+  display: grid;
+  text-align: center;
+  justify-content: center;
+  gap: 4px;
+}
+#ft-market-replay[data-variant='v9-market-replay'] .ft-scale {
+  display: none;
+}
+#ft-market-replay[data-variant='v9-market-replay'].free-camera .ft-move {
+  top: calc(100% + 68px);
+  transform: translate(-50%, -50%);
+  padding: 0;
+}
+#ft-market-replay[data-variant='v9-market-replay'].free-camera .ft-delta {
+  font-size: clamp(17px, 3.3cqw, 24px);
+}
+#ft-market-replay[data-variant='v9-market-replay'].free-camera .ft-guide {
+  visibility: hidden;
+}
+#ft-market-replay[data-variant='v10-market-helix'] .ft-scene {
+  mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 96%);
+}

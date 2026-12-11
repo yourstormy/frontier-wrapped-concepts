@@ -1,6 +1,6 @@
 // A perspective, depth-sorted renderer. Geometry lives in world space;
 // labels and the fine reticle stay in screen space at every magnification.
-window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono) {
+window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono, ring) {
   'use strict';
   const { Vector3, Quaternion, Euler, Matrix4, PerspectiveCamera } = window.FTThree.THREE;
   const axisX = new Vector3(1, 0, 0),
@@ -15,7 +15,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
   const mix = (a, b, t) => a + (b - a) * t;
   const TAU = 2 * Math.PI,
     last = data.length - 1,
-    daysPerTurn = 136;
+    daysPerTurn = ring ? 365 : 136;
   const maxV = Math.max(...data.map((d) => d[4]));
   const lime = '#bbff3d';
   const ref = data.map(([open, high, low, close, vol], i) => {
@@ -33,15 +33,41 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
       up: close >= open,
     };
   });
+  // Both shots use the same lens and date basis. V9 maps price to height;
+  // V10 maps price to radius and advances one pitch every 136 days.
   function autoPose(day, time) {
+    if (ring) return tmp.setFromEuler(euler.set(0.475, (-day * TAU) / 365, 0.205, 'ZXY'));
     return tmp.setFromEuler(
       euler.set(
-        0.51 + 0.135 * Math.sin(time * 0.00021),
-        (-day * TAU) / daysPerTurn,
-        -1.045 + 0.09 * Math.cos(time * 0.00018),
+        0.79 + 0.39 * Math.sin(time * 0.00024 + 0.16),
+        (-day * TAU) / daysPerTurn + 0.47 * Math.sin(time * 0.00034 - 0.9),
+        -0.97 + 0.53 * Math.sin(time * 0.00022 - 0.14),
         'ZXY',
       ),
     );
+  }
+  const spot = new Vector3();
+  const pitch = 1.18,
+    dist = 6.9;
+  function lens(w, h) {
+    return ring ? Math.min(w * 0.399, h * 0.495) : Math.min(w * 0.239, (h - (w < 475 ? 82 : 91)) * 0.268);
+  }
+  // Frame a smoothed close, rather than letting individual wicks shake the camera.
+  // The animated offset is expressed in the same units as manual pan, so grabbing
+  // the chart mid-flight doesn't jump to a different orbit centre.
+  function framing(w, h, day, price, time, rotation) {
+    const z = 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
+    const angle = (day * TAU) / daysPerTurn,
+      radius = 0.72 + (price - 45) * 0.0069;
+    spot
+      .set(Math.sin(angle) * radius, ((day - last / 2) / daysPerTurn) * pitch, Math.cos(angle) * radius)
+      .applyQuaternion(rotation);
+    const k = (lens(w, h) * z * dist) / (dist - spot.z);
+    return {
+      zoom: z,
+      x: (-spot.x * k) / w + 0.11 * Math.sin(0.00036 * time - 0.48),
+      y: (spot.y * k) / h + 0.08 * Math.cos(0.00039 * time) - 0.03,
+    };
   }
   function rotate(dx, dy, dz = 0) {
     view.premultiply(tmp.setFromAxisAngle(axisY, dx));
@@ -49,7 +75,8 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
     view.premultiply(tmp.setFromAxisAngle(axisZ, dz));
     view.normalize();
   }
-  let targets = [];
+  let targets = [],
+    calloutSide = 1;
   function nearest(x, y, radius = 15) {
     let index = -1,
       min = radius * radius;
@@ -65,19 +92,17 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
     }
     return index;
   }
-  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over }) {
+  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over, free }) {
     const small = w < 475,
       normal = 1 - flat;
-    const avail = h - (small ? 82 : 91);
-    const r = Math.min(w * (w < 335 ? 0.206 : 0.231), avail * 0.268),
-      midY = h * 0.5 + (small ? 13 : 15);
+    const r = lens(w, h),
+      midY = ring ? h * 0.448 : h * 0.5 + (small ? 13 : 15);
     const magnify = 1 + (zoom - 1) * normal;
     const density = clamp(0, 1, (magnify - 1) / 2.4);
-    const pitch = 1.18;
-    const dist = 6.9;
-    camera.position.z = dist;
+    const distance = ring ? 3.7 : dist;
+    camera.position.z = distance;
     camera.aspect = w / h;
-    camera.fov = (2 * Math.atan(h / (2 * r * dist * magnify)) * 180) / Math.PI;
+    camera.fov = (2 * Math.atan(h / (2 * r * distance * magnify)) * 180) / Math.PI;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     model.makeRotationFromQuaternion(view);
@@ -91,6 +116,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
       chartH = h - chartTop - 72;
     const priceY = (p) => chartTop + (chartH * (155 - p)) / 108;
     const priceR = (p) => 0.72 + (p - 45) * 0.0069;
+    const floor = ring ? 0.735 : 0.545;
     const strip = ref.map((d) => {
       const { i, s, c: cos, level } = d,
         y = level * pitch;
@@ -103,15 +129,17 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
         vz = cos * m[2] - s * m[10];
       const fx = flatLeft + (flatWidth * i) / last;
       function point(rad, tan = 0, z = 0, fy = priceY(45 + (rad - 0.72) / 0.0069)) {
-        const depth = uz * rad + vz * tan + m[6] * (y + z),
-          scale = focal / (dist - depth);
+        const radius = ring ? 1 + z : rad,
+          height = ring ? (rad - 1.065) * 0.93 : y + z;
+        const depth = uz * radius + vz * tan + m[6] * height,
+          scale = focal / (distance - depth);
         return {
           x: mix(
-            originX + (ux * rad + vx * tan + m[4] * (y + z)) * scale,
-            fx + ((tan * flatWidth) / last) * 25,
+            originX + (ux * radius + vx * tan + m[4] * height) * scale,
+            fx + ((tan * flatWidth) / last) * (ring ? 65 : 25),
             flat,
           ),
-          y: mix(originY - (uy * rad + vy * tan + m[5] * (y + z)) * scale, fy, flat),
+          y: mix(originY - (uy * radius + vy * tan + m[5] * height) * scale, fy, flat),
           z: depth,
           scale,
         };
@@ -128,8 +156,9 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
         lo,
         hi,
         depth,
-        uz,
+        uz: ring ? m[6] : uz,
         vz,
+        normalZ: ring ? uz : m[6],
         focus: i >= from && i <= to,
         lit: i >= from && i <= head,
       };
@@ -139,7 +168,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
     c.clearRect(0, 0, w, h);
     c.save();
     c.beginPath();
-    c.rect(0, 0, w, h - 24);
+    c.rect(0, 0, w, h - (ring ? 0 : 24));
     c.clip();
     function line(a, b, color, width, alpha = 1) {
       if (alpha <= 0.002) return;
@@ -188,28 +217,35 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
       }
     }
     for (const { i, point, depth, focus, lit } of strip) {
-      const intensity = 0.2 + 0.8 * depth;
+      const intensity = ring ? 0.08 + 0.92 * depth ** 1.6 : 0.2 + 0.8 * depth;
       if (i < last && normal > 0.001) {
         const next = strip[i + 1].point;
-        for (const radius of [0.545, 0.7, 1.49]) {
+        for (const radius of ring ? [floor, 1.49] : [floor, 0.7, 1.49]) {
           line(
             point(radius),
             next(radius),
             '#ccc',
             0.75,
-            normal * intensity * (radius === 0.545 ? 0.32 : 0.17),
+            normal * intensity * (radius === floor ? 0.32 : 0.17),
           );
         }
-        if (magnify > 1.18)
+        if (ring || magnify > 1.18)
           for (const price of [60, 90, 120, 150]) {
             const radius = priceR(price);
-            line(point(radius), next(radius), '#aaa', 0.7, density * intensity * 0.34 * normal);
+            line(
+              point(radius),
+              next(radius),
+              '#aaa',
+              0.7,
+              (ring ? 0.29 : density * 0.34) * intensity * normal,
+            );
           }
       }
       const month = !!months[i],
         major = month || i % 7 === 0;
       const color = lit ? lime : focus ? '#94b550' : '#ddd';
-      const power = (month ? 0.38 : major ? 0.21 : 0.095) * (focus ? 1.5 : 1) * intensity;
+      const power =
+        (ring && !month ? 0.14 : 1) * (month ? 0.38 : major ? 0.21 : 0.095) * (focus ? 1.5 : 1) * intensity;
       line(point(0.71), point(1.49), color, 0.8, normal * power + flat * (month ? 0.17 : 0));
       line(
         point(1.49),
@@ -222,19 +258,45 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
     }
     // Connect only the selected closes, leaving the rest of the year as candles.
     for (let i = from; i < Math.floor(head); i++) line(strip[i].p, strip[i + 1].p, lime, 1.08, 0.4 * normal);
+    let fadeBack = ring && flat === 0 && !free;
     for (const q of sorted) {
+      if (fadeBack && q.p.z >= 0) {
+        fadeBack = false;
+        // Keep the far side of the cylinder behind the return readout.
+        const fog = c.createRadialGradient(
+          w * 0.5,
+          h * 0.44,
+          0,
+          w * 0.5,
+          h * 0.44,
+          Math.min(w * 0.29, h * 0.39),
+        );
+        fog.addColorStop(0, '#0d0d0d');
+        fog.addColorStop(0.54, 'rgba(13,13,13,.97)');
+        fog.addColorStop(1, 'rgba(13,13,13,0)');
+        c.globalAlpha = 1;
+        c.fillStyle = fog;
+        c.fillRect(0, 0, w, h);
+      }
+
       const { d, i, point, p, depth, hi, lo, uz, vz, lit, focus } = q;
       const inspect = i === over,
         up = d.up;
       const ink = inspect ? '#fff' : lit ? lime : focus ? '#9ac959' : up ? '#fafafa' : '#b4b6b7';
-      const power = inspect ? 1 : focus ? 0.88 + depth * 0.12 : 0.24 + 0.76 * Math.sqrt(depth);
+      const power = inspect
+        ? 1
+        : focus
+          ? 0.88 + depth * 0.12
+          : ring
+            ? 0.13 + 0.87 * clamp(0, 1, (p.z + 1) * 0.56 + flat)
+            : 0.24 + 0.76 * Math.sqrt(depth);
       const scale = p.scale,
         volBase = priceY(47) + 8;
       line(
-        point(0.545, 0, 0, volBase),
-        point(0.545 + d.volume * 0.12, 0, 0, volBase + 22 * d.volume),
+        point(floor, 0, 0, volBase),
+        point(floor + d.volume * (ring ? 0.104 : 0.12), 0, 0, volBase + 22 * d.volume),
         ink,
-        mix(Math.max(0.8, 0.0105 * scale), Math.max(0.7, (flatWidth / last) * 0.68), flat),
+        mix(Math.max(0.8, (ring ? 0.008 : 0.0105) * scale), Math.max(0.7, (flatWidth / last) * 0.68), flat),
         power * (lit ? 0.73 : 0.42),
       );
       if (p.x < -scale * 0.45 || p.x > w + scale * 0.45 || p.y < -scale * 0.45 || p.y > h + scale * 0.45)
@@ -242,13 +304,13 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
       line(lo, hi, ink, mix(Math.max(0.9, scale * 0.004), 0.8, flat), power);
       // Three visible sides of a rectangular prism. Its footprint stays proportional
       // to one day of arc, including when the helix is viewed end-on or inverted.
-      const barWidth = (0.013 - density * 0.003) * priceR(d.p),
-        thickness = 0.008;
+      const barWidth = ring ? 0.0063 : (0.013 - density * 0.003) * priceR(d.p),
+        thickness = ring ? 0.005 : 0.008;
       const r0 = priceR(Math.min(d.o, d.p)),
         r1 = Math.max(r0 + 0.006, priceR(Math.max(d.o, d.p)));
       const u = uz > 0 ? r1 : r0,
         t = vz > 0 ? barWidth : -barWidth,
-        z = m[6] > 0 ? thickness : -thickness;
+        z = q.normalZ > 0 ? thickness : -thickness;
       const light = lit ? '#dbff91' : focus ? '#bde280' : '#fff';
       const shade = lit ? '#76a52b' : focus ? '#4d6d31' : '#777d81';
       face([point(r0, -t, z), point(r0, t, z), point(r1, t, z), point(r1, -t, z)], ink, power);
@@ -275,7 +337,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
         p.x > w - pad ||
         p.y < 65 ||
         (over >= 0 && p.x < 164 && p.y < 125) ||
-        p.y > h - 35 ||
+        p.y > h - (ring ? 10 : 35) ||
         (flat < 0.5 && strip.some((q) => Math.abs(q.p.x - p.x) < pad && Math.abs(q.p.y - p.y) < 11)) ||
         occupied.some((q) => Math.abs(q.x - p.x) < q.pad + pad && Math.abs(q.y - p.y) < 19)
       )
@@ -293,10 +355,11 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
     } else {
       for (const q of sorted.slice().reverse()) {
         if (!months[q.i] || q.depth < 0.2) continue;
-        const p = q.point(1.65);
+        if (ring && q.p.z < 0.48) continue;
+        const p = q.point(ring ? 0.679 : 1.65);
         place(p, months[q.i], q.focus ? lime : '#ddd', normal * (0.46 + 0.54 * q.depth));
       }
-      if (density > 0.08)
+      if (!ring && density > 0.08)
         for (const q of sorted.slice().reverse()) {
           if (q.depth < 0.55) continue;
           if (q.i % 7 === 0 && !months[q.i])
@@ -311,7 +374,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
       const q = strip[index],
         p = q.p;
       c.setLineDash([2, 3]);
-      line(q.point(0.54), p, color, 1, alpha);
+      line(q.point(floor), p, color, 1, alpha);
       c.setLineDash([]);
       dot(p, 5.2, '#0d0d0d', alpha);
       dot(p, 4, color, alpha);
@@ -336,12 +399,46 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono)
       dot(p, 4.2, '#0d0d0d');
       dot(p, 3, '#fff');
     }
+    // The trade follows the actual UTC closes. A short leader keeps its value
+    // legible as the camera crosses other turns of the spiral.
+    if (!ring && over < 0 && flat < 0.1 && to > from) {
+      const i = Math.floor(head),
+        text =
+          dates[i] +
+          '  ' +
+          (data[i][3] / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+      const p = {
+        x: mix(strip[i].p.x, strip[Math.min(i + 1, last)].p.x, head - i),
+        y: mix(strip[i].p.y, strip[Math.min(i + 1, last)].p.y, head - i),
+      };
+      if (p.x > w - 147) calloutSide = -1;
+      else if (p.x < 147) calloutSide = 1;
+      const direction = calloutSide;
+      const endX = p.x + direction * (small ? 18 : 26),
+        endY = p.y + (p.y < h * 0.45 ? 1 : -1) * (small ? 23 : 34);
+      if (
+        p.y > 42 &&
+        p.y < h - 39 &&
+        p.x > 8 &&
+        p.x < w - 8 &&
+        endY > 63 &&
+        endY < h - 36 &&
+        endX + direction * 102 > 5 &&
+        endX + direction * 102 < w - 5
+      ) {
+        line(p, { x: endX, y: endY }, '#f6f6f6', 0.85, 0.7);
+        c.globalAlpha = 0.89;
+        c.fillStyle = '#0d0d0d';
+        c.fillRect(direction > 0 ? endX + 1 : endX - (small ? 99 : 108), endY - 9, small ? 100 : 109, 18);
+        label({ x: endX + direction * 5, y: endY }, text, '#fff', 1, direction < 0 ? 'right' : 'left');
+      }
+    }
     if (over >= 0) {
       const q = strip[over];
-      line(q.point(0.54), q.point(1.52), '#fff', 0.85, 0.79);
+      line(q.point(floor), q.point(1.52), '#fff', 0.85, 0.79);
       marker(over, 'white', 1);
     }
     c.restore();
   }
-  return { view, autoPose, rotate, nearest, draw };
+  return { view, autoPose, rotate, nearest, draw, framing };
 };
