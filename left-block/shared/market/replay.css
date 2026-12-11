@@ -34,7 +34,7 @@
   --ink: #0d0d0d;
   --acid: #bbff3d;
   --muted: #aaa;
-  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --data-font: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   --display: 'ABC Schengen A', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   position: relative;
   isolation: isolate;
@@ -79,7 +79,7 @@
   position: absolute;
   z-index: 3;
   top: clamp(12px, 3cqw, 22px);
-  font: 500 clamp(11px, 1.86cqw, 13px) / 1.35 var(--mono);
+  font: 500 clamp(11px, 1.86cqw, 13px) / 1.35 var(--data-font);
 }
 #ft-market-replay .ft-readout {
   left: 20px;
@@ -175,7 +175,7 @@
 }
 #ft-market-replay .ft-period,
 #ft-market-replay .ft-price {
-  font: 400 clamp(11px, 1.8cqw, 13px) / 1.2 var(--mono);
+  font: 400 clamp(11px, 1.8cqw, 13px) / 1.2 var(--data-font);
 }
 #ft-market-replay .ft-period {
   color: var(--muted);
@@ -187,7 +187,7 @@
   color: var(--muted);
 }
 #ft-market-replay .ft-price strong {
-  font: 500 clamp(14px, 2.4cqw, 17px) / 1.18 var(--mono);
+  font: 500 clamp(14px, 2.4cqw, 17px) / 1.18 var(--data-font);
   color: #f6f6f6;
 }
 #ft-market-replay .ft-picker {
@@ -277,4 +277,68 @@
 
 #ft-market-replay[data-variant='v10-market-helix'] .ft-scene {
   mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
+}
+
+/* Light variants put the title and live readouts over the same full-frame plot. */
+.art.art-light {
+  --market-paper: #dcdcdd;
+  --difference-text: #fff;
+  background: var(--market-paper);
+  isolation: isolate;
+}
+.art-light .title {
+  position: absolute;
+  z-index: 1;
+  bottom: clamp(16px, 2.3vw, 32px);
+  margin: 0;
+  color: var(--difference-text);
+  mix-blend-mode: difference;
+}
+.art-light .title :is(.yr, .lbl, .lbl span) {
+  color: inherit;
+}
+#ft-market-replay[data-appearance='light'] {
+  --ink: var(--market-paper);
+  --data-font: var(--display);
+  color-scheme: light;
+}
+#ft-market-replay[data-appearance='light'] .ft-art :is(.ft-readout, .ft-actions, .ft-price, .ft-move) {
+  color: var(--difference-text);
+  mix-blend-mode: difference;
+  background: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#ft-market-replay[data-appearance='light'] .ft-art
+  :is(.ft-market strong, .ft-market span, .ft-quote, .ft-detail, .ft-actions button,
+      .ft-price strong, .ft-price .ft-prefix, .ft-delta, .ft-period) {
+  color: var(--difference-text);
+}
+@media (hover: hover) {
+  #ft-market-replay[data-appearance='light'] .ft-actions button:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.24em;
+  }
+}
+#ft-market-replay[data-appearance='light'] :is(.ft-actions button, .ft-scene):focus-visible {
+  outline: 2px solid #303030;
+  outline-offset: -3px;
+}
+#ft-market-replay[data-appearance='light'] .ft-actions button:focus-visible {
+  outline-color: var(--difference-text);
+}
+.market-light :is(.note, .privacy, .chip, .vnav) {
+  font-family: inherit;
+}
+@media (max-width: 900px) {
+  /* The heading provides a page-scroll surface while the plot handles gestures. */
+  .art-light .title {
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+}
+@media (max-width: 360px) {
+  .art-light .title {
+    inset-inline: 12px;
+  }
 }

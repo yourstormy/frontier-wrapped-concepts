@@ -4,9 +4,68 @@
   const root = document.getElementById('ft-market-replay'),
     $ = (s) => root.querySelector(s);
   const key = root.dataset.variant,
-    ring = key === 'v9-market-replay';
+    light = root.dataset.appearance === 'light',
+    ring = key === 'v9-market-replay' || root.dataset.geometry === 'ring';
   const ui = window.FTPage.mount({ key });
   ui.canvas.replaceWith(root);
+  if (light) {
+    ui.art.classList.add('art-light');
+    document.body.classList.add('market-light');
+    root.innerHTML = `
+    <div class="ft-art">
+      <div class="ft-readout">
+        <div class="ft-market"><strong>SOL / USD</strong><span>1D</span></div>
+        <div class="ft-quote">Coinbase · 2026</div>
+        <div class="ft-detail"></div>
+      </div>
+      <div class="ft-actions">
+        <button class="ft-reset" type="button" hidden aria-label="Return to the automatic market tour">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M3 10a9 9 0 1 1 1.8 8M3 4v6h6" /></svg
+          ><span>Auto view</span>
+        </button>
+        <button
+          type="button"
+          class="ft-unroll"
+          aria-label="Unwrap the year into a flat chart"
+          aria-pressed="false"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M12 2v4m0 4v4m0 4v4M8 12H2l4-4m-4 4 4 4m10-4h6l-4-4m4 4-4 4" /></svg
+          ><span>Unwrap</span>
+        </button>
+      </div>
+      <canvas
+        class="ft-scene"
+        tabindex="0"
+        role="application"
+        aria-label="SOL price ${ring ? 'ring' : 'helix'}. Drag or use the arrow keys to orbit. Scroll, pinch or use plus and minus to zoom. Shift and drag to pan. Select two candles to measure a move. Space toggles motion and Home resets the view."
+      ></canvas>
+      <div class="ft-price ft-entry">
+        <span><span class="ft-prefix"></span><time></time></span><strong></strong>
+      </div>
+      <div class="ft-price ft-exit">
+        <span><span class="ft-prefix"></span><time></time></span><strong></strong>
+      </div>
+      <div class="ft-move"><span class="ft-delta"></span><span class="ft-period"></span></div>
+    </div>
+    <span class="ft-sr" role="status" aria-live="polite"></span>`;
+  }
+  const title = light ? ui.art.querySelector('.title') : null;
   const art = $('.ft-art'),
     scene = $('.ft-scene'),
     meter = $('.ft-range'),
@@ -18,7 +77,9 @@
     move = $('.ft-move'),
     delta = $('.ft-delta'),
     period = $('.ft-period'),
-    mono = getComputedStyle(root).getPropertyValue('--mono');
+    style = getComputedStyle(root),
+    typeface = style.getPropertyValue('--data-font').trim(),
+    background = style.getPropertyValue('--ink').trim();
   const [entry, exit] = root.querySelectorAll('input'),
     [labelA, labelB] = root.querySelectorAll('.ft-price');
   // Coinbase Exchange, SOL-USD, daily UTC. [open, high, low, close] in cents, volume in SOL.
@@ -444,6 +505,7 @@
     rctx,
     rw,
     rh,
+    titleInset = 0,
     handles = [];
   const pointers = new Map();
   const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
@@ -452,7 +514,7 @@
     prices = days.map((_, i) => money(i));
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
-  const orbit = window.createMarketOrbit(data, dates, months, mono, ring);
+  const orbit = window.createMarketOrbit(data, dates, months, typeface, ring, light ? background : null);
   // Compose the user's orientation with the moving shot. The offset lives in
   // screen coordinates, so the next trade can orbit without levelling the camera.
   const offset = orbit.view.clone();
@@ -507,9 +569,12 @@
   function resize() {
     const first = !w;
     [ctx, w, h] = setup(scene);
-    [rctx, rw, rh] = setup(ruler);
+    if (ruler) [rctx, rw, rh] = setup(ruler);
+    if (title) {
+      titleInset = Math.ceil(scene.getBoundingClientRect().bottom - title.getBoundingClientRect().top);
+    }
     if (first || (tour && !resetting)) autoLens(true);
-    if (w > 0 && rw > 0) render();
+    if (w > 0 && (!ruler || rw > 0)) render();
   }
   const line = (c, x, y, X, Y, col, width = 1) => {
     c.beginPath();
@@ -591,13 +656,14 @@
       over,
       fade,
       reveal,
+      titleInset,
     });
     [labelA, labelB, move].forEach((node, i) => {
       const { x, y } = labels[i];
       node.style.opacity = String(fade * (i ? reveal : 1));
       node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
     });
-    track(from, to, head);
+    if (rctx) track(from, to, head);
     show(delta, closeChange(from, day));
     const caption = custom ? 'Your range' : moments[episode][2];
     show(
@@ -636,14 +702,16 @@
     const auto = (custom || anchor >= 0 || paused) && canPlay();
     show(reset.querySelector('span'), auto ? 'Auto view' : 'Reset view');
     reset.setAttribute('aria-label', auto ? 'Return to the automatic market tour' : 'Reset view');
-    entry.max = b - 1;
-    exit.min = a + 1;
-    for (const [el, i] of [
-      [entry, a],
-      [exit, b],
-    ]) {
-      el.value = i;
-      el.setAttribute('aria-valuetext', dates[i] + ' ' + prices[i]);
+    if (entry && exit) {
+      entry.max = b - 1;
+      exit.min = a + 1;
+      for (const [el, i] of [
+        [entry, a],
+        [exit, b],
+      ]) {
+        el.value = i;
+        el.setAttribute('aria-valuetext', dates[i] + ' ' + prices[i]);
+      }
     }
     show(button.querySelector('span'), unwrapped ? 'Rewrap' : 'Unwrap');
     button.setAttribute('aria-pressed', String(unwrapped));
@@ -1033,36 +1101,38 @@
     e.preventDefault();
     refresh();
   });
-  meter.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !e.isPrimary) return;
-    const { x } = position(e, meter),
-      dist = handles.map((xx) => Math.abs(xx - x)),
-      k = dist[0] < dist[1] ? 0 : 1;
-    meter.setPointerCapture(e.pointerId);
-    const mode = dist[k] < 14 ? k : -1;
-    if (mode === -1 && (x < handles[0] || x > handles[1])) moveTo(((x - 10) * end) / (rw - 20));
-    rangeDrag = { id: e.pointerId, x, a, b, mode };
-    refresh();
-  });
-  meter.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== rangeDrag?.id) return;
-    const d = rangeDrag,
-      by = ((position(e, meter).x - d.x) * end) / (rw - 20);
-    if (d.mode < 0) moveTo((d.a + d.b) / 2 + by, d.b - d.a);
-    else setPoint(d.mode, (d.mode ? d.b : d.a) + by);
-  });
-  function finishRange(e) {
-    if (rangeDrag?.id !== e.pointerId) return;
-    rangeDrag = null;
-    announce();
-    refresh();
+  if (meter) {
+    meter.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      const { x } = position(e, meter),
+        dist = handles.map((xx) => Math.abs(xx - x)),
+        k = dist[0] < dist[1] ? 0 : 1;
+      meter.setPointerCapture(e.pointerId);
+      const mode = dist[k] < 14 ? k : -1;
+      if (mode === -1 && (x < handles[0] || x > handles[1])) moveTo(((x - 10) * end) / (rw - 20));
+      rangeDrag = { id: e.pointerId, x, a, b, mode };
+      refresh();
+    });
+    meter.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== rangeDrag?.id) return;
+      const d = rangeDrag,
+        by = ((position(e, meter).x - d.x) * end) / (rw - 20);
+      if (d.mode < 0) moveTo((d.a + d.b) / 2 + by, d.b - d.a);
+      else setPoint(d.mode, (d.mode ? d.b : d.a) + by);
+    });
+    function finishRange(e) {
+      if (rangeDrag?.id !== e.pointerId) return;
+      rangeDrag = null;
+      announce();
+      refresh();
+    }
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      meter.addEventListener(name, finishRange);
+    [entry, exit].forEach((input, k) => {
+      input.addEventListener('input', () => setPoint(k, Number(input.value)));
+      input.addEventListener('change', announce);
+    });
   }
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    meter.addEventListener(name, finishRange);
-  [entry, exit].forEach((input, k) => {
-    input.addEventListener('input', () => setPoint(k, Number(input.value)));
-    input.addEventListener('change', announce);
-  });
   document.addEventListener('focusin', refresh);
   document.addEventListener('focusout', refresh);
   document.addEventListener('keydown', (e) => {
@@ -1115,7 +1185,13 @@
     visible = record.isIntersecting;
     visibility();
   }).observe(root);
-  new ResizeObserver(resize).observe(art);
+  const observer = new ResizeObserver(resize);
+  observer.observe(art);
+  if (title) {
+    observer.observe(title);
+    // A static canvas still needs to redraw when its embedded font arrives.
+    document.fonts?.load('12px ' + typeface).then(refresh);
+  }
   sync();
   resize();
   refresh();
