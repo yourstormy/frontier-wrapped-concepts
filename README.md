@@ -5,9 +5,9 @@ Live: https://frontier-wrapped-flow-review.vercel.app
 - `/` — board of six hero concepts (01–06)
 - `/left-block/` — graphic variants for the left block of the chosen layout (V1–V10)
 - [V9 Market Replay](left-block/v9-market-replay/index.html) — the year on one 3D ring, with price mapped to height. The camera follows the same five market moves as V10. Entry stays on the opening candle, Close follows the replay until Exit, and the return uses the latest completed daily close.
-- [V10 Market Helix](left-block/v10-market-helix/index.html) — the camera moves between five historical price moves on a helix. The trade keeps playing while you rotate or zoom.
+- [V10 Market Helix](left-block/v10-market-helix/index.html) — the camera moves between five historical price moves on a helix. Entry, running close, exit and return follow the helix in screen space as the view rotates or zooms.
 
-Hover slows the motion to 28%. Rotation, pan and zoom carry over across trades. Reset view or Home restores the automatic framing. Choosing a custom range holds that comparison until reset. Both use the same data and renderer in `left-block/shared/market/`. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. Twist with two fingers to roll. Select two candles or adjust the date handles to compare closes. Unwrap switches to the annual chart.
+Hover slows the motion to 28%. Rotation, pan and zoom carry over across trades. Reset view or Home restores the automatic framing. Choosing a range shows its full result, then loops the selected dates. Auto view resumes the five market moves with the current camera offsets. Both use the same data and renderer in `left-block/shared/market/`. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. Twist with two fingers to roll. Select two candles or adjust the date handles to compare closes. Unwrap switches to the annual chart.
 
 With the chart focused, use the arrow keys to rotate, Shift + arrows to pan, + and − to zoom, and Home to reframe. Space toggles motion in V9 and V10. The date sliders also accept keyboard input. Reduced motion starts with a still view and disables inertia.
 

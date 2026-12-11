@@ -96,8 +96,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
     view.premultiply(tmp.setFromAxisAngle(axisZ, dz));
     view.normalize();
   }
-  let targets = [],
-    calloutSide = 1;
+  let targets = [];
   function nearest(x, y, radius = 15) {
     let index = -1,
       min = radius * radius;
@@ -369,17 +368,22 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
     // The leader and its text use the exact same projected close. Spread
     // nearby labels before clamping the pair, even if both dates coincide.
     const occupied = [];
-    let labels;
-    if (ring) {
+    function projectLabels() {
       const priceHalf = clamp(52, 0.09 * w, 62);
       const inset = priceHalf + 8;
       // The percentage lives inside the arc, on a smaller concentric ring.
-      const center = strip[Math.round((from + to) / 2)].point(1.25, 0, -0.74);
-      const summaryHalf = clamp(68, w * 0.155, 113);
-      const safeTop = 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal;
+      const center = ring
+        ? strip[Math.round((from + to) / 2)].point(1.25, 0, -0.74)
+        : at(head - Math.min(8, (head - from) * 0.5), 0.72);
+      const summaryHalf = clamp(ring || w < 370 ? 68 : 88, w * 0.155, 113);
+      const safeTop = ring ? 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal : small ? 88 : 108;
+      // On the helix the centre of the entire range can be several turns
+      // offscreen. Follow the inner edge near the active candle instead.
+      const sx = ring ? center.x : mix(live.x, center.x, 0.65);
+      const sy = ring ? center.y : mix(live.y, center.y, 0.32) - clamp(80, h * 0.22, 132);
       const summary = {
-        x: clamp(summaryHalf + 8, w - summaryHalf - 8, mix(center.x, w / 2, flat)),
-        y: clamp(safeTop, h - 115, mix(center.y, h * 0.31, flat)),
+        x: clamp(summaryHalf + 8, w - summaryHalf - 8, mix(sx, w / 2, flat)),
+        y: clamp(safeTop, h - 115, mix(sy, h * 0.31, flat)),
       };
       // Leave a corridor around both markers as the selected arc turns
       // vertical. Taper the clearance outside the text bounds to avoid jumps.
@@ -393,8 +397,8 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
       const projected = endpoints.map(({ p, point }, k) => {
         const edge = point(0.68);
         const side = k ? 1 : -1;
-        let x = mix(p.x, edge.x, 0.62) + side * (small ? 14 : 26);
-        const y = clamp(summary.y + 72, h - 30, Math.max(p.y + 50, edge.y + 28));
+        let x = ring ? mix(p.x, edge.x, 0.62) + side * (small ? 14 : 26) : p.x + side * (inset + 16);
+        const y = clamp(summary.y + 72, h - 30, ring ? Math.max(p.y + 50, edge.y + 28) : p.y + 54);
         // Slide outward only where the label would cover the selected trace.
         for (let i = from; i <= to; i++) {
           const q = strip[i].p;
@@ -414,7 +418,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
         start.x = mid - gap / 2;
         end.x = mid + gap / 2;
       }
-      labels = [...projected, summary];
+      const labels = [...projected, summary];
       labels.forEach((pos, k) => {
         const pad = k === 2 ? summaryHalf : priceHalf;
         const height = k === 2 ? 30 : 17;
@@ -422,13 +426,20 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
       });
       projected.forEach((pos, k) => {
         const p = endpoints[k].p;
-        if (p.x < 0 || p.x > w || p.y < 0 || p.y > h || (k && from === to)) return;
-        const tip = { x: pos.x, y: pos.y + (pos.y >= p.y ? -23 : 23) };
+        if (k && from === to) return;
+        // A distant entry can leave the frame at high zoom. Keep the quote
+        // inside the crop and run its leader to the edge in that direction.
+        const dx = p.x - pos.x,
+          dy = p.y - pos.y;
+        const t = Math.min(1, (priceHalf - 4) / Math.abs(dx), 23 / Math.abs(dy));
+        const tip = { x: pos.x + dx * t, y: pos.y + dy * t };
         const opacity = fade * (k ? reveal : 1);
         line(p, tip, '#0d0d0d', 2.5, 0.78 * opacity);
         line(p, tip, lime, 0.9, 0.8 * opacity);
       });
+      return labels;
     }
+    const labels = projectLabels();
     function place(p, text, color, alpha) {
       const pad = text.length * 3.65 + 5;
       if (
@@ -487,37 +498,6 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
       dot(live, 8, lime, 0.22);
       dot(live, 4.2, '#0d0d0d');
       dot(live, 3, '#fff');
-    }
-    // The trade follows the actual UTC closes. A short leader keeps its value
-    // legible as the camera crosses other turns of the spiral.
-    if (!ring && over < 0 && flat < 0.1 && to > from) {
-      const i = Math.floor(head),
-        text =
-          dates[i] +
-          '  ' +
-          (data[i][3] / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-      const p = live;
-      if (p.x > w - 147) calloutSide = -1;
-      else if (p.x < 147) calloutSide = 1;
-      const direction = calloutSide;
-      const endX = p.x + direction * (small ? 18 : 26),
-        endY = p.y + (p.y < h * 0.45 ? 1 : -1) * (small ? 23 : 34);
-      if (
-        p.y > 42 &&
-        p.y < h - 39 &&
-        p.x > 8 &&
-        p.x < w - 8 &&
-        endY > 63 &&
-        endY < h - 36 &&
-        endX + direction * 102 > 5 &&
-        endX + direction * 102 < w - 5
-      ) {
-        line(p, { x: endX, y: endY }, '#f6f6f6', 0.85, 0.7);
-        c.globalAlpha = 0.89;
-        c.fillStyle = '#0d0d0d';
-        c.fillRect(direction > 0 ? endX + 1 : endX - (small ? 99 : 108), endY - 9, small ? 100 : 109, 18);
-        label({ x: endX + direction * 5, y: endY }, text, '#fff', 1, direction < 0 ? 'right' : 'left');
-      }
     }
     if (over >= 0) {
       const q = strip[over];

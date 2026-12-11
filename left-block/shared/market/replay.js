@@ -13,8 +13,6 @@
     ruler = $('.ft-range canvas'),
     button = $('.ft-unroll'),
     reset = $('.ft-reset'),
-    guide = $('.ft-help'),
-    scale = $('.ft-scale'),
     quote = $('.ft-quote'),
     detail = $('.ft-detail'),
     move = $('.ft-move'),
@@ -420,6 +418,7 @@
     focusPrice = data[cursor][3] / 100,
     turn = null,
     custom = false,
+    preview = 0,
     anchor = -1,
     over = -1,
     unwrapped = false,
@@ -447,7 +446,6 @@
     rh,
     handles = [];
   const pointers = new Map();
-  const touch = matchMedia('(pointer: coarse)').matches;
   const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
   const days = data.map((_, i) => new Date(start + i * DAY));
   const dates = days.map((_, i) => date(i)),
@@ -574,8 +572,14 @@
     // Let the completed result rest, then introduce the next entry before
     // revealing its running return. Never interpolate prices between closes.
     const fade =
-      !ring || !tour ? 1 : turn ? clamp(0, 1, (turn.blend - 0.35) / 0.45) : clamp(0, 1, (2100 - hold) / 370);
-    const reveal = tour && ring ? clamp(0, 1, head - from) : 1;
+      !tour || selecting
+        ? 1
+        : preview
+          ? clamp(0, 1, preview / 200)
+          : turn
+            ? clamp(0, 1, (turn.blend - 0.35) / 0.45)
+            : clamp(0, 1, (2100 - hold) / 370);
+    const reveal = selecting ? Number(to !== from) : tour ? clamp(0, 1, head - from) : 1;
     const labels = orbit.draw(ctx, w, h, {
       zoom,
       panX,
@@ -588,23 +592,17 @@
       fade,
       reveal,
     });
-    if (ring) {
-      [labelA, labelB, move].forEach((node, i) => {
-        const { x, y } = labels[i];
-        node.style.opacity = String(fade * (i ? reveal : 1));
-        node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
-      });
-    }
+    [labelA, labelB, move].forEach((node, i) => {
+      const { x, y } = labels[i];
+      node.style.opacity = String(fade * (i ? reveal : 1));
+      node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+    });
     track(from, to, head);
     show(delta, closeChange(from, day));
     const caption = custom ? 'Your range' : moments[episode][2];
     show(
       period,
-      selecting
-        ? 'Pick end date'
-        : ring || w < 370
-          ? day - from + 'd change'
-          : caption + ' · ' + (day - from) + 'd',
+      selecting || ring || w < 370 ? day - from + 'd change' : caption + ' · ' + (day - from) + 'd',
     );
     function price(el, prefix, i) {
       show(el.querySelector('strong'), prices[i]);
@@ -630,29 +628,7 @@
           usd.format(close / 100);
     }
     show(detail, info);
-    const hint = ring
-      ? 'Drag to rotate'
-      : touch
-        ? 'Drag to orbit · Pinch to zoom'
-        : 'Drag to orbit · Scroll to zoom';
-    show(
-      guide,
-      selecting
-        ? 'Pick a second candle'
-        : over >= 0
-          ? 'Select two candles'
-          : unwrapped
-            ? 'Drag to move dates'
-            : zoom > 1.4 && !tour
-              ? touch
-                ? 'Two fingers to pan'
-                : 'Shift + drag to pan'
-              : hint,
-    );
-    show(scale, unwrapped ? '1D' : zoom.toFixed(2) + '×');
-
     art.classList.toggle('inspecting', over >= 0);
-    art.classList.toggle('picking', selecting);
     art.classList.toggle('moving', !!drag?.moved);
     reset.hidden = !(dirty || paused || anchor >= 0 || custom);
   }
@@ -683,39 +659,53 @@
   function active() {
     return (
       tour &&
-      (!drag || drag.moved) &&
+      (!drag || (drag.moved && !unwrapped)) &&
       !rangeDrag &&
       anchor < 0 &&
-      !document.activeElement?.matches('.form-side input,.ft-range input')
+      !document.activeElement?.matches('.form-side input')
     );
   }
-  function advance(dt) {
+  // Long user selections can span multiple turns. Follow the cursor rather
+  // than aiming the camera several months ahead of the active candle.
+  function cameraDay(day) {
+    const center = (a + b) / 2;
+    return day + clamp(-7, 7, (center - day) * 0.32);
+  }
+  function startReplay() {
+    cursor = a;
+    hold = 0;
+    const end = cameraDay(a);
+    const period = ring ? 365 : 136;
+    dayAngle += Math.round((end - dayAngle) / period) * period;
+    turn = { start: dayAngle, end, day: focusDay, price: focusPrice, ms: 0, blend: 0 };
+    focusDay = a;
+    focusPrice = data[a][3] / 100;
+    sync();
+  }
+  function advance(dt, elapsed) {
     clock += dt;
-    if (turn) {
-      turn.ms += dt;
-      const t = clamp(0, 1, turn.ms / 2450),
+    if (preview > 0) {
+      preview = Math.max(0, preview - elapsed);
+      if (!preview) startReplay();
+    } else if (turn) {
+      turn.ms += custom ? elapsed : dt;
+      const t = clamp(0, 1, turn.ms / (custom ? 1200 : 2450)),
         v = t * t * t * (10 - 15 * t + 6 * t * t);
       dayAngle = turn.start + (turn.end - turn.start) * v;
       turn.blend = v;
       if (t === 1) turn = null;
     } else if (cursor < b) {
-      cursor = Math.min(b, cursor + ((b - a) * dt) / Math.max(6000, (b - a) * 212));
+      cursor = Math.min(b, cursor + ((b - a) * dt) / clamp(custom ? 2400 : 6000, 24000, (b - a) * 212));
       const chase = 1 - Math.exp(-dt / 520);
-      dayAngle += ((a + b) * 0.5 + (cursor - (a + b) * 0.5) * 0.68 - dayAngle) * chase;
+      dayAngle += (cameraDay(cursor) - dayAngle) * chase;
       focusDay += (cursor - focusDay) * (1 - Math.exp(-dt / 280));
       focusPrice += (data[Math.floor(cursor)][3] / 100 - focusPrice) * chase;
     } else if ((hold += dt) > 2100) {
-      episode = (episode + 1) % moments.length;
-      [a, b] = moments[episode];
-      cursor = a;
-      hold = 0;
-      const end = a + (b - a) * 0.16;
-      const period = ring ? 365 : 136;
-      dayAngle += Math.round((end - dayAngle) / period) * period;
-      turn = { start: dayAngle, end, day: focusDay, price: focusPrice, ms: 0, blend: 0 };
-      focusDay = a;
-      focusPrice = data[a][3] / 100;
-      sync();
+      if (!custom) {
+        episode = (episode + 1) % moments.length;
+        [a, b] = moments[episode];
+      }
+      startReplay();
     }
   }
   function tick(now) {
@@ -736,7 +726,7 @@
     } else if (active()) {
       const speed = hover || drag ? 0.28 : 1;
       rate += (speed - rate) * (1 - Math.exp(-dt / 190));
-      advance(dt * rate);
+      advance(dt * rate, dt);
       orbit.view.copy(pose());
     }
     if (!drag && (vx || vy)) {
@@ -790,6 +780,7 @@
     paused = false;
     tour = false;
     turn = null;
+    preview = 0;
     resetting = false;
     dirty = true;
     vx = vy = 0;
@@ -807,50 +798,46 @@
     anchor = -1;
     hold = 0;
     resetting = true;
-    tour = canPlay() && !custom;
+    tour = canPlay();
     if (tour || !ring) {
       focusDay = cursor;
       focusPrice = data[Math.floor(cursor)][3] / 100;
-      dayAngle = (a + b) * 0.5 + (cursor - (a + b) * 0.5) * 0.68;
+      dayAngle = cameraDay(cursor);
       autoLens(false, pose());
     }
-    if (custom) cursor = b;
     dirty = false;
     sync();
     refresh();
   }
+  // Range editing suspends the clock only while the user is dragging.
+  // Show the full comparison first, then replay those same dates on a loop.
   function manual(left, right) {
-    takeControl();
     custom = true;
-    anchor = -1;
+    dirty = true;
+    anchor = over = -1;
+    vx = vy = hold = 0;
+    turn = null;
     a = left;
-    b = right;
-    cursor = b;
+    b = cursor = right;
+    focusDay = cursor;
+    focusPrice = data[cursor][3] / 100;
+    tour = canPlay() && !paused;
+    preview = 700;
+    dayAngle = cameraDay(cursor);
+    resetting = !unwrapped;
+    if (resetting) autoLens(false, pose());
+    else orbit.view.copy(pose());
     sync();
     refresh();
-  }
-  function focusSelection(i) {
-    if (unwrapped) return;
-    dayAngle = ring ? (a + b) / 2 : i;
-    resetting = true;
-    if (ring) {
-      targetX = shiftX;
-      targetY = shiftY;
-    } else {
-      const frame = orbit.framing(w, h, i, data[i][3] / 100, clock, pose());
-      pan((frame.x * targetZoom) / frame.zoom, (frame.y * targetZoom) / frame.zoom);
-    }
   }
   function moveTo(mid, len = b - a) {
     const left = clamp(0, end - len, Math.round(mid - len / 2));
     manual(left, left + len);
-    focusSelection(Math.round((a + b) / 2));
   }
   function setPoint(k, value) {
     const t = Math.round(value);
     if (k === 0) manual(clamp(0, b - 1, t), b);
     else manual(a, clamp(a + 1, end, t));
-    focusSelection(k ? b : a);
   }
   function handlesAt(i) {
     return 10 + ((rw - 20) * i) / end;
@@ -991,7 +978,7 @@
       const p = position(e),
         i = orbit.nearest(p.x, p.y, e.pointerType === 'touch' ? 19 : 14);
       if (i >= 0) {
-        takeControl();
+        vx = vy = 0;
         if (anchor < 0) {
           anchor = i;
           show($('.ft-sr'), dates[i] + ' selected. Pick a second candle.');
@@ -1064,11 +1051,14 @@
     if (d.mode < 0) moveTo((d.a + d.b) / 2 + by, d.b - d.a);
     else setPoint(d.mode, (d.mode ? d.b : d.a) + by);
   });
-  meter.addEventListener('lostpointercapture', () => {
+  function finishRange(e) {
+    if (rangeDrag?.id !== e.pointerId) return;
     rangeDrag = null;
     announce();
     refresh();
-  });
+  }
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    meter.addEventListener(name, finishRange);
   [entry, exit].forEach((input, k) => {
     input.addEventListener('input', () => setPoint(k, Number(input.value)));
     input.addEventListener('change', announce);
@@ -1091,20 +1081,32 @@
     announce();
   });
   reset.addEventListener('click', () => {
-    if (custom || anchor >= 0) {
-      custom = false;
+    if (custom && canPlay()) {
+      custom = paused = false;
+      vx = vy = 0;
+      tour = true;
+      anchor = -1;
+      preview = 0;
+      resetting = false;
       [a, b] = moments[episode];
-      cursor = reduced.matches ? b : a;
-      sync();
+      startReplay();
+      refresh();
+    } else {
+      if (custom || anchor >= 0) {
+        custom = false;
+        [a, b] = moments[episode];
+        cursor = reduced.matches ? b : a;
+      }
+      home();
     }
-    home();
     announce();
   });
   reduced.addEventListener('change', () => {
     if (reduced.matches) {
       takeControl();
       vx = vy = 0;
-    } else if (!custom && anchor < 0) home();
+    } else if (custom) manual(a, b);
+    else if (anchor < 0) home();
     sync();
     refresh();
   });
