@@ -9,7 +9,14 @@
     scene = $('.ft-scene'),
     meter = $('.ft-range'),
     ruler = $('.ft-range canvas'),
-    button = $('.ft-unroll');
+    button = $('.ft-unroll'),
+    play = $('.ft-play'),
+    quote = $('.ft-quote'),
+    detail = $('.ft-detail'),
+    delta = $('.ft-delta'),
+    period = $('.ft-period'),
+    move = $('.ft-move'),
+    mono = getComputedStyle(root).getPropertyValue('--mono');
   const [entry, exit] = root.querySelectorAll('input'),
     [labelA, labelB] = root.querySelectorAll('.ft-price');
   // Coinbase Exchange, SOL-USD, daily UTC. [open, high, low, close] in cents, volume in SOL.
@@ -380,9 +387,26 @@
     clamp = (a, b, v) => Math.min(b, Math.max(a, v));
   const settings = { angle: 12, depth: 1, accent: '#bbff3d', volume: true },
     reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let a = 227,
-    b = 267,
-    center = 247,
+  // Indices into the UTC series, in chronological order. A replay never
+  // interpolates the displayed price, only the sweep between daily bars.
+  const moments = [
+    [13, 35, 'Winter sell-off'],
+    [53, 74, 'March recovery'],
+    [156, 183, 'June rebound'],
+    [227, 267, 'Summer rally'],
+    [276, 317, 'Autumn sell-off'],
+  ];
+  const initial = !reduced.matches && !window.FTPage.isShot;
+  let episode = 3,
+    [a, b] = moments[episode],
+    playing = initial,
+    custom = false,
+    visible = true,
+    cursor = initial ? a + 8 : b,
+    hold = 0,
+    turn = null,
+    anchor = -1,
+    center = initial ? a + 12 : (a + b) / 2,
     flat = 0,
     unwrapped = false,
     drag = null,
@@ -405,9 +429,17 @@
     targetYaw = 0;
   const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
   const days = data.map((_, i) => new Date(start + i * DAY));
+  const dates = days.map((_, i) => date(i)),
+    prices = days.map((_, i) => money(i));
+  const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+  const monthStarts = Array.from({ length: 365 }, (_, i) => new Date(start + i * DAY).getUTCDate() === 1);
+  const show = (node, value) => {
+    if (node.textContent !== value) node.textContent = value;
+  };
+  const closeChange = (from, to) => percent.format(data[to][3] / data[from][3] - 1);
   const maxV = Math.max(...data.map((d) => d[4]));
   function announce() {
-    const label = date(a) + ' – ' + date(b) + ' 2026, SOL/USD ' + percent.format(data[b][3] / data[a][3] - 1);
+    const label = dates[a] + ' – ' + dates[b] + ' 2026, SOL/USD ' + closeChange(a, b);
     $('.ft-sr').textContent = label;
   }
   function setup(el) {
@@ -434,16 +466,16 @@
     c.stroke();
   };
   const shade = (k, alpha) => 'rgba(' + k + ',' + k + ',' + k + ',' + clamp(0, 1, alpha) + ')';
-  function track() {
+  function track(from, to, head) {
     const c = rctx,
-      x = (i) => 10 + ((rw - 20) * i) / end;
+      x = handlesAt;
     c.clearRect(0, 0, rw, rh);
-    handles = [x(a), x(b)];
+    handles = [x(from), x(to)];
     const [x1, x2] = handles,
       mid = rh * 0.5;
     c.fillStyle = settings.accent;
-    c.globalAlpha = 0.09;
-    c.fillRect(x1, mid - 12, x2 - x1, 24);
+    c.globalAlpha = 0.14;
+    c.fillRect(x1, mid - 12, x(head) - x1, 24);
     c.globalAlpha = 1;
     const step = rw > 480 ? 2 : 4;
     for (let i = 0; i <= end; i += step) {
@@ -456,10 +488,14 @@
         mid - hh,
         x(i),
         mid + hh,
-        i >= a && i <= b ? settings.accent : isMonth ? '#bbb' : '#5b5b5b',
+        i >= from && i <= to ? (i <= head ? settings.accent : '#718847') : isMonth ? '#bbb' : '#5b5b5b',
         isMonth ? 1.3 : 1,
       );
     }
+    if (head < to) {
+      line(c, x(head), mid - 15, x(head), mid + 15, '#fff', 1.8);
+    }
+    if (over >= 0) line(c, x(over), mid - 11, x(over), mid + 11, '#eee', 1);
     for (const [k, xx] of handles.entries()) {
       c.fillStyle = settings.accent;
       c.fillRect(xx - 3, mid - 13, 6, 26);
@@ -473,7 +509,14 @@
     }
   }
   function render() {
-    if (!w) return;
+    if (!w || !h) return;
+    const selecting = anchor >= 0,
+      other = over >= 0 ? over : anchor,
+      from = selecting ? Math.min(anchor, other) : a,
+      to = selecting ? Math.max(anchor, other) : b,
+      head = selecting ? to : cursor,
+      day = Math.floor(head),
+      sweeping = head < to;
     const c = ctx,
       acid = settings.accent,
       small = w < 490 || h < 390,
@@ -496,25 +539,37 @@
     const pscale = s * 1.795,
       arc = (i) => ((i - center - yaw) * tau) / 365;
     const smooth = flat * flat * (3 - 2 * flat);
-    function project(i, price) {
+    // Each day's projected prices lie on one straight wick. Reuse its
+    // origin & slope for the grid, volume, OHLC bars, and the playhead.
+    function basis(i) {
       const u = arc(i),
         z = ca(u),
         f = 1 / (1 - P * z),
+        d = (z - P) * f,
         px = si(u) * R * zm * f,
-        py = Y * (z - P) * f + (95 - price) * pscale * f;
-      const xx = cx + co * px - sn * py,
-        yy = cy + sn * px + co * py;
-      return [
-        xx + (w * (0.043 + ((small ? 0.867 : 0.898) * i) / end) - xx) * smooth,
-        yy + (h * (0.29 + (0.49 * (153 - price)) / 105) - yy) * smooth,
-      ];
+        py = Y * d,
+        k = pscale * f * (1 - smooth);
+      return {
+        x:
+          (cx + co * px - sn * py) * (1 - smooth) +
+          w * (0.043 + ((small ? 0.867 : 0.898) * i) / end) * smooth,
+        y: (cy + sn * px + co * py) * (1 - smooth) + h * (0.29 + (0.49 * (153 - 95)) / 105) * smooth,
+        dx: -sn * k,
+        dy: co * k + ((h * 0.49) / 105) * smooth,
+        d,
+      };
+    }
+    const axes = Array.from({ length: 365 }, (_, i) => basis(i));
+    function project(i, price) {
+      const axis = axes[i] || basis(i);
+      return [axis.x + (95 - price) * axis.dx, axis.y + (95 - price) * axis.dy];
     }
     function path(from, to, price, color, width, dash) {
       c.strokeStyle = color;
       c.lineWidth = width;
       c.setLineDash(dash || []);
       c.beginPath();
-      const count = Math.max(2, Math.ceil((to - from) * 1.4));
+      const count = Math.max(2, Math.ceil(to - from));
       for (let j = 0; j <= count; j++) {
         const [x, y] = project(from + (j * (to - from)) / count, price);
         if (j) c.lineTo(x, y);
@@ -523,11 +578,12 @@
       c.stroke();
       c.setLineDash([]);
     }
-    const depth = (i) => (ca(arc(i)) - P) / (1 - P * ca(arc(i)));
+    const depth = (i) => axes[i].d;
     // Draw the far arc first so front candles remain legible as the ring turns.
     const sorted = Array.from({ length: n }, (_, i) => i).sort((i, j) => depth(i) - depth(j));
     const front = (i) => smooth + (1 - smooth) * clamp(0, 1, (depth(i) + 0.24) / 1.24);
-    const range = (i) => i >= a && i <= b;
+    const range = (i) => i >= from && i <= to;
+    const passed = (i) => i >= from && i <= day;
     const points = Array.from({ length: n }, (_, i) => project(i, data[i][3] / 100));
     if (smooth < 0.995) {
       c.globalAlpha = 1 - smooth;
@@ -535,7 +591,7 @@
         path(0, end, price, shade(255, price === 48 ? 0.25 : 0.09), 0.8, price > 48 ? [1.5, 4] : []);
       }
       for (let i = 0; i < 365; i++) {
-        const first = new Date(start + i * DAY).getUTCDate() === 1,
+        const first = monthStarts[i],
           isMajor = first || i === end;
         if (isMajor) line(c, ...project(i, 47), ...project(i, 149), shade(240, 0.1 + front(i) * 0.1), 0.7);
         line(
@@ -552,8 +608,7 @@
       c.globalAlpha = smooth;
       for (const level of [60, 90, 120, 150]) path(0, end, level, '#353535', 0.7, [2, 4]);
       for (let i = 0; i < n; i++)
-        if (new Date(start + i * DAY).getUTCDate() === 1)
-          line(c, ...project(i, 46), ...project(i, 148), '#242424', 0.8);
+        if (monthStarts[i]) line(c, ...project(i, 46), ...project(i, 148), '#242424', 0.8);
       c.globalAlpha = 1;
     }
     if (settings.volume) {
@@ -565,7 +620,7 @@
           c,
           ...project(i, 48),
           ...project(i, 48 + len * (1 - 1.95 * smooth)),
-          range(i) ? acid : '#bcbcbc',
+          passed(i) ? acid : range(i) ? '#6c8442' : '#bcbcbc',
           Math.max(0.72, (1.48 + 1.72 * f) * (1 - smooth * 0.66) * s),
         );
       }
@@ -598,7 +653,7 @@
       const width =
         (1 - smooth) * Math.max(1.06, (1.72 + 3.29 * Math.max(0, d) + 0.52 * Math.pow(vol / maxV, 0.3)) * s) +
         smooth * Math.max(0.8, s * 1.33);
-      const k = focus ? acid : up ? '#f5f5f5' : '#a7a7a7';
+      const k = passed(i) ? acid : focus ? '#7d994a' : up ? '#f5f5f5' : '#a7a7a7';
       c.globalAlpha = i === over ? 1 : focus ? 0.92 + 0.08 * f : 0.48 + 0.5 * f;
       line(c, hx, hy, lx, ly, k, Math.max(0.9, width * 0.25));
       const len = Math.hypot(x - ox, y - oy),
@@ -628,7 +683,50 @@
     }
     sorted.forEach(candle);
     c.globalAlpha = 1;
-    if (over >= 0 && !drag && over !== a && over !== b) {
+    if (sweeping && !turn) {
+      // Scan the recording plane from the wick to the volume band.
+      const trail = Math.min(5, head - from);
+      const mix = head - day;
+      const high = (data[day][1] * (1 - mix) + data[day + 1][1] * mix) / 100;
+      const cap = Math.min(151, high + 8) * (1 - smooth) + 148 * smooth;
+      for (let j = 0; j < 10; j++) {
+        const t = head - trail * (1 - j / 10);
+        c.beginPath();
+        for (const [x, y] of [
+          project(t, cap),
+          project(t + trail / 10, cap),
+          project(t + trail / 10, 48),
+          project(t, 48),
+        ])
+          c.lineTo(x, y);
+        c.closePath();
+        c.fillStyle = 'rgba(187,255,61,' + (0.012 + j * 0.012) + ')';
+        c.fill();
+      }
+      const [x, y] = points[day].map((p, k) => p + (points[day + 1][k] - p) * mix);
+      line(c, ...project(head, cap), ...project(head, 48), 'rgba(187,255,61,.65)', 1);
+      c.beginPath();
+      c.arc(x, y, clamp(8, 13, 13 * s), 0, tau);
+      c.fillStyle = 'rgba(187,255,61,.17)';
+      c.fill();
+      c.beginPath();
+      c.arc(x, y, clamp(3, 4.5, 4.5 * s), 0, tau);
+      c.fillStyle = '#fff';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#0d0d0d';
+      c.stroke();
+    }
+    if (over >= 0 && !drag && !selecting) {
+      c.setLineDash([2, 3]);
+      line(
+        c,
+        ...project(over, (data[over][1] / 100 + 8) * (1 - smooth) + 148 * smooth),
+        ...project(over, 48),
+        '#ccc',
+        0.9,
+      );
+      c.setLineDash([]);
       const [x, y] = points[over];
       c.beginPath();
       c.arc(x, y, 4, 0, tau);
@@ -639,7 +737,7 @@
       c.fill();
     }
     const fontSize = clamp(11, 12.5, 12 * s);
-    c.font = fontSize + 'px ' + getComputedStyle(root).getPropertyValue('--mono');
+    c.font = fontSize + 'px ' + mono;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     let lastX = -200,
@@ -657,6 +755,7 @@
         x += clamp(-15, 15, (x - w / 2) * 0.078);
         y = Math.min(h - 9, y + (small ? 4 : 1));
       }
+      if (unwrapped) x = Math.max(18, x);
       if (x < 18 || x > w - 18 || y > h - 8 || placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 32))
         continue;
       if (unwrapped && x - lastX < 32) continue;
@@ -677,16 +776,31 @@
       }
       c.globalAlpha = 1;
     }
-    const pct = percent.format(data[b][3] / data[a][3] - 1);
-    $('.ft-delta').textContent = pct;
-    $('.ft-period').textContent = b - a + 'd change';
+    const caption = custom ? 'Your range' : moments[episode][2];
+    show(delta, closeChange(from, day));
+    show(
+      period,
+      selecting
+        ? 'Pick a second candle'
+        : over >= 0 && !drag
+          ? 'Select two candles'
+          : caption + ' · ' + (day - from) + 'd',
+    );
+    // Fade the influence of nearby highs at the edge of the readout.
+    // A hard cutoff makes the title jump as a single tall wick rotates past.
     let base = h * 0.445;
-    for (const { x, y, i } of pick)
-      if (depth(i) > 0.25 && Math.abs(x - w * 0.5) < w * 0.145) base = Math.min(base, y - (small ? 35 : 51));
+    const clear = clamp(39, 59, w * 0.089);
+    for (const { x, i } of pick) {
+      if (depth(i) < 0.25) continue;
+      const dist = Math.max(0, Math.abs(x - w * 0.5) - clear * 1.35);
+      const [, highY] = project(i, data[i][1] / 100);
+      base = Math.min(base, highY - clear + (dist * dist) / clear);
+    }
     base = clamp(h * 0.292, h * 0.445, base);
-    $('.ft-move').style.top = base * (1 - smooth) + h * (small ? 0.196 : 0.151) * smooth + 'px';
-    $('.ft-move').style.left = 50 + smooth * (small ? 2 : 0) + '%';
-    function pin(i, sign, el) {
+    const offset = base * (1 - smooth) + h * (small ? 0.196 : 0.151) * smooth;
+    move.style.transform = 'translate(-50%,calc(-50% + ' + offset + 'px))';
+    function pin(i, faded = false) {
+      c.globalAlpha = faded ? 0.48 : 1;
       const [x, y] = points[i],
         dot = clamp(3.6, 5, 5 * s);
       const [bx, by] = project(i, 48);
@@ -707,60 +821,160 @@
       const [qx, qy] = project(i, 45);
       line(c, bx, by, qx, qy, acid, 2);
       marks.push({ x, y });
-      el.querySelector('strong').textContent = money(i);
-      el.querySelector('span').textContent = (sign < 0 ? 'Entry · ' : 'Exit · ') + date(i);
+      c.globalAlpha = 1;
     }
-    pin(a, -1, labelA);
-    pin(b, 1, labelB);
-    $('.ft-quote').textContent = over >= 0 && !drag ? date(over) + ' · ' + money(over) : 'Coinbase · 2026';
-    entry.value = a;
-    exit.value = b;
-    entry.setAttribute('aria-valuetext', date(a) + ' ' + money(a));
-    exit.setAttribute('aria-valuetext', date(b) + ' ' + money(b));
-    button.querySelector('span').textContent = unwrapped ? 'Rewrap' : 'Unwrap';
+    pin(from);
+    if (to !== from) pin(to, sweeping);
+    function price(el, prefix, i) {
+      show(el.querySelector('strong'), prices[i]);
+      show(el.querySelector('.ft-prefix'), prefix + ' · ');
+      show(el.querySelector('time'), dates[i]);
+    }
+    price(labelA, 'Entry', from);
+    price(labelB, sweeping ? 'Close' : 'Exit', day);
+    const inspect = over >= 0 && !drag;
+    show(quote, inspect ? dates[over] + ' · ' + prices[over] : 'Coinbase · 2026');
+    show(detail, inspect ? 'Vol ' + volumes.format(data[over][4]) + ' SOL' : '');
+    art.classList.toggle('inspecting', inspect);
+    art.classList.toggle('picking', selecting);
+    track(from, to, head);
+  }
+  function syncControls() {
+    entry.max = b - 1;
+    exit.min = a + 1;
+    for (const [el, i] of [
+      [entry, a],
+      [exit, b],
+    ]) {
+      el.value = i;
+      el.setAttribute('aria-valuetext', dates[i] + ' ' + prices[i]);
+    }
+    show(button.querySelector('span'), unwrapped ? 'Rewrap' : 'Unwrap');
     button.setAttribute('aria-pressed', String(unwrapped));
     button.setAttribute(
       'aria-label',
       unwrapped ? 'Rewrap the year into an orbit' : 'Unwrap the year into a flat chart',
     );
-    track();
+    play.classList.toggle('playing', playing);
+    play.title = playing ? 'Pause replay' : 'Play replay';
+    play.setAttribute('aria-label', play.title);
+  }
+  function chooseEpisode(direction) {
+    episode = (episode + direction + moments.length) % moments.length;
+    [a, b] = moments[episode];
+    custom = false;
+    anchor = over = -1;
+    hold = 0;
+    targetYaw = desiredTilt = 0;
+    cursor = playing ? a : b;
+    const target = follow();
+    // Travel across the Dec/Jan seam instead of reversing a whole year.
+    center += Math.round((target - center) / 365) * 365;
+    if (reduced.matches || unwrapped) {
+      center = target;
+      turn = null;
+    } else {
+      turn = {
+        start: center,
+        target,
+        elapsed: 0,
+        duration: Math.min(960, 390 + Math.abs(target - center) * 5),
+      };
+    }
+    syncControls();
+    refresh();
+  }
+  function follow() {
+    const mid = (a + b) / 2;
+    if (reduced.matches || custom) return mid;
+    return mid + ((cursor - a) / (b - a) - 0.5) * Math.min(27, b - a);
+  }
+  function running() {
+    return (
+      playing &&
+      !drag &&
+      anchor < 0 &&
+      over < 0 &&
+      !document.activeElement?.matches('.form-side input, .ft-range input')
+    );
+  }
+  function advance(dt) {
+    if (cursor < b) {
+      const duration = clamp(Math.min(4600, (b - a) * 440), 20000, (b - a) * 165);
+      cursor = Math.min(b, cursor + ((b - a) * dt) / duration);
+    } else {
+      hold += dt;
+      if (hold >= 2100) {
+        if (custom) {
+          cursor = a;
+          hold = 0;
+        } else chooseEpisode(1);
+      }
+    }
   }
   function step(now) {
     frame = 0;
-    const dt = clamp(1, 48, now - prev || 16);
+    if (!visible || document.hidden) return;
+    const dt = prev ? clamp(0, 80, now - prev) : 0;
     prev = now;
-    const at = (a + b) / 2,
-      to = Number(unwrapped);
+    const active = running();
+    if (turn) {
+      turn.elapsed += dt;
+      const t = reduced.matches ? 1 : Math.min(1, turn.elapsed / turn.duration);
+      center = turn.start + (turn.target - turn.start) * t * t * (3 - 2 * t);
+      if (t === 1) turn = null;
+    } else if (active) advance(dt);
+    const to = Number(unwrapped),
+      at = anchor >= 0 || over >= 0 || turn ? center : follow();
     const approach = (v, target, rate) =>
-      Math.abs(target - v) < 0.001 || reduced.matches
+      Math.abs(target - v) < 0.002 || reduced.matches
         ? target
         : v + (target - v) * (1 - Math.exp(-dt / rate));
-    center = approach(center, at, drag ? 26 : 90);
+    center = approach(center, at, drag ? 26 : 110);
     flat = approach(flat, to, 125);
-    tilt = approach(tilt, desiredTilt, 95);
-    yaw = approach(yaw, targetYaw, 95);
+    tilt = approach(tilt, desiredTilt, 115);
+    yaw = approach(yaw, targetYaw, 115);
     render();
-    if (center !== at || flat !== to || tilt !== desiredTilt || yaw !== targetYaw) refresh();
+    if (turn || active || center !== at || flat !== to || tilt !== desiredTilt || yaw !== targetYaw)
+      refresh();
+    else prev = 0;
   }
   function refresh() {
-    if (!frame) frame = requestAnimationFrame(step);
+    if (!frame && visible && !document.hidden) frame = requestAnimationFrame(step);
+  }
+  function visibility() {
+    prev = 0;
+    if (!visible || document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else refresh();
+  }
+  function manual(startDay, lastDay) {
+    a = startDay;
+    b = lastDay;
+    anchor = over = -1;
+    cursor = b;
+    hold = 0;
+    custom = true;
+    playing = false;
+    turn = null;
+    syncControls();
+    refresh();
   }
   function moveTo(cent, len = b - a) {
-    a = clamp(0, end - len, Math.round(cent - len / 2));
-    b = a + len;
-    refresh();
+    const left = clamp(0, end - len, Math.round(cent - len / 2));
+    manual(left, left + len);
   }
   function setPoint(k, value) {
     const t = Math.round(value);
-    if (k === 0) a = clamp(0, b - 1, t);
-    else b = clamp(a + 1, end, t);
-    refresh();
+    if (k === 0) manual(clamp(0, b - 1, t), b);
+    else manual(a, clamp(a + 1, end, t));
   }
   function near(x, y) {
     let best = -1,
-      min = Infinity;
+      min = 1;
     for (const p of pick) {
-      const d = (p.x - x) ** 2 + ((unwrapped ? 0.05 : 0.32) * (p.y - y)) ** 2;
+      const d = ((p.x - x) / (unwrapped ? 14 : 22)) ** 2 + ((p.y - y) / (unwrapped ? 64 : 48)) ** 2;
       if (d < min) {
         min = d;
         best = p.i;
@@ -772,61 +986,84 @@
     const rect = node.getBoundingClientRect();
     return [e.clientX - rect.left, e.clientY - rect.top];
   }
+  function clearHover() {
+    over = -1;
+    desiredTilt = targetYaw = 0;
+    refresh();
+  }
   function begin(e) {
     const node = e.currentTarget;
-    if (e.button !== 0 || button.contains(e.target) || drag) return;
+    if (e.button !== 0 || !e.isPrimary || button.contains(e.target) || drag) return;
     const [x, y] = point(e, node),
       onBar = node === meter;
     let mode = -1;
     if (onBar) {
       const distances = handles.map((xx) => Math.abs(x - xx)),
         closest = distances[0] < distances[1] ? 0 : 1;
-      if (distances[closest] < 17) mode = closest;
-      else if (x < handles[0] || x > handles[1]) moveTo(((x - 10) / (rw - 20)) * end);
-    } else {
-      mode = marks.findIndex((p) => Math.hypot(x - p.x, y - p.y) < 17);
+      if (distances[closest] < 15) mode = closest;
+    } else if (anchor < 0) {
+      mode = marks.findIndex((p) => Math.hypot(x - p.x, y - p.y) < 16);
     }
-    targetYaw = 0;
-    desiredTilt = 0;
-    drag = { node, id: e.pointerId, x, y, a, b, mode, onBar, moved: false };
-    if (node.hasPointerCapture(e.pointerId) === false && e.isPrimary) node.setPointerCapture(e.pointerId);
-    over = -1;
+    drag = { node, id: e.pointerId, x, y, a, b, mode, onBar, moved: false, candle: onBar ? -1 : near(x, y) };
+    node.setPointerCapture(e.pointerId);
     refresh();
   }
   function moving(e) {
     const node = e.currentTarget,
       [x, y] = point(e, node);
     if (!drag) {
-      if (node === art && e.pointerType === 'mouse' && !button.contains(e.target)) {
-        desiredTilt = reduced.matches ? 0 : clamp(-1, 1, (y / h - 0.5) * 2);
-        targetYaw = reduced.matches || unwrapped ? 0 : (x / w - 0.5) * 9;
-        over = near(x, y);
+      if (node === art && e.pointerType === 'mouse') {
+        if (button.contains(e.target)) {
+          clearHover();
+          return;
+        }
+        over = turn ? -1 : near(x, y);
+        if (anchor < 0 && over < 0) {
+          desiredTilt = reduced.matches ? 0 : clamp(-1, 1, (y / h - 0.5) * 2);
+          targetYaw = reduced.matches || unwrapped ? 0 : (x / w - 0.5) * 10;
+        }
         refresh();
       }
       return;
     }
     if (drag.id !== e.pointerId) return;
     const dx = x - drag.x;
-    if (Math.abs(dx) < 2 && !drag.moved) return;
+    if (Math.abs(dx) < 4 && !drag.moved) return;
     drag.moved = true;
     const px = drag.onBar ? (rw - 20) / end : unwrapped ? (w * (w < 490 ? 0.867 : 0.898)) / end : unit * 6.83;
     const by = Math.round(dx / px),
       k = drag.mode;
     if (k >= 0) setPoint(k, (k ? drag.b : drag.a) + by);
-    else moveTo((drag.a + drag.b) / 2 + by * (drag.onBar || unwrapped ? 1 : -1), drag.b - drag.a);
+    else {
+      const pos =
+        drag.onBar && (drag.x < handlesAt(drag.a) || drag.x > handlesAt(drag.b))
+          ? ((drag.x - 10) / (rw - 20)) * end
+          : (drag.a + drag.b) / 2;
+      moveTo(pos + by * (drag.onBar || unwrapped ? 1 : -1), drag.b - drag.a);
+    }
+  }
+  function handlesAt(i) {
+    return 10 + ((rw - 20) * i) / end;
   }
   function finish(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    if (!drag.moved && drag.mode < 0 && !drag.onBar && e.type === 'pointerup') {
-      const i = near(...point(e, drag.node));
-      if (i >= 0) moveTo(i);
+    if (!drag.moved && e.type === 'pointerup') {
+      const i = drag.candle;
+      if (drag.onBar) {
+        if (drag.mode < 0) moveTo(((drag.x - 10) / (rw - 20)) * end);
+      } else if (i >= 0 && anchor < 0) {
+        anchor = i;
+        turn = null;
+        playing = false;
+        syncControls();
+      } else if (i >= 0 && i !== anchor) {
+        manual(Math.min(i, anchor), Math.max(i, anchor));
+      } else anchor = -1;
     }
     drag = null;
-    over = -1;
-    desiredTilt = 0;
-    targetYaw = 0;
-    refresh();
-    announce();
+    clearHover();
+    if (anchor >= 0) show($('.ft-sr'), dates[anchor] + ' selected. Pick a second candle.');
+    else announce();
   }
   for (const node of [art, meter]) {
     node.addEventListener('pointerdown', begin);
@@ -834,31 +1071,65 @@
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
       node.addEventListener(name, finish);
     node.addEventListener('pointerleave', () => {
-      if (!drag) {
-        over = -1;
-        desiredTilt = 0;
-        targetYaw = 0;
-        refresh();
-      }
+      if (!drag) clearHover();
     });
   }
   [entry, exit].forEach((input, k) => {
-    input.addEventListener('input', () => {
-      setPoint(k, Number(input.value));
-      input.value = k ? b : a;
-    });
+    input.addEventListener('input', () => setPoint(k, Number(input.value)));
     input.addEventListener('change', announce);
-    input.addEventListener('focus', refresh);
-    input.addEventListener('blur', refresh);
+  });
+  document.addEventListener('focusin', refresh);
+  document.addEventListener('focusout', refresh);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && anchor >= 0) {
+      anchor = -1;
+      clearHover();
+      announce();
+    }
   });
   button.addEventListener('click', () => {
     unwrapped = !unwrapped;
-    over = -1;
-    desiredTilt = 0;
-    targetYaw = 0;
-    refresh();
+    clearHover();
+    syncControls();
     announce();
   });
+  for (const [selector, direction] of [
+    ['.ft-prev', -1],
+    ['.ft-next', 1],
+  ]) {
+    $(selector).addEventListener('click', () => {
+      chooseEpisode(direction);
+      announce();
+    });
+  }
+  play.addEventListener('click', () => {
+    anchor = -1;
+    playing = !playing;
+    if (playing && cursor === b) {
+      cursor = a;
+      hold = 0;
+      if (custom && b - a > 90) unwrapped = true;
+    }
+    clearHover();
+    syncControls();
+    show($('.ft-sr'), (playing ? 'Playing from ' : 'Paused on ') + dates[Math.floor(cursor)]);
+  });
+  reduced.addEventListener('change', () => {
+    if (reduced.matches) {
+      playing = false;
+      turn = null;
+      desiredTilt = targetYaw = 0;
+      syncControls();
+    }
+    refresh();
+  });
+  document.addEventListener('visibilitychange', visibility);
+  new IntersectionObserver(([record]) => {
+    visible = record.isIntersecting;
+    visibility();
+  }).observe(root);
   new ResizeObserver(resize).observe(art);
+  syncControls();
   resize();
+  refresh();
 })();

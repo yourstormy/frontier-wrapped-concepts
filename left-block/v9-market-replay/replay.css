@@ -131,7 +131,7 @@
   pointer-events: none;
   text-align: center;
   left: 50%;
-  top: 47%;
+  top: 0;
   transform: translate(-50%, -50%);
   white-space: nowrap;
   display: grid;
@@ -198,15 +198,75 @@
   outline-offset: 3px;
 }
 #ft-market-replay .ft-dates {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   color: #eee;
   gap: 4px;
   padding-top: 4px;
 }
-#ft-market-replay .ft-hint {
+
+#ft-market-replay .ft-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#ft-market-replay .ft-transport button {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: clamp(36px, 8.8cqw, 44px);
+  height: 44px;
+  background: none;
+  color: #cdcdcd;
+  border: 0;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+#ft-market-replay .ft-transport .ft-play {
+  color: var(--ink);
+}
+#ft-market-replay .ft-play::before {
+  position: absolute;
+  content: '';
+  width: clamp(32px, 7cqw, 36px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f5f5f5;
+  transition:
+    background-color 140ms ease,
+    transform 140ms ease;
+}
+#ft-market-replay .ft-play svg {
+  position: relative;
+}
+#ft-market-replay .ft-play:active::before {
+  transform: scale(0.93);
+}
+#ft-market-replay .ft-play.playing .ft-triangle,
+#ft-market-replay .ft-play:not(.playing) .ft-bars {
+  display: none;
+}
+#ft-market-replay button:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: -1px;
+}
+@media (hover: hover) {
+  #ft-market-replay .ft-transport button:not(.ft-play):hover {
+    color: #fff;
+  }
+  #ft-market-replay .ft-play:hover::before {
+    background-color: var(--acid);
+  }
+}
+#ft-market-replay .ft-detail {
   color: var(--muted);
+}
+#ft-market-replay .ft-art.inspecting {
+  cursor: crosshair;
+}
+#ft-market-replay .ft-art.picking .ft-period {
+  color: var(--acid);
 }
 #ft-market-replay .ft-sr {
   position: absolute;
@@ -216,11 +276,17 @@
   overflow: hidden;
   white-space: nowrap;
 }
-@container (width < 490px) {
-  #ft-market-replay .ft-hint {
-    font-family: var(--display);
+@container (width < 355px) {
+  #ft-market-replay .ft-price .ft-prefix {
+    display: none;
   }
-  #ft-market-replay .ft-move {
-    gap: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #ft-market-replay .ft-transport button,
+  #ft-market-replay .ft-play::before {
+    transition: none;
+  }
+  #ft-market-replay .ft-play:active::before {
+    transform: none;
   }
 }
