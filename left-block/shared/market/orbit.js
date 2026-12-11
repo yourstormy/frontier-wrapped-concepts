@@ -304,8 +304,9 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
     }
     // Connect only the selected closes, leaving the rest of the year as candles.
     for (let i = from; i < Math.floor(head); i++) line(strip[i].p, strip[i + 1].p, litInk, 1.08, 0.4 * normal);
-    // Fade only the far wall, continuously, as the ring turns edge-on.
-    const veil = ring
+    // The dark ring masks its far wall. The light ring uses candle depth alone
+    // so its background stays uniform as the camera rotates.
+    const veil = ring && !paper
       ? normal *
         clamp(0, 1, (Math.abs(m[6]) - 0.14) / 0.26) *
         clamp(0, 1, (strip[from].p.z + strip[to].p.z) / 0.95)
@@ -323,9 +324,9 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
           originY,
           Math.min(w * 0.29, h * 0.39),
         );
-        fog.addColorStop(0, paper || '#0d0d0d');
-        fog.addColorStop(0.54, paper || 'rgba(13,13,13,.97)');
-        fog.addColorStop(1, paper ? 'transparent' : 'rgba(13,13,13,0)');
+        fog.addColorStop(0, '#0d0d0d');
+        fog.addColorStop(0.54, 'rgba(13,13,13,.97)');
+        fog.addColorStop(1, 'rgba(13,13,13,0)');
         c.globalAlpha = veil;
         c.fillStyle = fog;
         c.fillRect(0, 0, w, h);
