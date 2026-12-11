@@ -406,10 +406,13 @@
   let episode = 3,
     [a, b] = moments[episode],
     tour = initial,
-    cursor = initial && !ring ? a + 11 : b,
+    cursor = initial ? a + 11 : b,
     hover = null,
     rate = 1,
-    manualCamera = null,
+    userZoom = null,
+    shiftX = 0,
+    shiftY = 0,
+    paused = false,
     hold = 0,
     clock = 0,
     dayAngle = (a + b) / 2,
@@ -452,7 +455,15 @@
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
   const orbit = window.createMarketOrbit(data, dates, months, mono, ring);
-  orbit.view.copy(orbit.autoPose(dayAngle, 0));
+  // Compose the user's orientation with the moving shot. The offset lives in
+  // screen coordinates, so the next trade can orbit without levelling the camera.
+  const offset = orbit.view.clone();
+  const pose = () => orbit.autoPose(dayAngle, clock).premultiply(offset);
+  function rotateView(dx, dy, roll) {
+    orbit.rotate(dx, dy, roll);
+    offset.copy(orbit.view).multiply(orbit.autoPose(dayAngle, clock).invert()).normalize();
+  }
+  orbit.view.copy(pose());
   const show = (node, value) => {
     if (node.textContent !== value) node.textContent = value;
   };
@@ -471,25 +482,24 @@
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     return [c, box.width, box.height];
   }
-  function autoLens(immediate = false) {
-    if (!w || !h || ring) return;
-    const {
-      zoom: z,
-      x,
-      y,
-    } = orbit.framing(w, h, focusDay, focusPrice, clock, orbit.autoPose(dayAngle, clock));
-    // Frame each end of a cut separately. The last-to-first transition
-    // must not sweep the whole year backwards through the camera.
+  function framing(rotation) {
+    const frame = orbit.framing(w, h, focusDay, focusPrice, clock, rotation, userZoom);
     if (turn) {
-      const previous = orbit.framing(w, h, turn.day, turn.price, clock, orbit.autoPose(dayAngle, clock));
-      targetZoom = z * (1 - 0.24 * Math.sin(Math.PI * turn.blend) ** 2);
-      targetX = ((previous.x + (x - previous.x) * turn.blend) * targetZoom) / z;
-      targetY = ((previous.y + (y - previous.y) * turn.blend) * targetZoom) / z;
-    } else {
-      targetZoom = z;
-      targetX = x;
-      targetY = y;
+      // Traverse the seam between November and January without rewinding the year.
+      const previous = orbit.framing(w, h, turn.day, turn.price, clock, rotation, userZoom);
+      const scale = !ring && userZoom === null ? 1 - 0.24 * Math.sin(Math.PI * turn.blend) ** 2 : 1;
+      frame.zoom *= scale;
+      frame.x = (previous.x + (frame.x - previous.x) * turn.blend) * scale;
+      frame.y = (previous.y + (frame.y - previous.y) * turn.blend) * scale;
     }
+    return frame;
+  }
+  function autoLens(immediate = false, rotation = orbit.view) {
+    if (!w || !h) return;
+    const frame = framing(rotation);
+    targetZoom = frame.zoom;
+    targetX = frame.x + shiftX;
+    targetY = frame.y + shiftY;
     if (immediate) {
       zoom = targetZoom;
       panX = targetX;
@@ -500,7 +510,7 @@
     const first = !w;
     [ctx, w, h] = setup(scene);
     [rctx, rw, rh] = setup(ruler);
-    if (first || (tour && !manualCamera)) autoLens(true);
+    if (first || (tour && !resetting)) autoLens(true);
     if (w > 0 && rw > 0) render();
   }
   const line = (c, x, y, X, Y, col, width = 1) => {
@@ -561,6 +571,11 @@
       to = selecting ? Math.max(anchor, other) : b;
     const head = selecting ? to : cursor,
       day = Math.floor(head);
+    // Let the completed result rest, then introduce the next entry before
+    // revealing its running return. Never interpolate prices between closes.
+    const fade =
+      !ring || !tour ? 1 : turn ? clamp(0, 1, (turn.blend - 0.35) / 0.45) : clamp(0, 1, (2100 - hold) / 370);
+    const reveal = tour && ring ? clamp(0, 1, head - from) : 1;
     const labels = orbit.draw(ctx, w, h, {
       zoom,
       panX,
@@ -570,10 +585,13 @@
       to,
       head,
       over,
+      fade,
+      reveal,
     });
     if (ring) {
       [labelA, labelB, move].forEach((node, i) => {
         const { x, y } = labels[i];
+        node.style.opacity = String(fade * (i ? reveal : 1));
         node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
       });
     }
@@ -636,10 +654,10 @@
     art.classList.toggle('inspecting', over >= 0);
     art.classList.toggle('picking', selecting);
     art.classList.toggle('moving', !!drag?.moved);
-    reset.hidden = !(dirty || anchor >= 0 || custom);
+    reset.hidden = !(dirty || paused || anchor >= 0 || custom);
   }
   function sync() {
-    const auto = !ring && canPlay();
+    const auto = (custom || anchor >= 0 || paused) && canPlay();
     show(reset.querySelector('span'), auto ? 'Auto view' : 'Reset view');
     reset.setAttribute('aria-label', auto ? 'Return to the automatic market tour' : 'Reset view');
     entry.max = b - 1;
@@ -667,14 +685,12 @@
       tour &&
       (!drag || drag.moved) &&
       !rangeDrag &&
-      !(ring && unwrapped) &&
       anchor < 0 &&
       !document.activeElement?.matches('.form-side input,.ft-range input')
     );
   }
   function advance(dt) {
     clock += dt;
-    if (ring) return;
     if (turn) {
       turn.ms += dt;
       const t = clamp(0, 1, turn.ms / 2450),
@@ -694,49 +710,12 @@
       cursor = a;
       hold = 0;
       const end = a + (b - a) * 0.16;
-      dayAngle += Math.round((end - dayAngle) / 136) * 136;
+      const period = ring ? 365 : 136;
+      dayAngle += Math.round((end - dayAngle) / period) * period;
       turn = { start: dayAngle, end, day: focusDay, price: focusPrice, ms: 0, blend: 0 };
       focusDay = a;
       focusPrice = data[a][3] / 100;
       sync();
-    }
-  }
-  // Time belongs to the trade. A gesture only borrows the lens, including
-  // mid-transition. Ease from the released pose to the moving destination.
-  function follow(dt) {
-    if (!manualCamera) {
-      orbit.view.copy(orbit.autoPose(dayAngle, clock));
-      autoLens(true);
-      return;
-    }
-    const ride = manualCamera;
-    if (drag) return;
-    ride.elapsed += dt;
-    if (ride.elapsed < 1150) return;
-    if (!ride.returning) {
-      vx = vy = 0;
-      ride.returning = true;
-      ride.previous = 0;
-      ride.zoom = zoom;
-      ride.x = panX;
-      ride.y = panY;
-    }
-    const t = Math.min(1, (ride.elapsed - 1150) / 2200);
-    const blend = t * t * t * (10 - 15 * t + 6 * t * t);
-    // Step from the current pose so crossing 180° cannot flip the path.
-    const step = t === 1 ? 1 : (blend - ride.previous) / (1 - ride.previous);
-    orbit.view.slerp(orbit.autoPose(dayAngle, clock), step);
-    ride.previous = blend;
-    if (ring) {
-      targetZoom = 1;
-      targetX = targetY = 0;
-    } else autoLens();
-    zoom = targetZoom = ride.zoom + (targetZoom - ride.zoom) * blend;
-    panX = targetX = ride.x + (targetX - ride.x) * blend;
-    panY = targetY = ride.y + (targetY - ride.y) * blend;
-    if (t === 1) {
-      manualCamera = null;
-      dirty = false;
     }
   }
   function tick(now) {
@@ -748,26 +727,27 @@
     const toward = (value, target) =>
       Math.abs(target - value) < 0.0001 ? target : value + (target - value) * smoothing;
     if (resetting) {
-      const dest = orbit.autoPose(dayAngle, clock);
+      const dest = pose();
       orbit.view.slerp(dest, smoothing);
       if (orbit.view.angleTo(dest) < 0.001) {
         resetting = false;
         orbit.view.copy(dest);
       }
     } else if (active()) {
-      const speed = hover || drag || manualCamera ? 0.28 : 1;
+      const speed = hover || drag ? 0.28 : 1;
       rate += (speed - rate) * (1 - Math.exp(-dt / 190));
       advance(dt * rate);
-      follow(dt);
+      orbit.view.copy(pose());
     }
     if (!drag && (vx || vy)) {
-      const f = Math.exp(-dt / 145);
-      const travel = 145 * (1 - f);
-      orbit.rotate(vx * travel, vy * travel);
+      const f = Math.exp(-dt / 92);
+      const travel = 92 * (1 - f);
+      rotateView(vx * travel, vy * travel);
       vx *= f;
       vy *= f;
       if (Math.hypot(vx, vy) < 0.00001) vx = vy = 0;
     }
+    if (active() && !resetting) autoLens(!dirty);
     flat = toward(flat, Number(unwrapped));
     zoom = toward(zoom, targetZoom);
     panX = toward(panX, targetX);
@@ -798,8 +778,8 @@
     } else refresh();
   }
   function steer() {
-    if (!tour) return takeControl();
-    manualCamera = { elapsed: 0 };
+    if (!tour && !paused) return takeControl();
+    if (resetting) rotateView(0, 0);
     dirty = true;
     resetting = false;
     vx = vy = 0;
@@ -807,7 +787,7 @@
     refresh();
   }
   function takeControl() {
-    manualCamera = null;
+    paused = false;
     tour = false;
     turn = null;
     resetting = false;
@@ -819,20 +799,24 @@
   function home() {
     takeControl();
     dayAngle = a + (b - a) * 0.5;
+    offset.identity();
+    userZoom = null;
+    shiftX = shiftY = 0;
     targetZoom = 1;
     targetX = targetY = 0;
     anchor = -1;
     hold = 0;
     resetting = true;
     tour = canPlay() && !custom;
-    if (!ring) {
+    if (tour || !ring) {
       focusDay = cursor;
       focusPrice = data[Math.floor(cursor)][3] / 100;
       dayAngle = (a + b) * 0.5 + (cursor - (a + b) * 0.5) * 0.68;
-      autoLens();
+      autoLens(false, pose());
     }
     if (custom) cursor = b;
     dirty = false;
+    sync();
     refresh();
   }
   function manual(left, right) {
@@ -850,9 +834,10 @@
     dayAngle = ring ? (a + b) / 2 : i;
     resetting = true;
     if (ring) {
-      targetX = targetY = 0;
+      targetX = shiftX;
+      targetY = shiftY;
     } else {
-      const frame = orbit.framing(w, h, i, data[i][3] / 100, clock, orbit.autoPose(i, clock));
+      const frame = orbit.framing(w, h, i, data[i][3] / 100, clock, pose());
       pan((frame.x * targetZoom) / frame.zoom, (frame.y * targetZoom) / frame.zoom);
     }
   }
@@ -876,8 +861,16 @@
   }
   function pan(x, y) {
     const bound = Math.max(0.08, (targetZoom - 1) * 0.5 + 0.14);
-    targetX = clamp(-bound, bound, x);
-    targetY = clamp(-bound, bound, y);
+    if (tour || paused) {
+      const base = framing(orbit.view);
+      shiftX = clamp(-bound, bound, x - base.x);
+      shiftY = clamp(-bound, bound, y - base.y);
+      targetX = base.x + shiftX;
+      targetY = base.y + shiftY;
+    } else {
+      targetX = clamp(-bound, bound, x);
+      targetY = clamp(-bound, bound, y);
+    }
     refresh();
   }
   function zoomAt(factor, x = w * 0.5, y = h * 0.5 + 15) {
@@ -886,10 +879,14 @@
     const next = clamp(0.64, 5, targetZoom * factor),
       ratio = next / targetZoom;
     targetZoom = next;
+    userZoom = next;
     // Keep the ray through the pointer fixed while the field of view changes.
     const dx = x / w - 0.5,
       dy = ring ? y / h - 0.448 : (y - (w < 475 ? 13 : 15)) / h - 0.5;
-    pan(dx + (targetX - dx) * ratio, dy + (targetY - dy) * ratio);
+    if (ring && (tour || paused)) {
+      const base = framing(orbit.view);
+      pan(base.x + dx + (shiftX - dx) * ratio, base.y + dy + (shiftY - dy) * ratio);
+    } else pan(dx + (targetX - dx) * ratio, dy + (targetY - dy) * ratio);
   }
   scene.addEventListener(
     'wheel',
@@ -963,15 +960,15 @@
     } else if (p.span) {
       zoomAt(p.span / drag.span, drag.x, drag.y);
       pan(targetX + dx / w, targetY + dy / h);
-      orbit.rotate(0, 0, drag.angle - p.angle);
+      rotateView(0, 0, drag.angle - p.angle);
     } else if (drag.pan) {
       pan(targetX + dx / w, targetY + dy / h);
     } else {
       const speed = 4.6 / (Math.min(w, h) * Math.sqrt(zoom));
       const t = clamp(8, 60, e.timeStamp - drag.time);
-      orbit.rotate(dx * speed, dy * speed);
-      vx = clamp(-0.006, 0.006, 0.55 * vx + (0.45 * dx * speed) / t);
-      vy = clamp(-0.006, 0.006, 0.55 * vy + (0.45 * dy * speed) / t);
+      rotateView(dx * speed, dy * speed);
+      vx = clamp(-0.0024, 0.0024, 0.55 * vx + (0.45 * dx * speed) / t);
+      vy = clamp(-0.0024, 0.0024, 0.55 * vy + (0.45 * dy * speed) / t);
     }
     Object.assign(drag, p, { time: e.timeStamp });
     refresh();
@@ -996,7 +993,6 @@
           announce();
         } else anchor = -1;
       } else if (anchor >= 0) anchor = -1;
-      else if (tour && manualCamera) home();
     }
     drag = null;
     over = -1;
@@ -1019,18 +1015,22 @@
       else {
         steer();
         if (e.shiftKey) pan(targetX + x * 0.06, targetY + y * 0.06);
-        else orbit.rotate(x * 0.13, y * 0.13);
+        else rotateView(x * 0.13, y * 0.13);
       }
     } else if (e.key === '+' || e.key === '=') zoomAt(1.25);
     else if (e.key === '-') zoomAt(0.8);
     else if (e.key === 'Home' || e.key === '0') home();
     else if (e.key === ' ') {
-      if (tour) takeControl();
-      else if (canPlay()) {
+      if (tour || paused) {
+        paused = tour;
+        tour = !paused && canPlay();
+        vx = vy = 0;
+        sync();
+      } else if (canPlay()) {
         if (custom || anchor >= 0) {
           custom = false;
           [a, b] = moments[episode];
-          cursor = ring ? b : a;
+          cursor = a;
           sync();
         }
         home();
@@ -1087,7 +1087,7 @@
     if (custom || anchor >= 0) {
       custom = false;
       [a, b] = moments[episode];
-      cursor = ring || reduced.matches ? b : a;
+      cursor = reduced.matches ? b : a;
       sync();
     }
     home();

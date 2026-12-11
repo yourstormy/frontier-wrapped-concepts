@@ -58,17 +58,28 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
   }
   const spot = new Vector3();
   const pitch = 1.18,
-    dist = 6.9;
+    dist = ring ? 3.7 : 6.9;
   function lens(w, h) {
     return ring ? Math.min(w * 0.399, h * 0.495) : Math.min(w * 0.239, (h - (w < 475 ? 82 : 91)) * 0.268);
   }
   // Frame a smoothed close, rather than letting individual wicks shake the camera.
   // The animated offset is expressed in the same units as manual pan, so grabbing
   // the chart mid-flight doesn't jump to a different orbit centre.
-  function framing(w, h, day, price, time, rotation) {
-    const z = 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
+  function framing(w, h, day, price, time, rotation, userZoom) {
+    const z =
+      userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
     const angle = (day * TAU) / daysPerTurn,
       radius = 0.72 + (price - 45) * 0.0069;
+    if (ring) {
+      // At high magnification, track only enough to keep the active close
+      // inside the viewport. Never change the chosen inclination or scale.
+      const zoom = userZoom ?? 1;
+      spot.set(Math.sin(angle), (radius - 1.065) * 0.93, Math.cos(angle)).applyQuaternion(rotation);
+      const k = (lens(w, h) * zoom * dist) / (dist - spot.z);
+      const x = 0.5 + (spot.x * k) / w;
+      const y = 0.448 - (spot.y * k) / h;
+      return { zoom, x: clamp(0.12, 0.88, x) - x, y: clamp(0.24, 0.79, y) - y };
+    }
     spot
       .set(Math.sin(angle) * radius, ((day - last / 2) / daysPerTurn) * pitch, Math.cos(angle) * radius)
       .applyQuaternion(rotation);
@@ -102,14 +113,14 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
     }
     return index;
   }
-  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over }) {
+  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over, fade = 1, reveal = 1 }) {
     const small = w < 475,
       normal = 1 - flat;
     const r = lens(w, h),
       midY = ring ? h * 0.448 : h * 0.5 + (small ? 13 : 15);
     const magnify = 1 + (zoom - 1) * normal;
     const density = clamp(0, 1, (magnify - 1) / 2.4);
-    const distance = ring ? 3.7 : dist;
+    const distance = dist;
     camera.position.z = distance;
     camera.aspect = w / h;
     camera.fov = (2 * Math.atan(h / (2 * r * distance * magnify)) * 180) / Math.PI;
@@ -173,6 +184,16 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
         lit: i >= from && i <= head,
       };
     });
+    // Sample between adjacent projected candles, including the final UTC day.
+    function at(day, radius) {
+      const i = Math.floor(day),
+        j = Math.ceil(day);
+      const a = radius == null ? strip[i].p : strip[i].point(radius);
+      if (i === j) return a;
+      const b = radius == null ? strip[j].p : strip[j].point(radius);
+      return { x: mix(a.x, b.x, day - i), y: mix(a.y, b.y, day - i) };
+    }
+    const live = at(head);
     const sorted = strip.slice().sort((a, b) => a.p.z - b.p.z);
     targets = sorted;
     c.clearRect(0, 0, w, h);
@@ -362,7 +383,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
       };
       // Leave a corridor around both markers as the selected arc turns
       // vertical. Taper the clearance outside the text bounds to avoid jumps.
-      const endpoints = [strip[from], strip[to]];
+      const endpoints = [strip[from], { p: live, point: (r) => at(head, r) }];
       for (const { p } of endpoints) {
         const margin = Math.max(0, Math.abs(p.x - summary.x) - summaryHalf - 10);
         const ceiling = p.y - (small ? 40 : 52) + margin * 1.35;
@@ -403,8 +424,9 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
         const p = endpoints[k].p;
         if (p.x < 0 || p.x > w || p.y < 0 || p.y > h || (k && from === to)) return;
         const tip = { x: pos.x, y: pos.y + (pos.y >= p.y ? -23 : 23) };
-        line(p, tip, '#0d0d0d', 2.5, 0.78);
-        line(p, tip, lime, 0.9, 0.8);
+        const opacity = fade * (k ? reveal : 1);
+        line(p, tip, '#0d0d0d', 2.5, 0.78 * opacity);
+        line(p, tip, lime, 0.9, 0.8 * opacity);
       });
     }
     function place(p, text, color, alpha) {
@@ -460,21 +482,11 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
     marker(from, lime, 1);
     if (to !== from) marker(to, lime, to === head ? 1 : 0.58);
     if (head < to) {
-      const i = Math.floor(head),
-        f = head - i,
-        j = i + 1;
-      const between = (a, b) => ({ x: mix(a.x, b.x, f), y: mix(a.y, b.y, f) });
-      const p = between(strip[i].p, strip[j].p);
-      line(
-        between(strip[i].point(0.545), strip[j].point(0.545)),
-        between(strip[i].point(1.51), strip[j].point(1.51)),
-        lime,
-        1.3,
-        0.83,
-      );
-      dot(p, 8, lime, 0.22);
-      dot(p, 4.2, '#0d0d0d');
-      dot(p, 3, '#fff');
+      line(strip[Math.floor(head)].p, live, lime, 1.08, 0.4 * normal);
+      line(at(head, floor), at(head, 1.51), lime, 1.3, 0.83);
+      dot(live, 8, lime, 0.22);
+      dot(live, 4.2, '#0d0d0d');
+      dot(live, 3, '#fff');
     }
     // The trade follows the actual UTC closes. A short leader keeps its value
     // legible as the camera crosses other turns of the spiral.
@@ -484,10 +496,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
           dates[i] +
           '  ' +
           (data[i][3] / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-      const p = {
-        x: mix(strip[i].p.x, strip[Math.min(i + 1, last)].p.x, head - i),
-        y: mix(strip[i].p.y, strip[Math.min(i + 1, last)].p.y, head - i),
-      };
+      const p = live;
       if (p.x > w - 147) calloutSide = -1;
       else if (p.x < 147) calloutSide = 1;
       const direction = calloutSide;
