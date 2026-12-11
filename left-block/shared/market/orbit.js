@@ -360,12 +360,30 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
         x: clamp(summaryHalf + 8, w - summaryHalf - 8, mix(center.x, w / 2, flat)),
         y: clamp(safeTop, h - 115, mix(center.y, h * 0.31, flat)),
       };
+      // Leave a corridor around both markers as the selected arc turns
+      // vertical. Taper the clearance outside the text bounds to avoid jumps.
       const endpoints = [strip[from], strip[to]];
+      for (const { p } of endpoints) {
+        const margin = Math.max(0, Math.abs(p.x - summary.x) - summaryHalf - 10);
+        const ceiling = p.y - (small ? 40 : 52) + margin * 1.35;
+        const below = clamp(0, 1, (p.y - safeTop + 55) / 90);
+        summary.y = mix(summary.y, Math.max(safeTop, Math.min(summary.y, ceiling)), below);
+      }
       const projected = endpoints.map(({ p, point }, k) => {
         const edge = point(0.68);
-        const x = mix(p.x, edge.x, 0.62) + (k ? 1 : -1) * (small ? 14 : 26);
-        const y = Math.max(p.y + 50, edge.y + 28);
-        return { x: clamp(inset, w - inset, x), y: clamp(summary.y + 72, h - 30, y) };
+        const side = k ? 1 : -1;
+        let x = mix(p.x, edge.x, 0.62) + side * (small ? 14 : 26);
+        const y = clamp(summary.y + 72, h - 30, Math.max(p.y + 50, edge.y + 28));
+        // Slide outward only where the label would cover the selected trace.
+        for (let i = from; i <= to; i++) {
+          const q = strip[i].p;
+          const vertical = Math.max(0, Math.abs(q.y - y) - 29);
+          const clearance = inset - vertical * 1.6;
+          const reach = clamp(0, 1, (inset * 2 - Math.abs(q.x - p.x)) / inset);
+          const shift = Math.max(0, clearance + side * (q.x - x));
+          x += side * shift * reach;
+        }
+        return { x: clamp(inset, w - inset, x), y };
       });
       const [start, end] = projected;
       // Keep the ordering stable as the two projected candles pass each other.
