@@ -17,6 +17,7 @@
     scale = $('.ft-scale'),
     quote = $('.ft-quote'),
     detail = $('.ft-detail'),
+    move = $('.ft-move'),
     delta = $('.ft-delta'),
     period = $('.ft-period'),
     mono = getComputedStyle(root).getPropertyValue('--mono');
@@ -400,11 +401,15 @@
     [276, 317, 'Autumn sell-off'],
   ];
 
-  const initial = !ring && !reduced.matches && !window.FTPage.isShot;
+  const canPlay = () => !reduced.matches && !window.FTPage.isShot;
+  const initial = canPlay();
   let episode = 3,
     [a, b] = moments[episode],
     tour = initial,
-    cursor = initial ? a + 11 : b,
+    cursor = initial && !ring ? a + 11 : b,
+    hover = null,
+    rate = 1,
+    manualCamera = null,
     hold = 0,
     clock = 0,
     dayAngle = (a + b) / 2,
@@ -495,7 +500,7 @@
     const first = !w;
     [ctx, w, h] = setup(scene);
     [rctx, rw, rh] = setup(ruler);
-    if (first || tour) autoLens(true);
+    if (first || (tour && !manualCamera)) autoLens(true);
     if (w > 0 && rw > 0) render();
   }
   const line = (c, x, y, X, Y, col, width = 1) => {
@@ -556,7 +561,7 @@
       to = selecting ? Math.max(anchor, other) : b;
     const head = selecting ? to : cursor,
       day = Math.floor(head);
-    orbit.draw(ctx, w, h, {
+    const labels = orbit.draw(ctx, w, h, {
       zoom,
       panX,
       panY,
@@ -565,8 +570,13 @@
       to,
       head,
       over,
-      free: dirty || custom || selecting,
     });
+    if (ring) {
+      [labelA, labelB, move].forEach((node, i) => {
+        const { x, y } = labels[i];
+        node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+      });
+    }
     track(from, to, head);
     show(delta, closeChange(from, day));
     const caption = custom ? 'Your range' : moments[episode][2];
@@ -622,17 +632,16 @@
               : hint,
     );
     show(scale, unwrapped ? '1D' : zoom.toFixed(2) + '×');
-    if (!ring && reduced.matches) {
-      show(reset.querySelector('span'), 'Reset view');
-      reset.setAttribute('aria-label', 'Reset view');
-    }
-    if (ring) root.classList.toggle('free-camera', dirty || unwrapped || custom || selecting || resetting);
+
     art.classList.toggle('inspecting', over >= 0);
     art.classList.toggle('picking', selecting);
     art.classList.toggle('moving', !!drag?.moved);
     reset.hidden = !(dirty || anchor >= 0 || custom);
   }
   function sync() {
+    const auto = !ring && canPlay();
+    show(reset.querySelector('span'), auto ? 'Auto view' : 'Reset view');
+    reset.setAttribute('aria-label', auto ? 'Return to the automatic market tour' : 'Reset view');
     entry.max = b - 1;
     exit.min = a + 1;
     for (const [el, i] of [
@@ -656,16 +665,16 @@
   function active() {
     return (
       tour &&
-      !drag &&
+      (!drag || drag.moved) &&
       !rangeDrag &&
-      !pointers.size &&
-      over < 0 &&
+      !(ring && unwrapped) &&
       anchor < 0 &&
       !document.activeElement?.matches('.form-side input,.ft-range input')
     );
   }
   function advance(dt) {
     clock += dt;
+    if (ring) return;
     if (turn) {
       turn.ms += dt;
       const t = clamp(0, 1, turn.ms / 2450),
@@ -691,8 +700,44 @@
       focusPrice = data[a][3] / 100;
       sync();
     }
-    orbit.view.copy(orbit.autoPose(dayAngle, clock));
-    autoLens(true);
+  }
+  // Time belongs to the trade. A gesture only borrows the lens, including
+  // mid-transition. Ease from the released pose to the moving destination.
+  function follow(dt) {
+    if (!manualCamera) {
+      orbit.view.copy(orbit.autoPose(dayAngle, clock));
+      autoLens(true);
+      return;
+    }
+    const ride = manualCamera;
+    if (drag) return;
+    ride.elapsed += dt;
+    if (ride.elapsed < 1150) return;
+    if (!ride.returning) {
+      vx = vy = 0;
+      ride.returning = true;
+      ride.previous = 0;
+      ride.zoom = zoom;
+      ride.x = panX;
+      ride.y = panY;
+    }
+    const t = Math.min(1, (ride.elapsed - 1150) / 2200);
+    const blend = t * t * t * (10 - 15 * t + 6 * t * t);
+    // Step from the current pose so crossing 180° cannot flip the path.
+    const step = t === 1 ? 1 : (blend - ride.previous) / (1 - ride.previous);
+    orbit.view.slerp(orbit.autoPose(dayAngle, clock), step);
+    ride.previous = blend;
+    if (ring) {
+      targetZoom = 1;
+      targetX = targetY = 0;
+    } else autoLens();
+    zoom = targetZoom = ride.zoom + (targetZoom - ride.zoom) * blend;
+    panX = targetX = ride.x + (targetX - ride.x) * blend;
+    panY = targetY = ride.y + (targetY - ride.y) * blend;
+    if (t === 1) {
+      manualCamera = null;
+      dirty = false;
+    }
   }
   function tick(now) {
     frame = 0;
@@ -709,7 +754,12 @@
         resetting = false;
         orbit.view.copy(dest);
       }
-    } else if (active()) advance(dt);
+    } else if (active()) {
+      const speed = hover || drag || manualCamera ? 0.28 : 1;
+      rate += (speed - rate) * (1 - Math.exp(-dt / 190));
+      advance(dt * rate);
+      follow(dt);
+    }
     if (!drag && (vx || vy)) {
       const f = Math.exp(-dt / 145);
       const travel = 145 * (1 - f);
@@ -722,6 +772,8 @@
     zoom = toward(zoom, targetZoom);
     panX = toward(panX, targetX);
     panY = toward(panY, targetY);
+    // A stationary cursor can meet a new candle as the chart drifts.
+    if (hover && !drag && !resetting && !vx && !vy) over = orbit.nearest(hover.x, hover.y, w < 475 ? 10 : 13);
     render();
     if (
       resetting ||
@@ -745,7 +797,17 @@
       frame = 0;
     } else refresh();
   }
+  function steer() {
+    if (!tour) return takeControl();
+    manualCamera = { elapsed: 0 };
+    dirty = true;
+    resetting = false;
+    vx = vy = 0;
+    over = -1;
+    refresh();
+  }
   function takeControl() {
+    manualCamera = null;
     tour = false;
     turn = null;
     resetting = false;
@@ -762,7 +824,7 @@
     anchor = -1;
     hold = 0;
     resetting = true;
-    tour = !ring && !window.FTPage.isShot && !reduced.matches && !custom;
+    tour = canPlay() && !custom;
     if (!ring) {
       focusDay = cursor;
       focusPrice = data[Math.floor(cursor)][3] / 100;
@@ -820,7 +882,7 @@
   }
   function zoomAt(factor, x = w * 0.5, y = h * 0.5 + 15) {
     if (unwrapped) return;
-    takeControl();
+    steer();
     const next = clamp(0.64, 5, targetZoom * factor),
       ratio = next / targetZoom;
     targetZoom = next;
@@ -850,13 +912,17 @@
       angle: Math.atan2(q.y - p.y, q.x - p.x),
     };
   }
+  scene.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'touch') hover = position(e);
+    refresh();
+  });
   scene.addEventListener('pointerdown', (e) => {
     if ((e.button !== 0 && e.button !== 2) || pointers.size >= 2) return;
     scene.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, position(e));
     const p = gesture();
     vx = vy = 0;
-    if (resetting) takeControl();
+    if (resetting) steer();
     drag = {
       ...p,
       origin: p.x,
@@ -866,10 +932,11 @@
       pan: e.shiftKey || e.button === 2,
       moved: pointers.size > 1,
     };
-    if (pointers.size > 1) takeControl();
+    if (pointers.size > 1) steer();
     refresh();
   });
   scene.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch') hover = position(e);
     if (!pointers.has(e.pointerId)) {
       if (e.pointerType !== 'touch' && !drag && !vx && !vy && !resetting) {
         const p = position(e);
@@ -887,7 +954,7 @@
       dy = p.y - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) {
-      takeControl();
+      steer();
       drag.moved = true;
       anchor = -1;
     }
@@ -929,7 +996,7 @@
           announce();
         } else anchor = -1;
       } else if (anchor >= 0) anchor = -1;
-      else if (tour) takeControl();
+      else if (tour && manualCamera) home();
     }
     drag = null;
     over = -1;
@@ -938,6 +1005,7 @@
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     scene.addEventListener(name, finish);
   scene.addEventListener('pointerleave', () => {
+    hover = null;
     over = -1;
     refresh();
   });
@@ -949,7 +1017,7 @@
       const [x, y] = keys[e.key];
       if (unwrapped) moveTo((a + b) / 2 + x + y);
       else {
-        takeControl();
+        steer();
         if (e.shiftKey) pan(targetX + x * 0.06, targetY + y * 0.06);
         else orbit.rotate(x * 0.13, y * 0.13);
       }
@@ -958,12 +1026,14 @@
     else if (e.key === 'Home' || e.key === '0') home();
     else if (e.key === ' ') {
       if (tour) takeControl();
-      else if (!reduced.matches) {
-        custom = false;
-        [a, b] = moments[episode];
-        cursor = a;
+      else if (canPlay()) {
+        if (custom || anchor >= 0) {
+          custom = false;
+          [a, b] = moments[episode];
+          cursor = ring ? b : a;
+          sync();
+        }
         home();
-        sync();
       }
     } else return;
     e.preventDefault();
@@ -1024,7 +1094,11 @@
     announce();
   });
   reduced.addEventListener('change', () => {
-    if (reduced.matches) takeControl();
+    if (reduced.matches) {
+      takeControl();
+      vx = vy = 0;
+    } else if (!custom && anchor < 0) home();
+    sync();
     refresh();
   });
   document.addEventListener('visibilitychange', visibility);

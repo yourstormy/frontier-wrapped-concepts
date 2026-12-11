@@ -56,8 +56,14 @@
           class="ft-scene"
           tabindex="0"
           role="application"
-          aria-label="SOL price ring. Drag or use the arrow keys to orbit. Scroll, pinch or use plus and minus to zoom. Shift and drag to pan. Select two candles to measure a move. Home resets the view."
+          aria-label="SOL price ring. Drag or use the arrow keys to orbit. Scroll, pinch or use plus and minus to zoom. Shift and drag to pan. Select two candles to measure a move. Space toggles motion and Home resets the view."
         ></canvas>
+        <div class="ft-price ft-entry">
+          <span><span class="ft-prefix"></span><time></time></span><strong></strong>
+        </div>
+        <div class="ft-price ft-exit">
+          <span><span class="ft-prefix"></span><time></time></span><strong></strong>
+        </div>
         <div class="ft-move"><span class="ft-delta"></span><span class="ft-period"></span></div>
       </div>
       <div class="ft-picker">
@@ -67,13 +73,7 @@
           <input type="range" aria-label="Exit day" min="0" max="343" value="267" />
         </div>
         <div class="ft-dates">
-          <div class="ft-price ft-entry">
-            <span><span class="ft-prefix"></span><time></time></span><strong></strong>
-          </div>
           <div class="ft-guide"><span class="ft-help"></span><span class="ft-scale"></span></div>
-          <div class="ft-price ft-exit">
-            <span><span class="ft-prefix"></span><time></time></span><strong></strong>
-          </div>
         </div>
       </div>
       <span class="ft-sr" role="status" aria-live="polite"></span>

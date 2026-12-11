@@ -36,7 +36,17 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
   // Both shots use the same lens and date basis. V9 maps price to height;
   // V10 maps price to radius and advances one pitch every 136 days.
   function autoPose(day, time) {
-    if (ring) return tmp.setFromEuler(euler.set(0.475, (-day * TAU) / 365, 0.205, 'ZXY'));
+    if (ring) {
+      // A slow arc keeps the comparison on the near side of the cylinder.
+      return tmp.setFromEuler(
+        euler.set(
+          0.475 + 0.118 * Math.sin(time * 0.00049),
+          (-day * TAU) / 365 + 0.74 * Math.sin(time * 0.000355),
+          0.205 - 0.16 * Math.sin(time * 0.00041),
+          'ZXY',
+        ),
+      );
+    }
     return tmp.setFromEuler(
       euler.set(
         0.79 + 0.39 * Math.sin(time * 0.00024 + 0.16),
@@ -92,7 +102,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
     }
     return index;
   }
-  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over, free }) {
+  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over }) {
     const small = w < 475,
       normal = 1 - flat;
     const r = lens(w, h),
@@ -258,23 +268,29 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
     }
     // Connect only the selected closes, leaving the rest of the year as candles.
     for (let i = from; i < Math.floor(head); i++) line(strip[i].p, strip[i + 1].p, lime, 1.08, 0.4 * normal);
-    let fadeBack = ring && flat === 0 && !free;
+    // Fade only the far wall, continuously, as the ring turns edge-on.
+    const veil = ring
+      ? normal *
+        clamp(0, 1, (Math.abs(m[6]) - 0.14) / 0.26) *
+        clamp(0, 1, (strip[from].p.z + strip[to].p.z) / 0.95)
+      : 0;
+    let fadeBack = veil > 0;
     for (const q of sorted) {
       if (fadeBack && q.p.z >= 0) {
         fadeBack = false;
         // Keep the far side of the cylinder behind the return readout.
         const fog = c.createRadialGradient(
-          w * 0.5,
-          h * 0.44,
+          originX,
+          originY,
           0,
-          w * 0.5,
-          h * 0.44,
+          originX,
+          originY,
           Math.min(w * 0.29, h * 0.39),
         );
         fog.addColorStop(0, '#0d0d0d');
         fog.addColorStop(0.54, 'rgba(13,13,13,.97)');
         fog.addColorStop(1, 'rgba(13,13,13,0)');
-        c.globalAlpha = 1;
+        c.globalAlpha = veil;
         c.fillStyle = fog;
         c.fillRect(0, 0, w, h);
       }
@@ -329,7 +345,50 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
       }
     }
     // Project annotation anchors, rejecting collisions with UI or other text.
+    // The leader and its text use the exact same projected close. Spread
+    // nearby labels before clamping the pair, even if both dates coincide.
     const occupied = [];
+    let labels;
+    if (ring) {
+      const priceHalf = clamp(52, 0.09 * w, 62);
+      const inset = priceHalf + 8;
+      // The percentage lives inside the arc, on a smaller concentric ring.
+      const center = strip[Math.round((from + to) / 2)].point(1.25, 0, -0.74);
+      const summaryHalf = clamp(68, w * 0.155, 113);
+      const safeTop = 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal;
+      const summary = {
+        x: clamp(summaryHalf + 8, w - summaryHalf - 8, mix(center.x, w / 2, flat)),
+        y: clamp(safeTop, h - 115, mix(center.y, h * 0.31, flat)),
+      };
+      const endpoints = [strip[from], strip[to]];
+      const projected = endpoints.map(({ p, point }, k) => {
+        const edge = point(0.68);
+        const x = mix(p.x, edge.x, 0.62) + (k ? 1 : -1) * (small ? 14 : 26);
+        const y = Math.max(p.y + 50, edge.y + 28);
+        return { x: clamp(inset, w - inset, x), y: clamp(summary.y + 72, h - 30, y) };
+      });
+      const [start, end] = projected;
+      // Keep the ordering stable as the two projected candles pass each other.
+      const gap = 2 * inset;
+      const mid = clamp(inset + gap / 2, w - inset - gap / 2, (start.x + end.x) / 2);
+      if (end.x - start.x < gap) {
+        start.x = mid - gap / 2;
+        end.x = mid + gap / 2;
+      }
+      labels = [...projected, summary];
+      labels.forEach((pos, k) => {
+        const pad = k === 2 ? summaryHalf : priceHalf;
+        const height = k === 2 ? 30 : 17;
+        for (let j = -height; j <= height; j += 12) occupied.push({ x: pos.x, y: pos.y + j, pad });
+      });
+      projected.forEach((pos, k) => {
+        const p = endpoints[k].p;
+        if (p.x < 0 || p.x > w || p.y < 0 || p.y > h || (k && from === to)) return;
+        const tip = { x: pos.x, y: pos.y + (pos.y >= p.y ? -23 : 23) };
+        line(p, tip, '#0d0d0d', 2.5, 0.78);
+        line(p, tip, lime, 0.9, 0.8);
+      });
+    }
     function place(p, text, color, alpha) {
       const pad = text.length * 3.65 + 5;
       if (
@@ -439,6 +498,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, mono,
       marker(over, 'white', 1);
     }
     c.restore();
+    return labels;
   }
   return { view, autoPose, rotate, nearest, draw, framing };
 };

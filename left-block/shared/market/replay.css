@@ -287,42 +287,46 @@
   }
 }
 
-/* The original ring keeps its percentage inside the negative space. During
-   manual orbit the number docks below the ruler so it never covers a candle. */
+/* V9 projects the three readouts onto the screen. Only their centres move,
+   so orbiting or zooming never tilts, mirrors or magnifies the lettering. */
 #ft-market-replay[data-variant='v9-market-replay'] .ft-scene {
   mask-image: none;
 }
-#ft-market-replay[data-variant='v9-market-replay'] .ft-move {
+#ft-market-replay .ft-art :is(.ft-price, .ft-move) {
   position: absolute;
-  left: 50%;
-  top: 44%;
-  transform: translate(-50%, -50%);
-  padding: 8px;
-  color: #fff;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  width: max-content;
+  text-align: center;
+  text-shadow: 0 1px 3px var(--ink);
+  white-space: nowrap;
 }
-#ft-market-replay[data-variant='v9-market-replay'] .ft-delta {
+#ft-market-replay .ft-art .ft-price {
+  padding: 4px;
+  background: rgb(13 13 13 / 88%);
+}
+#ft-market-replay .ft-art .ft-price .ft-prefix {
+  display: inline;
+  color: var(--acid);
+}
+#ft-market-replay .ft-art .ft-move {
+  padding: 4px 8px;
+  background: rgb(13 13 13 / 82%);
+}
+#ft-market-replay .ft-art .ft-delta {
   font-size: clamp(25px, 6.55cqw, 47px);
+}
+#ft-market-replay[data-variant='v9-market-replay'] .ft-dates {
+  display: block;
 }
 #ft-market-replay[data-variant='v9-market-replay'] .ft-guide {
   position: static;
-  display: grid;
-  text-align: center;
   justify-content: center;
-  gap: 4px;
+  padding-block: 4px;
 }
 #ft-market-replay[data-variant='v9-market-replay'] .ft-scale {
   display: none;
-}
-#ft-market-replay[data-variant='v9-market-replay'].free-camera .ft-move {
-  top: calc(100% + 68px);
-  transform: translate(-50%, -50%);
-  padding: 0;
-}
-#ft-market-replay[data-variant='v9-market-replay'].free-camera .ft-delta {
-  font-size: clamp(17px, 3.3cqw, 24px);
-}
-#ft-market-replay[data-variant='v9-market-replay'].free-camera .ft-guide {
-  visibility: hidden;
 }
 #ft-market-replay[data-variant='v10-market-helix'] .ft-scene {
   mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 96%);
