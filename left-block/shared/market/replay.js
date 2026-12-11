@@ -873,6 +873,13 @@
     }
     refresh();
   }
+  // Pan against the current pose, even if a rotation or pinch arrived
+  // since the last animation frame.
+  function panBy(dx, dy) {
+    if (!tour && !paused) return pan(targetX + dx, targetY + dy);
+    const base = framing(orbit.view);
+    pan(base.x + shiftX + dx, base.y + shiftY + dy);
+  }
   function zoomAt(factor, x = w * 0.5, y = h * 0.5 + 15) {
     if (unwrapped) return;
     steer();
@@ -959,10 +966,10 @@
       moveTo(drag.mid + ((p.x - drag.origin) * end) / (w - (w < 475 ? 47 : 66)), drag.length);
     } else if (p.span) {
       zoomAt(p.span / drag.span, drag.x, drag.y);
-      pan(targetX + dx / w, targetY + dy / h);
+      panBy(dx / w, dy / h);
       rotateView(0, 0, drag.angle - p.angle);
     } else if (drag.pan) {
-      pan(targetX + dx / w, targetY + dy / h);
+      panBy(dx / w, dy / h);
     } else {
       const speed = 4.6 / (Math.min(w, h) * Math.sqrt(zoom));
       const t = clamp(8, 60, e.timeStamp - drag.time);
@@ -1014,7 +1021,7 @@
       if (unwrapped) moveTo((a + b) / 2 + x + y);
       else {
         steer();
-        if (e.shiftKey) pan(targetX + x * 0.06, targetY + y * 0.06);
+        if (e.shiftKey) panBy(x * 0.06, y * 0.06);
         else rotateView(x * 0.13, y * 0.13);
       }
     } else if (e.key === '+' || e.key === '=') zoomAt(1.25);
