@@ -124,12 +124,22 @@ window.FTWrapped = (() => {
     }
     hint.addEventListener('change', fit);
     fit();
-    q('.note').textContent = 'Demo preview · Results use sample trades';
-    q('.privacy').textContent = 'Read-only. Wallet addresses stay on this device.';
+    const note = q('.note');
+    const defaultNote = note.textContent;
+    const info = q('.lab img');
+    const help = document.createElement('button');
+    help.type = 'button';
+    help.className = 'wallet-help';
+    help.setAttribute('aria-label', 'Wallet help');
+    help.title = info.title;
+    info.replaceWith(help);
+    help.append(info);
+    help.onclick = () => input.focus();
     q('.lab').insertAdjacentHTML(
       'beforeend',
       '<button type="button" class="demo-wallet">Use demo wallet</button>',
     );
+    const demo = q('.demo-wallet');
     q('.lab .opt').insertAdjacentHTML('afterend', '<span class="handle-error" role="status"></span>');
     input.setAttribute('aria-describedby', 'wallet-error');
     msg.id = 'wallet-error';
@@ -148,11 +158,17 @@ window.FTWrapped = (() => {
       q('.handle-error').textContent = badHandle ? 'Use 1–15 letters, numbers or _' : '';
       handle.setAttribute('aria-invalid', String(Boolean(badHandle)));
       cta.disabled = !!(issue || badHandle || (!wallets.length && !value));
+      note.textContent =
+        value || wallets.length
+          ? 'Demo preview · Sample trades only. Wallets stay on this device.'
+          : defaultNote;
       cta.classList.toggle('ready', !cta.disabled);
       cta.setAttribute('aria-disabled', String(cta.disabled));
       return !issue && !!value;
     }
     function render() {
+      demo.disabled = wallets.includes(demoWallet);
+      demo.textContent = demo.disabled ? 'Demo added' : 'Use demo wallet';
       chips.replaceChildren();
       for (const address of wallets) {
         const chip = document.createElement('div');
@@ -180,14 +196,23 @@ window.FTWrapped = (() => {
       }
       input.focus();
     }
-    q('.demo-wallet').onclick = () => {
+    // Keep a pending blur error from moving the button between press and click.
+    demo.addEventListener('pointerdown', (event) => event.preventDefault());
+    function fillDemo() {
       input.value = demoWallet;
+      input.scrollLeft = 0;
       validate(true);
-      if (!cta.disabled) cta.focus();
+    }
+    demo.onclick = () => {
+      fillDemo();
+      (cta.disabled ? handle : cta).focus();
     };
     plus.onclick = add;
     input.oninput = (e) => validate(e.inputType === 'insertFromPaste' || input.value.length >= 32);
-    input.onblur = handle.oninput = () => validate(true);
+    input.onblur = (event) => {
+      if (event.relatedTarget !== demo) validate(true);
+    };
+    handle.oninput = () => validate(true);
     input.onkeydown = (e) => {
       if (e.key === 'Enter') add();
     };
@@ -202,6 +227,10 @@ window.FTWrapped = (() => {
       openStory(name, addresses.length, () => cta.focus({ preventScroll: true }));
     };
     render();
+    if (new URLSearchParams(location.search).has('demo')) {
+      fillDemo();
+      requestAnimationFrame(() => cta.click());
+    }
   }
 
   const profit = (t) => (t.profit > 0 ? '+' : '') + usd.format(t.profit);
@@ -217,8 +246,11 @@ window.FTWrapped = (() => {
       .join('');
     const byVolume = venues
       .map(
-        ([venue, amount]) => `<div style="--portion:${(100 * amount) / volume}%">
-      <b>${venue}</b><span>${usd.format(amount)}</span></div>`,
+        (
+          [venue, amount],
+          i,
+        ) => `<button type="button" aria-pressed="${i === 0}" style="--portion:${(100 * amount) / volume}%">
+      <b>${venue}</b><span>${usd.format(amount)}</span></button>`,
       )
       .join('');
     const rank = '#' + season.rank;
@@ -237,14 +269,11 @@ window.FTWrapped = (() => {
         kind: 'winner',
         heading: 'Your biggest win',
         big: profit(top),
-        number: top.profit,
-        format: usd,
-        positive: true,
         sub: `${top.pair} · ${top.venue} · ${date(top.start)} – ${date(top.end)}`,
         extra:
-          '<canvas class="trade-trace" role="img" aria-label="Daily closing prices"></canvas><div class="trade-ends"><span>Entry ' +
+          `<div class="price-history"><canvas class="trade-trace" aria-hidden="true"></canvas><input type="range" min="0" max="${top.end - top.start}" value="${top.end - top.start}" aria-label="Daily closing price"></div><div class="trade-ends"><span>Entry ` +
           formatPrice(top.entry, top.symbol) +
-          '</span><span>Exit ' +
+          '</span><span class="trade-day"></span><span>Exit ' +
           formatPrice(top.exit, top.symbol) +
           '</span></div>',
         share: 'Biggest win',
@@ -363,14 +392,25 @@ window.FTWrapped = (() => {
     const report = sampleReport();
     const items = chapters(report, name, count);
     const stage = document.createElement('main');
-    stage.className = 'wrapped-stage';
+    stage.className = 'wrapped-stage scanning';
     stage.setAttribute('aria-label', 'Your Wrapped preview');
     stage.innerHTML = `
       <canvas class="story-orbit" aria-hidden="true"></canvas>
       <header class="story-top"><button class="story-back" type="button" aria-label="Back to wallets">${arrow}<span>Wallets</span></button>
-        <img src="../../assets/chosen/ft-lockup.svg" alt="Frontier Traders" width="146" height="24">
+        <img src="../../assets/chosen/scan-lockup.svg" alt="Frontier Traders">
         <span class="story-position">Demo</span></header>
-      <section class="story-opening" role="status"><p>Building your demo</p><strong>2026</strong><p>${report.lots.length} sample trades</p></section>
+      <section class="story-opening" tabindex="-1" aria-label="Scanning Solana demo">
+        <div class="scan-center">
+          <div class="scan-label"><h2>Scanning Solana</h2><p>Pricing each trade at the moment it happened.</p></div>
+          <div class="scan-count"><strong>0</strong><p>Trades read</p></div>
+          <div class="scan-track" role="progressbar" aria-label="Demo progress" aria-valuenow="0"><div></div></div>
+        </div>
+        <div class="scan-sources">
+          <p>Venues found</p>
+          <div><span><img src="../../assets/chosen/jupiter.svg" alt="">Jupiter</span>
+            <span><img src="../../assets/chosen/raydium.svg" alt="">Raydium</span></div>
+        </div>
+      </section>
       <div class="story-scroll" aria-label="Year in review" tabindex="0" hidden></div>
       <footer class="story-bottom" hidden>
         <button type="button" class="story-end">Summary</button>
@@ -391,6 +431,7 @@ window.FTWrapped = (() => {
     const sections = items.map((item, i) => {
       const section = document.createElement('section');
       section.className = 'story-section ' + item.kind;
+      section.dataset.kind = item.kind;
       section.setAttribute('aria-label', item.share);
       const summary =
         item.kind === 'recap'
@@ -406,8 +447,10 @@ window.FTWrapped = (() => {
       reel.append(section);
       return section;
     });
+    let art;
     const tradeBtns = [...q('.trade-list').children];
     function inspectTrade(index) {
+      art?.select(index);
       const t = report.ranked[index];
       tradeBtns.forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
       q('.trade-info').textContent =
@@ -423,32 +466,92 @@ window.FTWrapped = (() => {
     }
     tradeBtns.forEach((button, i) => (button.onclick = () => inspectTrade(i)));
     inspectTrade(0);
+    const venues = [...q('.venue-list').children];
+    venues.forEach((button, i) => {
+      button.onclick = () => {
+        venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
+        art.venue(i);
+      };
+    });
     let current = -1,
       stopped = false,
       opening = true,
-      timer,
+      scanFrame,
       roll = 0,
       hiddenValues = true;
     const controller = new AbortController();
     const { signal } = controller;
-    const art = window.FTStoryArt.start(q('.story-orbit'), reel, sections, reduced);
     const shareBox = makeShare(
       stage,
+      report,
       () => items[current],
       () => hiddenValues,
       (value) => (hiddenValues = value),
     );
     const next = q('.story-next');
-    function go(i) {
-      const target = sections[Math.max(0, Math.min(i, items.length - 1))];
-      reel.scrollTo({ top: target.offsetTop, behavior: reduced.matches ? 'instant' : 'smooth' });
+    let journey = 0;
+    function interrupt() {
+      cancelAnimationFrame(journey);
+      journey = 0;
+      reel.classList.remove('travelling');
     }
+    reel.addEventListener('wheel', interrupt, { signal, passive: true });
+    reel.addEventListener('pointerdown', interrupt, { signal, passive: true });
+    function go(i) {
+      const index = Math.max(0, Math.min(i, items.length - 1));
+      const dest = sections[index].offsetTop;
+      interrupt();
+      const skip = Math.abs(index - current) > 1;
+      if (reduced.matches || skip) {
+        if (skip) art.jump(current, index);
+        reel.scrollTo({ top: dest, behavior: 'instant' });
+        return;
+      }
+      const start = performance.now(),
+        origin = reel.scrollTop;
+      const duration = Math.max(280, (1000 * Math.abs(dest - origin)) / reel.clientHeight);
+      reel.classList.add('travelling');
+      function travel(now) {
+        const phase = reduced.matches ? 1 : Math.min(1, (now - start) / duration);
+        reel.scrollTop = origin + (dest - origin) * (0.5 - 0.5 * Math.cos(Math.PI * phase));
+        if (phase < 1) journey = requestAnimationFrame(travel);
+        else interrupt();
+      }
+      journey = requestAnimationFrame(travel);
+    }
+    const slider = q('.price-history input'),
+      readout = q('.trade-day');
+    const winningChapter = items.find((item) => item.kind === 'winner');
+    function inspectDay(day = null) {
+      const { start, end, symbol } = report.top;
+      const key = start + (day ?? end - start);
+      const value = date(key) + ' · ' + formatPrice(market(symbol).candles[key][3], symbol);
+      slider.setAttribute('aria-valuetext', value);
+      slider.value = key - start;
+      readout.textContent = day === null ? '' : value;
+      art.inspectDay(day);
+    }
+    slider.oninput = () => inspectDay(slider.valueAsNumber);
+    slider.onpointermove = (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      const box = slider.getBoundingClientRect();
+      const day = Math.round(
+        Math.max(0, Math.min(1, (e.clientX - box.left - 6) / (box.width - 12))) * slider.max,
+      );
+      if (day !== slider.valueAsNumber || !readout.textContent) inspectDay(day);
+    };
+    slider.onpointerleave = (e) => {
+      if (e.pointerType === 'mouse' && !e.buttons && readout.textContent && items[current] === winningChapter)
+        inspectDay();
+    };
+    slider.onblur = () => {
+      if (items[current] === winningChapter && readout.textContent) inspectDay();
+    };
     function update(i) {
       if (i === current || opening) return;
       if (current >= 0) {
         const outgoing = items[current];
-        if (outgoing.number != null)
-          sections[current].querySelector('.story-big').textContent = outgoing.big;
+        if (outgoing.number != null) sections[current].querySelector('.story-big').textContent = outgoing.big;
       }
       current = i;
       const item = items[i],
@@ -466,50 +569,29 @@ window.FTWrapped = (() => {
       next.setAttribute('aria-label', last ? 'Replay from the beginning' : 'Next moment');
       next.classList.toggle('replay', last);
       cancelAnimationFrame(roll);
-      const value = section.querySelector('.story-big');
-      const start = performance.now();
-      const winner = item.kind === 'winner';
-      const title = section.querySelector('h2');
-      const caption = section.querySelector('.story-sub');
-      let seenRank = -1;
-      function countUp(time) {
-        if (winner && !reduced.matches && time - start < 1400) {
-          const index = time - start < 700 ? 2 : 1;
-          if (index !== seenRank) {
-            const trade = report.ranked[index];
-            title.textContent = 'Top trades · #' + (index + 1);
-            value.textContent = profit(trade);
-            caption.textContent = trade.pair + ' · ' + trade.venue;
-            section.querySelector('.trade-ends').style.visibility = 'hidden';
-            seenRank = index;
-          }
-          art.trace(q('.trade-trace'), report.ranked[index], Math.min(1, ((time - start) % 700) / 530));
-          roll = requestAnimationFrame(countUp);
-          return;
+      // The winning trade stays fixed. Its price trace is driven by the same
+      // scroll sample as the two background rails, including on reverse scroll.
+      if (item === winningChapter) inspectDay();
+      if (item.number != null) {
+        const value = section.querySelector('.story-big');
+        const start = performance.now();
+        function countUp(time) {
+          const progress = reduced.matches ? 1 : Math.min(1, (time - start) / 860);
+          value.textContent = item.format.format(item.number * (1 - Math.pow(1 - progress, 3)));
+          if (progress < 1) roll = requestAnimationFrame(countUp);
         }
-        if (winner && seenRank !== 0) {
-          title.textContent = item.heading;
-          value.textContent = item.big;
-          caption.textContent = item.sub;
-          section.querySelector('.trade-ends').style.visibility = 'visible';
-          seenRank = 0;
-        }
-        const progress = reduced.matches ? 1 : Math.min(1, (time - start - (winner ? 1400 : 0)) / 860);
-        const fraction = 1 - Math.pow(1 - progress, 3);
-        if (winner) art.trace(q('.trade-trace'), report.top, fraction);
-        else value.textContent = (item.positive ? '+' : '') + item.format.format(item.number * fraction);
-        if (progress < 1) roll = requestAnimationFrame(countUp);
+        countUp(start);
       }
-      if (item.number != null) countUp(start);
       art.invalidate();
     }
     function close() {
       if (stopped) return;
       stopped = true;
-      clearTimeout(timer);
+      interrupt();
+      cancelAnimationFrame(scanFrame);
       controller.abort();
       cancelAnimationFrame(roll);
-      art.stop();
+      art?.stop();
       stage.remove();
       document.body.classList.remove('show-story');
       frame.inert = nav.inert = false;
@@ -524,42 +606,27 @@ window.FTWrapped = (() => {
     function reveal() {
       if (!opening || stopped) return;
       opening = false;
+      stage.classList.remove('scanning');
       q('.story-opening').remove();
       reel.hidden = false;
       q('.story-bottom').hidden = false;
+      art = window.FTStoryArt.start(q('.story-orbit'), reel, sections, reduced, report, update);
       update(0);
       reel.focus({ preventScroll: true });
     }
     if (location.protocol !== 'file:') history.pushState({ ftWrapped: true }, '', location.href);
     window.addEventListener('popstate', close, { signal });
     q('.story-back').onclick = back;
-    q('.story-back').focus({ preventScroll: true });
+    q('.story-opening').focus({ preventScroll: true });
     next.onclick = () => go(current === items.length - 1 ? 0 : current + 1);
     end.onclick = () => (current === items.length - 1 ? back() : go(items.length - 1));
-    share.onclick = () => {
-      // Finish the countdown before exporting the top trade.
-      if (items[current].kind === 'winner') {
-        cancelAnimationFrame(roll);
-        const section = sections[current];
-        const item = items[current];
-        section.querySelector('h2').textContent = item.heading;
-        section.querySelector('.story-big').textContent = item.big;
-        section.querySelector('.story-sub').textContent = item.sub;
-        section.querySelector('.trade-ends').style.visibility = 'visible';
-        art.trace(q('.trade-trace'), report.top, 1);
-      }
-      shareBox();
-    };
-    reel.onscroll = () => {
-      const mid = reel.scrollTop + reel.clientHeight * 0.5;
-      const i = sections.findLastIndex((el) => el.offsetTop <= mid);
-      update(Math.max(0, i));
-    };
+    share.onclick = () => shareBox();
     document.addEventListener(
       'keydown',
       (e) => {
         if (stage.querySelector('dialog[open]')) return;
         if (e.key === 'Escape') return back();
+        if (e.target === slider) return;
         if (opening || e.altKey || e.metaKey || e.ctrlKey) return;
         const step = {
           ArrowDown: 1,
@@ -580,15 +647,33 @@ window.FTWrapped = (() => {
       'resize',
       () => {
         if (opening) return;
+        interrupt();
         reel.scrollTo({ top: sections[current].offsetTop, behavior: 'instant' });
-        if (items[current].kind === 'winner') art.trace(q('.trade-trace'), report.top, 1);
       },
       { signal },
     );
-    timer = setTimeout(reveal, reduced.matches ? 80 : 1120);
+    // Prototype scan. The Figma frame shows 186 fills at 143/440 completion.
+    // This readout is independent of the 16 example positions in the story.
+    const counter = q('.scan-count strong');
+    const progress = q('.scan-track');
+    const fill = progress.firstElementChild;
+    const start = performance.now();
+    function scan(now) {
+      if (stopped) return;
+      const t = reduced.matches ? 1 : Math.max(0, (now - start) / 2350);
+      const read = Math.min(1, t / 0.32);
+      const price = Math.min(1, Math.max(0, (t - 0.5) / 0.43));
+      const done = (143 * read + 297 * price * price * (3 - 2 * price)) / 440;
+      counter.textContent = Math.round(186 * read);
+      fill.style.transform = 'scaleX(' + done + ')';
+      progress.setAttribute('aria-valuenow', Math.round(100 * done));
+      if (t >= 1) reveal();
+      else scanFrame = requestAnimationFrame(scan);
+    }
+    scanFrame = requestAnimationFrame(scan);
   }
 
-  function makeShare(stage, readItem, hiddenValues, setHidden) {
+  function makeShare(stage, report, readItem, hiddenValues, setHidden) {
     const dialog = document.createElement('dialog');
     dialog.className = 'share-preview';
     dialog.setAttribute('aria-label', 'Share preview');
@@ -612,7 +697,7 @@ window.FTWrapped = (() => {
       const copy = ['Frontier Wrapped 2026 · Demo', item.share];
       ctx.fillStyle = '#101010';
       ctx.fillRect(0, 0, 1080, 1350);
-      window.FTStoryArt.print(ctx, 1080, 1350);
+      window.FTStoryArt.print(ctx, 1080, 1350, item.kind, report);
       const lockup = stage.querySelector('.story-top img');
       // file:// images have opaque origins in Chrome. Use the wordmark fallback
       // for local exports, and the official same-origin SVG on the deployed site.

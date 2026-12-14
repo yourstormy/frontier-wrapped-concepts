@@ -157,12 +157,12 @@ function mount({ key, gl = false, wrapped = false } = {}) {
   const nav = document.createElement('nav');
   nav.className = 'vnav';
   nav.setAttribute('aria-label', 'Graphic variants');
-  nav.innerHTML = (wrapped ? V.slice(-4) : V).map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" title="${name}">${n}</a>`).join('');
+  nav.innerHTML = (wrapped ? V.slice(-4) : V).map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" data-variant="${k}" title="${name}">${n}</a>`).join('');
   document.body.appendChild(nav);
   nav.querySelector('.on')?.setAttribute('aria-current', 'page');
 
   const art = $('[data-art]');
-  return { art, canvas: $('[data-canvas]'), gl: $('[data-gl]') };
+  return { art, nav, canvas: $('[data-canvas]'), gl: $('[data-gl]') };
 }
 
 // Facts on record for the year (brief §3; Season 1 dates from the FT banner)

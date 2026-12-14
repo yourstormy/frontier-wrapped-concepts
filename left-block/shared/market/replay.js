@@ -1,17 +1,55 @@
 // Solana market ring and helix. The time ruler and both projections share one UTC range.
 (() => {
   'use strict';
-  const root = document.getElementById('ft-market-replay'),
-    $ = (s) => root.querySelector(s);
-  const key = root.dataset.variant,
-    light = root.dataset.appearance === 'light',
-    ring = key === 'v9-market-replay' || root.dataset.geometry === 'ring';
-  const ui = window.FTPage.mount({ key, wrapped: true });
+  let root = document.getElementById('ft-market-replay');
+  const ui = window.FTPage.mount({ key: root.dataset.variant, wrapped: true });
   ui.canvas.replaceWith(root);
-  if (light) {
-    ui.art.classList.add('art-light');
-    document.body.classList.add('market-light');
-    root.innerHTML = `
+  let stop = mountMarketReplay(root, ui.art);
+  // Swap just the chart. The review URL, wallet fields and scroll position survive.
+  ui.nav.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-variant]');
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    if (link.dataset.variant === root.dataset.variant) return;
+    stop();
+    const next = root.cloneNode(false);
+    next.dataset.variant = link.dataset.variant;
+    root.replaceWith(next);
+    root = next;
+    for (const item of ui.nav.querySelectorAll('a')) {
+      item.classList.toggle('on', item === link);
+      if (item === link) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    }
+    if (!root.hasAttribute('data-review') && location.protocol !== 'file:') {
+      history.replaceState(null, '', link.href);
+      document.title = link.textContent + ' ' + link.title + ' — Frontier Wrapped 2026';
+    }
+    stop = mountMarketReplay(root, ui.art);
+  });
+})();
+
+function mountMarketReplay(root, panel) {
+  'use strict';
+  const $ = (s) => root.querySelector(s);
+  const key = root.dataset.variant;
+  const light = key === 'v11-market-ring' || key === 'v12-market-helix';
+  const ring = key === 'v9-market-replay' || key === 'v11-market-ring';
+  root.dataset.appearance = light ? 'light' : 'dark';
+  root.dataset.geometry = ring ? 'ring' : 'helix';
+  panel.classList.toggle('art-light', light);
+  document.body.classList.toggle('market-light', light);
+  const rulerMarkup = light
+    ? ''
+    : `<div class="ft-picker">
+        <div class="ft-range">
+          <canvas role="img" aria-label="Selected days from January 1 to December 13, 2026"></canvas>
+          <input type="range" aria-label="Entry day" min="0" max="346" value="223" />
+          <input type="range" aria-label="Exit day" min="0" max="346" value="264" />
+        </div>
+      </div>`;
+  root.innerHTML = `
     <div class="ft-art">
       <div class="ft-readout"></div>
       <div class="ft-actions">
@@ -21,16 +59,7 @@
           aria-label="Unwrap into a flat chart"
           aria-pressed="false"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 2v4m0 4v4m0 4v4M8 12H2l4-4m-4 4 4 4m10-4h6l-4-4m4 4-4 4" /></svg
-          ><span>Unwrap</span>
+          <img src="../../assets/chosen/unwrap.svg" alt=""><span>Unwrap</span>
         </button>
       </div>
       <canvas
@@ -47,9 +76,9 @@
       </div>
       <div class="ft-move"><span class="ft-delta"></span><span class="ft-period"></span></div>
     </div>
+    ${rulerMarkup}
     <span class="ft-sr" role="status" aria-live="polite"></span>`;
-  }
-  const title = light ? ui.art.querySelector('.title') : null;
+  const title = light ? panel.querySelector('.title') : null;
   const art = $('.ft-art'),
     scene = $('.ft-scene'),
     meter = $('.ft-range'),
@@ -86,7 +115,7 @@
     data = selection.candles,
     [a, b] = moments[episode],
     tour = initial,
-    cursor = initial ? a + 24 : b,
+    cursor = b,
     hover = null,
     overDate = false,
     rate = 1,
@@ -96,7 +125,7 @@
     paused = false,
     hold = 0,
     clock = 0,
-    dayAngle = (a + b) / 2,
+    dayAngle = ring ? (a + b) / 2 : cameraDay(b),
     focusDay = cursor,
     focusPrice = data[cursor][3],
     turn = null,
@@ -143,6 +172,7 @@
   const picker = window.FTHighlights.mount(root, dates, chooseMoment);
   const detail = $('.ft-detail');
   function changeSeries(index) {
+    coverWeight = 0;
     const next = market(moments[index][2]);
     if (selection !== next) {
       const previous = orbit;
@@ -183,10 +213,24 @@
   // Compose the user's orientation with the moving shot. The offset lives in
   // screen coordinates, so the next trade can orbit without levelling the camera.
   const offset = orbit.view.clone();
-  const pose = () => orbit.autoPose(dayAngle, clock).premultiply(offset);
+  // Match the two helix cover shots from the artboards. Ease their framing
+  // into the moving lens without ever resetting the user's orbit offset.
+  const cover = offset.clone(),
+    correction = offset.clone();
+  let coverWeight = ring ? 0 : 1;
+  if (!ring) {
+    orbit.rotate(light ? -0.26 : -0.39, light ? -0.39 : 0);
+    cover.copy(orbit.view);
+  }
+  function autoPose() {
+    const q = orbit.autoPose(dayAngle, clock);
+    if (coverWeight) q.premultiply(correction.identity().slerp(cover, coverWeight));
+    return q;
+  }
+  const pose = () => autoPose().premultiply(offset);
   function rotateView(dx, dy, roll) {
     orbit.rotate(dx, dy, roll);
-    offset.copy(orbit.view).multiply(orbit.autoPose(dayAngle, clock).invert()).normalize();
+    offset.copy(orbit.view).multiply(autoPose().invert()).normalize();
   }
   orbit.view.copy(pose());
   const show = (node, value) => {
@@ -210,6 +254,13 @@
   }
   function framing(rotation) {
     const frame = orbit.framing(w, h, focusDay, focusPrice, clock, rotation, userZoom);
+    if (coverWeight) {
+      const base = orbit.framing(w, h, focusDay, focusPrice, clock, orbit.autoPose(dayAngle, clock), null);
+      const scale = light ? 1 : 0.8;
+      frame.x += (base.x * scale - frame.x) * coverWeight;
+      frame.y += (base.y * scale + (light ? 0.24 : 0) - frame.y) * coverWeight;
+      frame.zoom += (base.zoom * scale - frame.zoom) * coverWeight;
+    }
     if (turn) {
       // Traverse the seam between November and January without rewinding the year.
       const previous = orbit.framing(w, h, turn.day, turn.price, clock, rotation, userZoom);
@@ -442,6 +493,10 @@
   }
   function advance(dt, elapsed) {
     clock += dt;
+    if (coverWeight) {
+      const t = clamp(0, 1, clock / 2100);
+      coverWeight = 1 - t * t * (3 - 2 * t);
+    }
     if (preview > 0) {
       preview = Math.max(0, preview - elapsed);
       if (!preview) startReplay();
@@ -467,8 +522,7 @@
   }
   function tick(now) {
     frame = 0;
-    if (!visible || document.hidden || picker.open || document.body.classList.contains('show-story'))
-      return;
+    if (!visible || document.hidden || picker.open || document.body.classList.contains('show-story')) return;
     const dt = prev ? clamp(0, 64, now - prev) : 16;
     prev = now;
     const smoothing = reduced.matches ? 1 : 1 - Math.exp(-dt / 100);
@@ -506,8 +560,7 @@
     panX = toward(panX, targetX);
     panY = toward(panY, targetY);
     // A stationary cursor can meet a new candle as the chart drifts.
-    if (hover && !drag && !resetting && !vx && !vy)
-      over = orbit.nearest(hover.x, hover.y, w < 475 ? 10 : 13);
+    if (hover && !drag && !resetting && !vx && !vy) over = orbit.nearest(hover.x, hover.y, w < 475 ? 10 : 13);
     render();
     if (
       resetting ||
@@ -531,7 +584,16 @@
       frame = 0;
     } else refresh();
   }
+  function releaseCover() {
+    if (!coverWeight) return;
+    coverWeight = 0;
+    rotateView(0, 0);
+    const base = framing(orbit.view);
+    shiftX = targetX - base.x;
+    shiftY = targetY - base.y;
+  }
   function steer() {
+    releaseCover();
     if (!tour && !paused) return takeControl();
     if (resetting) rotateView(0, 0);
     dirty = true;
@@ -541,6 +603,7 @@
     refresh();
   }
   function takeControl() {
+    releaseCover();
     paused = false;
     tour = false;
     turn = null;
@@ -576,6 +639,7 @@
   // Range editing suspends the clock only while the user is dragging.
   // Show the full comparison first, then replay those same dates on a loop.
   function manual(left, right) {
+    releaseCover();
     custom = true;
     dirty = true;
     anchor = over = -1;
@@ -911,15 +975,21 @@
       input.addEventListener('change', announce);
     });
   }
-  document.addEventListener('focusin', refresh);
-  document.addEventListener('focusout', refresh);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && anchor >= 0) {
-      anchor = over = -1;
-      refresh();
-      announce();
-    }
-  });
+  const controller = new AbortController();
+  const { signal } = controller;
+  document.addEventListener('focusin', refresh, { signal });
+  document.addEventListener('focusout', refresh, { signal });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && anchor >= 0) {
+        anchor = over = -1;
+        refresh();
+        announce();
+      }
+    },
+    { signal },
+  );
   button.addEventListener('click', () => {
     unwrapped = !unwrapped;
     over = -1;
@@ -928,22 +998,28 @@
     refresh();
     announce();
   });
-  reduced.addEventListener('change', () => {
-    if (reduced.matches) {
-      takeControl();
-      vx = vy = 0;
-    } else if (custom) manual(a, b);
-    else if (anchor < 0) home();
-    sync();
-    refresh();
-  });
-  document.addEventListener('visibilitychange', visibility);
+  reduced.addEventListener(
+    'change',
+    () => {
+      if (reduced.matches) {
+        takeControl();
+        vx = vy = 0;
+      } else if (custom) manual(a, b);
+      else if (anchor < 0) home();
+      sync();
+      refresh();
+    },
+    { signal },
+  );
+  document.addEventListener('visibilitychange', visibility, { signal });
   root.addEventListener('highlights-close', refresh);
-  document.addEventListener('wrapped-close', visibility);
-  new IntersectionObserver(([record]) => {
+  document.addEventListener('wrapped-close', visibility, { signal });
+  const intersection = new IntersectionObserver(([record]) => {
+    if (signal.aborted) return;
     visible = record.isIntersecting;
     visibility();
-  }).observe(root);
+  });
+  intersection.observe(root);
   const observer = new ResizeObserver(resize);
   observer.observe(art);
   if (title) {
@@ -954,4 +1030,12 @@
   sync();
   resize();
   refresh();
-})();
+  return () => {
+    visible = false;
+    cancelAnimationFrame(frame);
+    controller.abort();
+    observer.disconnect();
+    intersection.disconnect();
+    picker.destroy();
+  };
+}

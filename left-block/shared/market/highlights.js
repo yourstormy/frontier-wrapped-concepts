@@ -83,7 +83,6 @@ window.FTHighlights = (() => {
       stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
   }
   const chevron = icon('M5 9l7 7 7-7', 16);
-  const podium = icon('M2 20V9h6m8 4h6v7H2M8 20V4h8v16');
   const arrow = icon('M5 19 19 5M6 5h13v13', 16);
   const close = icon('M5 5l14 14M19 5 5 19', 20);
   function coins({ symbol, quote }) {
@@ -95,15 +94,15 @@ window.FTHighlights = (() => {
   function mount(root, dates, choose) {
     const readout = root.querySelector('.ft-readout');
     readout.innerHTML = `<button type="button" class="ft-pair" aria-haspopup="dialog">
-        <span class="ft-pair-id"></span>${chevron}</button>
+        <span class="ft-pair-id"></span></button>
         <div class="ft-detail" hidden></div>`;
     const pair = readout.querySelector('.ft-pair');
     const actions = root.querySelector('.ft-actions');
     actions.insertAdjacentHTML(
       'afterbegin',
       `
-      <button type="button" class="ft-symbol" aria-haspopup="dialog">Market moves ${chevron}</button>
-      <button type="button" class="ft-top" aria-label="Top traders" aria-haspopup="dialog">${podium}<span>Top traders</span></button>`,
+      <button type="button" class="ft-symbol" aria-haspopup="dialog" aria-label="Market moves"><span>Market<span class="ft-moves-label"> moves</span></span><img src="../../assets/chosen/chevron.svg" alt=""></button>
+      <button type="button" class="ft-top" aria-label="Top traders" aria-haspopup="dialog"><img src="../../assets/chosen/traders.svg" alt=""><span>Top traders</span></button>`,
     );
     const trigger = actions.querySelector('.ft-symbol');
     const dialog = document.createElement('dialog');
@@ -181,6 +180,9 @@ window.FTHighlights = (() => {
     const description = scene.getAttribute('aria-label').replace(/^SOL /, '');
     let shown;
     return {
+      destroy() {
+        dialog.remove();
+      },
       get open() {
         return dialog.open;
       },
@@ -188,8 +190,8 @@ window.FTHighlights = (() => {
         const asset = market(moments[index][2]);
         if (shown !== asset) {
           shown = asset;
-          readout.querySelector('.ft-pair-id').innerHTML = `${coins(asset)}
-            <span class="ft-line"><b>${asset.pair}</b><small class="ft-quote">Solana · ${asset.venue} · 1D</small></span>`;
+          readout.querySelector('.ft-pair-id').innerHTML =
+            `<span class="ft-line"><b>${asset.pair}</b><small class="ft-quote">Solana · ${asset.venue} · 1D</small></span>`;
           pair.setAttribute('aria-label', 'Market moves, ' + asset.pair + ' on Solana, ' + asset.venue);
           scene.setAttribute('aria-label', asset.pair + ' ' + description);
         }

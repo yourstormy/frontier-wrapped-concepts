@@ -222,9 +222,7 @@
   :is(.ft-price strong, .ft-price .ft-prefix, .ft-delta, .ft-period) {
   color: var(--difference-text);
 }
-.market-light :is(.note, .privacy, .chip, .vnav) {
-  font-family: inherit;
-}
+
 @media (max-width: 900px) {
   /* The heading provides a page-scroll surface while the plot handles gestures. */
   .art-light .title {
@@ -238,20 +236,6 @@
   }
 }
 
-/* The same controls and typography as the wallet fields, on either canvas. */
-#ft-market-replay {
-  --button: #1b1b1b;
-  --button-hover: #292929;
-  --label: #aaa;
-  --text: #fff;
-  --gutter: clamp(12px, 3cqw, 20px);
-}
-#ft-market-replay[data-appearance='light'] {
-  --button: #cbcbcc;
-  --button-hover: #bebec0;
-  --label: #474748;
-  --text: #232322;
-}
 .ft-coins {
   display: flex;
   position: relative;
@@ -283,129 +267,147 @@
   color: var(--label, var(--ft-secondary));
   font-size: 13px;
 }
+/* Figma 88:588. Keep the hit areas larger than the icons and labels. */
 #ft-market-replay :is(.ft-readout, .ft-actions) {
   position: absolute;
   z-index: 3;
-  top: var(--gutter);
-  color: var(--text);
-  font: 450 14px/1.2 var(--display);
+  top: 20px;
+  color: rgb(255 255 255 / 70%);
+  font: 450 14px/1.25 var(--display);
+}
+#ft-market-replay[data-appearance='light'] :is(.ft-readout, .ft-actions) {
+  mix-blend-mode: difference;
 }
 #ft-market-replay .ft-readout {
-  left: var(--gutter);
+  left: 20px;
 }
 #ft-market-replay .ft-pair,
-#ft-market-replay .ft-pair-id,
-#ft-market-replay .ft-actions button,
-#ft-market-replay .ft-actions {
+#ft-market-replay .ft-actions button {
+  position: relative;
+  background: none;
+  border: none;
+  color: inherit;
+  white-space: nowrap;
+}
+#ft-market-replay .ft-actions button::before,
+#ft-market-replay .ft-pair::before {
+  content: '';
+  position: absolute;
+  inset: -12px -5px;
+}
+#ft-market-replay .ft-pair {
+  display: block;
+}
+#ft-market-replay .ft-line {
+  gap: 2px;
+  line-height: 1.25;
+}
+#ft-market-replay .ft-line b {
+  font: inherit;
+  color: white;
+  letter-spacing: normal;
+}
+#ft-market-replay .ft-line small {
+  color: inherit;
+  font-size: 12px;
+}
+#ft-market-replay .ft-actions,
+#ft-market-replay .ft-actions button {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-#ft-market-replay .ft-pair {
-  min-height: 44px;
-  text-align: left;
-  background: var(--ink);
-  border: 0;
-  border-radius: 8px;
-  box-shadow: 0 0 0 4px var(--ink);
-}
-#ft-market-replay .ft-pair svg {
-  display: none;
-}
-#ft-market-replay .ft-pair-id {
-  gap: 12px;
-}
 #ft-market-replay .ft-actions {
-  right: var(--gutter);
+  right: 20px;
+  gap: 20px;
+}
+#ft-market-replay .ft-actions .ft-symbol {
   gap: 4px;
 }
 #ft-market-replay .ft-actions button {
-  border-radius: var(--ft-control-radius);
-  border: 0;
-  justify-content: center;
-  min-width: 44px;
-  padding: 0 12px;
-  height: 44px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  background: var(--button);
-  transition: background 0.16s;
+  transition: color 0.18s;
 }
 #ft-market-replay .ft-detail {
+  position: absolute;
+  margin-top: 6px;
+  left: -10px;
   white-space: pre-line;
   background: var(--ink);
-  color: var(--text);
+  color: white;
   border-radius: 8px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   width: max-content;
   font: 400 13px/1.4 var(--display);
   pointer-events: none;
 }
+#ft-market-replay[data-appearance='light'] .ft-detail {
+  background: transparent;
+  color: white;
+}
 @media (hover: hover) {
   #ft-market-replay .ft-actions button:hover {
-    background: var(--button-hover);
+    color: white;
   }
   #ft-market-replay .ft-pair:hover b {
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 }
-@container (width < 625px) {
+@container (width >= 515px) {
+  #ft-market-replay .ft-actions .ft-symbol {
+    min-width: 112px;
+  }
+  #ft-market-replay .ft-actions .ft-top {
+    min-width: 99px;
+  }
+  #ft-market-replay .ft-actions .ft-unroll {
+    min-width: 75px;
+  }
+}
+@container (width < 515px) {
+  #ft-market-replay .ft-actions {
+    gap: 14px;
+    font-size: 13px;
+  }
+  #ft-market-replay .ft-actions button {
+    gap: 4px;
+  }
+}
+@container (width < 470px) {
   #ft-market-replay .ft-actions .ft-unroll span {
     display: none;
   }
-  #ft-market-replay .ft-actions .ft-unroll {
-    padding: 0;
+  #ft-market-replay .ft-actions {
+    gap: 16px;
   }
 }
-@container (width < 550px) {
-  #ft-market-replay .ft-actions .ft-symbol {
+@container (width < 420px) {
+  #ft-market-replay .ft-actions .ft-top span {
     display: none;
   }
-  #ft-market-replay .ft-pair svg {
-    display: block;
+  #ft-market-replay .ft-actions {
+    gap: 24px;
   }
-  #ft-market-replay .ft-pair-id {
-    gap: 8px;
-    --coin: 24px;
-  }
-  #ft-market-replay .ft-line b {
-    font-size: 16px;
-  }
-  #ft-market-replay .ft-line small {
-    font-size: 12px;
+  #ft-market-replay .ft-actions button::before {
+    inset-inline: -11px;
   }
 }
-@container (width < 404px) {
-  #ft-market-replay .ft-actions .ft-top svg {
+@container (width < 360px) {
+  #ft-market-replay .ft-actions .ft-moves-label {
     display: none;
-  }
-  #ft-market-replay .ft-actions .ft-top {
-    padding: 0 8px;
-    font-size: 13px;
-  }
-  #ft-market-replay .ft-pair {
-    gap: 4px;
-  }
-}
-@container (width < 357px) {
-  #ft-market-replay .ft-pair-id {
-    --coin: 20px;
-    gap: 4px;
   }
   #ft-market-replay .ft-line small {
     font-size: 11px;
   }
-  #ft-market-replay .ft-line b {
-    font-size: 15px;
+  #ft-market-replay .ft-readout {
+    left: 12px;
   }
-}
-@container (width < 336px) {
-  #ft-market-replay .ft-actions .ft-top svg {
-    display: block;
+  #ft-market-replay .ft-actions {
+    right: 14px;
+    gap: 20px;
   }
-  #ft-market-replay .ft-actions .ft-top span {
-    display: none;
+  #ft-market-replay .ft-actions button::before {
+    inset-inline: -9px;
   }
 }
 

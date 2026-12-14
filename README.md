@@ -9,6 +9,8 @@ Live: https://frontier-wrapped-flow-review.vercel.app
 - [V11 Market Ring](left-block/v11-market-ring/index.html) — edge-to-edge light version of the ring, with Difference typography and no date slider.
 - [V12 Market Helix](left-block/v12-market-helix/index.html) — matching light version of the helix. In both light variants, select dates directly on the chart.
 
+Use the V9–V12 switcher above the form. The [shared review page](https://frontier-wrapped-flow-review.vercel.app/left-block/) keeps the same URL and preserves the wallet and X handle when switching charts. All four start on the USELESS/SOL move and continue automatically.
+
 ## Market data and controls
 
 **Market moves** cycles through six selected periods on five Solana mainnet pools. Select a pair to replay the move. The source arrow on each row opens its pool in GeckoTerminal. Percentages compare daily closing prices of the base asset in USD. All prices and volumes in the chart are in USD, including pairs quoted in SOL.
@@ -31,7 +33,9 @@ With the chart focused, use the arrow keys to rotate, Shift + arrows to pan, + a
 
 ## Personal recap demo
 
-Choose **Use demo wallet** or enter one or more Solana addresses, optionally add an X handle, then select **Generate my Wrapped**. Scroll through 12 chapters, inspect the top five trades or jump to **Summary**. Every chapter supports a 1080 × 1350 PNG and an X post draft. Values are hidden by default. Attach the PNG separately on X.
+Click **Use demo wallet** beside **Your Solana wallets**, or enter one or more Solana addresses. Optionally add an X handle, then select **Generate my Wrapped**. Scroll through 12 chapters, inspect the top five trades or jump to **Summary**. Every chapter supports a 1080 × 1350 PNG and an X post draft. Values are hidden by default. Attach the PNG separately on X.
+
+[Open the recap demo directly](https://frontier-wrapped-flow-review.vercel.app/left-block/?demo). The scan animation reproduces the design mock with 186 trades, Jupiter and Raydium. The separate sample report uses 16 closed positions. The animated marks reshape as you scroll in either direction. Drag horizontally to turn the globe and twist the ribbons. On the biggest win chart, hover, tap or use the arrow keys to inspect daily closes. Select a trade or venue to highlight its path. Tap the volume chart to send a wave through the bars, or tap either crate to lift the lid. Reduced motion keeps direct controls and skips the animated transitions.
 
 Address validation runs locally. The page sends no wallet addresses or handles to a server. The name and wallet count personalize the introduction. All inputs use the same 16 fictional positions valued at historical closes in `wrapped.js`. Crates, event visits and the personal rank are examples. Live recaps require indexed wallet trades and Frontier account data.
 
