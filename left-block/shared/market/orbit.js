@@ -4,8 +4,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   'use strict';
   const { candles: data, ticks, low, high } = market;
   // Each asset has its own dollar scale, shared by the camera and both projections.
-  const toChart = value => 47 + (108 * (value - low)) / (high - low);
-  const priceR = value => 0.72 + (toChart(value) - 45) * 0.0069;
+  const toChart = (value) => 47 + (108 * (value - low)) / (high - low);
+  const priceR = (value) => 0.72 + (toChart(value) - 45) * 0.0069;
   const { Vector3, Quaternion, Euler, Matrix4, PerspectiveCamera } = window.FTThree.THREE;
   const axisX = new Vector3(1, 0, 0),
     axisY = new Vector3(0, 1, 0),
@@ -122,7 +122,12 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     }
     return index;
   }
-  function draw(c, w, h, { zoom, panX, panY, flat, from, to, head, over, fade = 1, reveal = 1, titleInset = 0 }) {
+  function draw(
+    c,
+    w,
+    h,
+    { zoom, panX, panY, flat, from, to, head, over, fade = 1, reveal = 1, titleInset = 0, fixedLabels },
+  ) {
     const small = w < 475,
       normal = 1 - flat;
     const r = lens(w, h),
@@ -307,14 +312,16 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       if (month) dot(point(1.55), 1.7, color, normal * 0.75);
     }
     // Connect only the selected closes, leaving the rest of the year as candles.
-    for (let i = from; i < Math.floor(head); i++) line(strip[i].p, strip[i + 1].p, litInk, 1.08, 0.4 * normal);
+    for (let i = from; i < Math.floor(head); i++)
+      line(strip[i].p, strip[i + 1].p, litInk, 1.08, 0.4 * normal);
     // The dark ring masks its far wall. The light ring uses candle depth alone
     // so its background stays uniform as the camera rotates.
-    const veil = ring && !paper
-      ? normal *
-        clamp(0, 1, (Math.abs(m[6]) - 0.14) / 0.26) *
-        clamp(0, 1, (strip[from].p.z + strip[to].p.z) / 0.95)
-      : 0;
+    const veil =
+      ring && !paper
+        ? normal *
+          clamp(0, 1, (Math.abs(m[6]) - 0.14) / 0.26) *
+          clamp(0, 1, (strip[from].p.z + strip[to].p.z) / 0.95)
+        : 0;
     let fadeBack = veil > 0;
     for (const q of sorted) {
       if (fadeBack && q.p.z >= 0) {
@@ -340,8 +347,24 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       const inspect = i === over,
         up = d.up;
       const ink = paper
-        ? inspect ? '#151516' : lit ? litInk : focus ? pending : up ? '#323234' : '#56565a'
-        : inspect ? '#fff' : lit ? lime : focus ? '#9ac959' : up ? '#fafafa' : '#b4b6b7';
+        ? inspect
+          ? '#151516'
+          : lit
+            ? litInk
+            : focus
+              ? pending
+              : up
+                ? '#323234'
+                : '#56565a'
+        : inspect
+          ? '#fff'
+          : lit
+            ? lime
+            : focus
+              ? '#9ac959'
+              : up
+                ? '#fafafa'
+                : '#b4b6b7';
       const power = inspect
         ? 1
         : focus
@@ -370,8 +393,26 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       const u = uz > 0 ? r1 : r0,
         t = vz > 0 ? barWidth : -barWidth,
         z = q.normalZ > 0 ? thickness : -thickness;
-      const light = lit ? (paper ? lime : '#dbff91') : focus ? (paper ? '#9fa871' : '#bde280') : paper ? '#7d7d81' : '#fff';
-      const shade = lit ? (paper ? '#55751b' : '#76a52b') : focus ? '#4d6d31' : paper ? '#353538' : '#777d81';
+      const light = lit
+        ? paper
+          ? lime
+          : '#dbff91'
+        : focus
+          ? paper
+            ? '#9fa871'
+            : '#bde280'
+          : paper
+            ? '#7d7d81'
+            : '#fff';
+      const shade = lit
+        ? paper
+          ? '#55751b'
+          : '#76a52b'
+        : focus
+          ? '#4d6d31'
+          : paper
+            ? '#353538'
+            : '#777d81';
       face([point(r0, -t, z), point(r0, t, z), point(r1, t, z), point(r1, -t, z)], ink, power);
       if (normal > 0.01) {
         face([point(r0, t, z), point(r1, t, z), point(r1, t, -z), point(r0, t, -z)], shade, power * normal);
@@ -392,14 +433,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     // nearby labels before clamping the pair, even if both dates coincide.
     const occupied = [];
     function projectLabels() {
-      const priceHalf = clamp(54, 0.10 * w, 68);
+      const priceHalf = paper ? clamp(59, 0.11 * w, 72) : clamp(54, 0.1 * w, 68);
       const inset = priceHalf + 8;
       // The percentage lives inside the arc, on a smaller concentric ring.
       const center = ring
         ? strip[Math.round((from + to) / 2)].point(1.25, 0, -0.74)
         : at(head - Math.min(8, (head - from) * 0.5), 0.72);
-      const summaryHalf = clamp(76, w * 0.20, 148);
-      const safeTop = ring ? 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal : small ? 88 : 108;
+      const summaryHalf = clamp(94, w * 0.2, 148);
+      const safeTop = ring ? 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal : small ? 105 : 119;
       // On the helix the centre of the entire range can be several turns
       // offscreen. Follow the inner edge near the active candle instead.
       const sx = ring ? center.x : mix(live.x, center.x, 0.65);
@@ -441,6 +482,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         start.x = mid - gap / 2;
         end.x = mid + gap / 2;
       }
+      if (fixedLabels) projected.forEach((pos, k) => Object.assign(pos, fixedLabels[k]));
       const labels = [...projected, summary];
       labels.forEach((pos, k) => {
         const pad = k === 2 ? summaryHalf : priceHalf;
@@ -509,8 +551,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       c.setLineDash([2, 3]);
       line(q.point(floor), p, color, 1, alpha);
       c.setLineDash([]);
-      dot(p, 5.2, '#0d0d0d', alpha);
-      dot(p, 4, color, alpha);
+      dot(p, paper ? 6.5 : 5.2, '#0d0d0d', alpha);
+      dot(p, paper ? 5 : 4, paper && index !== over ? lime : color, alpha);
       dot(p, 2, '#0d0d0d', alpha);
     }
     marker(from, litInk, 1);

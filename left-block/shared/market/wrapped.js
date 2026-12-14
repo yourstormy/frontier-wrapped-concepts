@@ -1,7 +1,7 @@
 // The interactive preview stays local. Wallet addresses never become trade data.
 window.FTWrapped = (() => {
   'use strict';
-  const { formatPrice } = window.FTHighlights;
+  const { formatPrice, market } = window.FTHighlights;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const usd = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -36,24 +36,24 @@ window.FTWrapped = (() => {
   }
 
   // Fictional closed lots, marked to real UTC closes. Each row specifies
-  // the asset, start and end day, units and venue. No wallet lookup is implied.
+  // the asset, start and end day, and units. Venues come from the Solana pools. No wallet lookup is implied.
   const sample = [
-    ['SOL', 227, 267, 312, 'Jupiter'],
-    ['HNT', 229, 241, 17200, 'Raydium'],
-    ['USELESS', 223, 264, 17800, 'Meteora'],
-    ['JTO', 92, 126, 9200, 'Jupiter'],
-    ['PUMP', 191, 234, 620000, 'PumpSwap'],
-    ['SOL', 53, 74, 42, 'Raydium'],
-    ['SOL', 13, 35, 36, 'Jupiter'],
-    ['SOL', 156, 183, 117, 'Meteora'],
-    ['JTO', 68, 78, 3700, 'Raydium'],
-    ['SOL', 263, 276, 90, 'Jupiter'],
-    ['HNT', 167, 185, 900, 'Jupiter'],
-    ['SOL', 197, 219, 38, 'Jupiter'],
-    ['PUMP', 244, 263, 200000, 'PumpSwap'],
-    ['SOL', 284, 291, 27, 'Meteora'],
-    ['USELESS', 119, 125, 8500, 'Raydium'],
-    ['SOL', 301, 312, 75, 'Jupiter'],
+    ['SOL', 227, 267, 312],
+    ['HNT', 229, 241, 17200],
+    ['USELESS', 223, 264, 17800],
+    ['JTO', 92, 126, 9200],
+    ['PUMP', 191, 234, 620000],
+    ['SOL', 53, 74, 42],
+    ['SOL', 13, 35, 36],
+    ['SOL', 156, 183, 117],
+    ['JTO', 68, 78, 3700],
+    ['SOL', 263, 276, 90],
+    ['HNT', 167, 185, 900],
+    ['SOL', 197, 219, 38],
+    ['PUMP', 244, 263, 200000],
+    ['SOL', 284, 291, 27],
+    ['USELESS', 119, 125, 8500],
+    ['SOL', 301, 312, 75],
   ];
   const season = {
     crates: 2,
@@ -65,12 +65,13 @@ window.FTWrapped = (() => {
   };
 
   function sampleReport() {
-    const lots = sample.map(([symbol, start, end, units, venue]) => {
-      const bars = window.FTMarkets[symbol];
+    const lots = sample.map(([symbol, start, end, units]) => {
+      const { candles: bars, pair, venue } = market(symbol);
       const entry = bars[start][3],
         exit = bars[end][3];
       return {
         symbol,
+        pair,
         start,
         end,
         venue,
@@ -211,7 +212,7 @@ window.FTWrapped = (() => {
     const rows = leader
       .map(
         (t, i) => `<button type="button" data-trade="${i}" aria-pressed="${i === 0}">
-      <span>${i + 1}</span><b>${t.symbol}</b><span>${t.venue}</span><strong>${profit(t)}</strong></button>`,
+      <span>${i + 1}</span><b>${t.pair}</b><span>${t.venue}</span><strong>${profit(t)}</strong></button>`,
       )
       .join('');
     const byVolume = venues
@@ -239,7 +240,7 @@ window.FTWrapped = (() => {
         number: top.profit,
         format: usd,
         positive: true,
-        sub: `${top.symbol} · ${top.venue} · ${date(top.start)} – ${date(top.end)}`,
+        sub: `${top.pair} · ${top.venue} · ${date(top.start)} – ${date(top.end)}`,
         extra:
           '<canvas class="trade-trace" role="img" aria-label="Daily closing prices"></canvas><div class="trade-ends"><span>Entry ' +
           formatPrice(top.entry, top.symbol) +
@@ -247,7 +248,7 @@ window.FTWrapped = (() => {
           formatPrice(top.exit, top.symbol) +
           '</span></div>',
         share: 'Biggest win',
-        public: top.symbol,
+        public: top.pair,
         detail: line(top),
       },
       {
@@ -256,8 +257,8 @@ window.FTWrapped = (() => {
         sub: 'Ranked by realized profit',
         extra: `<div class="trade-list">${rows}</div><p class="trade-info" aria-live="polite"></p>`,
         share: 'Top 5 trades',
-        public: leader.map((t) => t.symbol).join(' · '),
-        list: leader.map((t) => [t.symbol, profit(t)]),
+        public: leader.map((t) => t.pair).join(' · '),
+        list: leader.map((t) => [t.pair, profit(t)]),
       },
       {
         kind: 'return',
@@ -265,10 +266,10 @@ window.FTWrapped = (() => {
         big: percent.format(best.change),
         number: best.change,
         format: percent,
-        sub: best.symbol + ' · ' + mult + ' in ' + (best.end - best.start) + ' days',
+        sub: best.pair + ' · ' + mult + ' in ' + (best.end - best.start) + ' days',
         extra: '<p class="price-pair">' + line(best) + '</p>',
         share: 'Best return',
-        public: best.symbol,
+        public: best.pair,
         detail: mult + ' in ' + (best.end - best.start) + ' days',
       },
       {
@@ -342,16 +343,16 @@ window.FTWrapped = (() => {
         heading: 'Your 2026, traded.',
         sub: name,
         list: [
-          ['Top trade', top.symbol + ' ' + profit(top)],
-          ['Best return', best.symbol + ' ' + percent.format(best.change)],
+          ['Top trade', top.pair + ' ' + profit(top)],
+          ['Best return', best.pair + ' ' + percent.format(best.change)],
           ['Trading style', archetype],
           ['Frontier rank', rank],
         ],
         share: 'My 2026, traded.',
         public: archetype,
         safeList: [
-          ['Top trade', top.symbol],
-          ['Best return', best.symbol],
+          ['Top trade', top.pair],
+          ['Best return', best.pair],
           ['Trading style', archetype],
         ],
       },
@@ -478,7 +479,7 @@ window.FTWrapped = (() => {
             const trade = report.ranked[index];
             title.textContent = 'Top trades · #' + (index + 1);
             value.textContent = profit(trade);
-            caption.textContent = trade.symbol + ' · ' + trade.venue;
+            caption.textContent = trade.pair + ' · ' + trade.venue;
             section.querySelector('.trade-ends').style.visibility = 'hidden';
             seenRank = index;
           }

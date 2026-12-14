@@ -11,11 +11,21 @@ Live: https://frontier-wrapped-flow-review.vercel.app
 
 ## Market data and controls
 
-**Market moves** cycles through six selected periods across USELESS, SOL, HNT, JTO and PUMP. Choose a period to see the full move and replay it. The percentage compares two daily USD closes. A fixed snapshot of [Coinbase Exchange candles](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles) covers 1 Jan–10 Dec 2026 UTC. Each row of `left-block/shared/market/candles.js` contains open, high, low, close and base volume.
+**Market moves** cycles through six selected periods on five Solana mainnet pools. Select a pair to replay the move. The source arrow on each row opens its pool in GeckoTerminal. Percentages compare daily closing prices of the base asset in USD. All prices and volumes in the chart are in USD, including pairs quoted in SOL.
+
+| Pair | DEX and source |
+| --- | --- |
+| USELESS/SOL | [Orca](https://www.geckoterminal.com/solana/pools/HsQGWEh3ib6w59rBh5n1jXmi8VXFBqKEjxozL6PGfcgb) |
+| SOL/USDC | [Meteora](https://www.geckoterminal.com/solana/pools/BVRbyLjjfSBcoyiYFuxbgKYnWuiFaF9CSXEa5vdSZ9Hh) |
+| HNT/SOL | [Raydium](https://www.geckoterminal.com/solana/pools/91axdGmMoqQQg2MPUXKxT3bdqX4p2RMLXqZSQgXn2JpM) |
+| JTO/USDC | [Orca](https://www.geckoterminal.com/solana/pools/AwBhvNXf5X5hNbC1jAqrJ7Stx5xLuG97xDjJ9PNy1h65) |
+| PUMP/USDC | [Meteora](https://www.geckoterminal.com/solana/pools/88LoXa6pK8RjStugRxTwz3scTHMc986y7xE1DLNbwfPy) |
+
+The static [GeckoTerminal OHLCV](https://docs.coingecko.com/reference/pool-ohlcv-contract-address) snapshot covers 1 Jan–13 Dec 2026 UTC. Each pool in `left-block/shared/market/candles.js` includes its address, venue, quote token and daily open, high, low, close and volume rows. Token icons come from CoinGecko via these pool pages. The charts show market moves aggregated from swaps in the listed pools.
 
 **Top traders** shows the [Frontier Season 1 PnL standings](https://www.frontiertraders.com/seasons/s1/recap) and the weeks each of the three leaders finished in the top ten. These totals cover 23 Sep–7 Nov. Individual trades and annual standings are unavailable in that source. The price charts are independent of the leaderboard.
 
-Hover slows motion to 28%. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. Twist with two fingers to roll. Select two candles to compare closes. V9 and V10 also have date handles. Unwrap switches to the annual chart. Auto view resumes the six market moves with the current camera offsets.
+Hover slows motion to 28%. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. Twist with two fingers to roll. Select two candles to compare closes. V9 and V10 have a date ruler. In V11 and V12, drag a date horizontally, tap its arrows or focus it and use the keyboard arrows. Unwrap switches to the flat chart. Choosing a new market move resumes the tour with the current camera orientation.
 
 With the chart focused, use the arrow keys to rotate, Shift + arrows to pan, + and − to zoom, and Home to reframe. Space toggles motion in V9–V12. The date sliders also accept keyboard input. Reduced motion starts with a still view and disables inertia.
 

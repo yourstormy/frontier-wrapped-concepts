@@ -25,16 +25,13 @@
   #ft-market-replay .ft-picker.ft-picker {
     margin-inline: 12px;
   }
-  #ft-market-replay .ft-readout.ft-readout {
-    left: 12px;
-  }
 }
 
 #ft-market-replay {
   --ink: #0d0d0d;
   --acid: #bbff3d;
   --muted: #aaa;
-  --data-font: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --data-font: var(--display);
   --display: 'ABC Schengen A', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   position: relative;
   isolation: isolate;
@@ -74,67 +71,9 @@
   position: absolute;
   inset: 0;
 }
-#ft-market-replay .ft-readout,
-#ft-market-replay .ft-actions {
-  position: absolute;
-  z-index: 3;
-  top: clamp(12px, 3cqw, 22px);
-  font: 500 clamp(11px, 1.86cqw, 13px) / 1.35 var(--data-font);
-}
-#ft-market-replay .ft-readout {
-  left: 20px;
-  pointer-events: none;
-}
-#ft-market-replay .ft-market {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-#ft-market-replay .ft-market strong {
-  font-weight: 500;
-  color: #fff;
-}
-#ft-market-replay .ft-market span,
-#ft-market-replay .ft-quote {
-  color: var(--muted);
-}
-#ft-market-replay .ft-quote {
-  margin-top: 4px;
-}
-#ft-market-replay .ft-actions {
-  display: flex;
-  align-items: center;
-  right: 12px;
-  margin-top: -12px;
-}
-#ft-market-replay .ft-actions button {
-  background: none;
-  border: 0;
-  color: #ddd;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  min-height: 44px;
-  min-width: 40px;
-  justify-content: center;
-}
-#ft-market-replay .ft-actions svg {
-  stroke-width: 1.55;
-}
-#ft-market-replay .ft-actions [hidden] {
-  display: none;
-}
-@media (hover: hover) {
-  #ft-market-replay .ft-actions button:hover {
-    color: var(--acid);
-  }
-}
 #ft-market-replay .ft-scene {
   touch-action: none;
 }
-#ft-market-replay .ft-actions button:focus-visible,
 #ft-market-replay .ft-scene:focus-visible {
   outline: 1px solid var(--acid);
   outline-offset: -2px;
@@ -150,22 +89,6 @@
   font: 500 clamp(22px, 4.4cqw, 32px) / 1 var(--display);
   color: #fff;
   letter-spacing: -0.025em;
-}
-#ft-market-replay .ft-readout,
-#ft-market-replay .ft-actions {
-  background: rgba(13, 13, 13, 0.93);
-  box-shadow: 0 0 0 4px rgba(13, 13, 13, 0.93);
-}
-#ft-market-replay .ft-detail {
-  white-space: pre-line;
-  color: #ccc;
-}
-#ft-market-replay .ft-readout,
-#ft-market-replay .ft-actions {
-  text-shadow: 0 1px 3px #0d0d0d;
-}
-#ft-market-replay .ft-actions button {
-  text-shadow: inherit;
 }
 #ft-market-replay .ft-art.inspecting .ft-scene {
   cursor: crosshair;
@@ -233,20 +156,6 @@
   white-space: nowrap;
 }
 
-@container (width < 415px) {
-  #ft-market-replay .ft-reset span {
-    display: none;
-  }
-}
-@container (width < 326px) {
-  #ft-market-replay .ft-actions {
-    right: 4px;
-  }
-  #ft-market-replay .ft-unroll span {
-    display: none;
-  }
-}
-
 /* Both projections keep the three readouts in screen space. Only their centres move,
    so orbiting or zooming never tilts, mirrors or magnifies the lettering. */
 
@@ -299,33 +208,19 @@
 }
 #ft-market-replay[data-appearance='light'] {
   --ink: var(--market-paper);
-  --data-font: var(--display);
   color-scheme: light;
 }
-#ft-market-replay[data-appearance='light'] .ft-art :is(.ft-readout, .ft-actions, .ft-price, .ft-move) {
+#ft-market-replay[data-appearance='light'] .ft-art :is(.ft-price, .ft-move) {
   color: var(--difference-text);
   mix-blend-mode: difference;
   background: none;
   box-shadow: none;
   text-shadow: none;
 }
-#ft-market-replay[data-appearance='light'] .ft-art
-  :is(.ft-market strong, .ft-market span, .ft-quote, .ft-detail, .ft-actions button,
-      .ft-price strong, .ft-price .ft-prefix, .ft-delta, .ft-period) {
+#ft-market-replay[data-appearance='light']
+  .ft-art
+  :is(.ft-price strong, .ft-price .ft-prefix, .ft-delta, .ft-period) {
   color: var(--difference-text);
-}
-@media (hover: hover) {
-  #ft-market-replay[data-appearance='light'] .ft-actions button:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.24em;
-  }
-}
-#ft-market-replay[data-appearance='light'] :is(.ft-actions button, .ft-scene):focus-visible {
-  outline: 2px solid #303030;
-  outline-offset: -3px;
-}
-#ft-market-replay[data-appearance='light'] .ft-actions button:focus-visible {
-  outline-color: var(--difference-text);
 }
 .market-light :is(.note, .privacy, .chip, .vnav) {
   font-family: inherit;
@@ -340,5 +235,225 @@
 @media (max-width: 360px) {
   .art-light .title {
     inset-inline: 12px;
+  }
+}
+
+/* The same controls and typography as the wallet fields, on either canvas. */
+#ft-market-replay {
+  --button: #1b1b1b;
+  --button-hover: #292929;
+  --label: #aaa;
+  --text: #fff;
+  --gutter: clamp(12px, 3cqw, 20px);
+}
+#ft-market-replay[data-appearance='light'] {
+  --button: #cbcbcc;
+  --button-hover: #bebec0;
+  --label: #474748;
+  --text: #232322;
+}
+.ft-coins {
+  display: flex;
+  position: relative;
+  flex-shrink: 0;
+}
+.ft-coins img {
+  border-radius: 50%;
+  background: #fff;
+  width: var(--coin, 28px);
+  height: var(--coin, 28px);
+}
+.ft-coins img + img {
+  margin-left: calc(var(--coin, 28px) * -0.34);
+  box-shadow: 0 0 0 2px var(--underlay, var(--ink));
+}
+.ft-line {
+  display: grid;
+  text-align: left;
+  gap: 4px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.ft-line b {
+  font-size: 18px;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+}
+.ft-line small {
+  color: var(--label, var(--ft-secondary));
+  font-size: 13px;
+}
+#ft-market-replay :is(.ft-readout, .ft-actions) {
+  position: absolute;
+  z-index: 3;
+  top: var(--gutter);
+  color: var(--text);
+  font: 450 14px/1.2 var(--display);
+}
+#ft-market-replay .ft-readout {
+  left: var(--gutter);
+}
+#ft-market-replay .ft-pair,
+#ft-market-replay .ft-pair-id,
+#ft-market-replay .ft-actions button,
+#ft-market-replay .ft-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#ft-market-replay .ft-pair {
+  min-height: 44px;
+  text-align: left;
+  background: var(--ink);
+  border: 0;
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px var(--ink);
+}
+#ft-market-replay .ft-pair svg {
+  display: none;
+}
+#ft-market-replay .ft-pair-id {
+  gap: 12px;
+}
+#ft-market-replay .ft-actions {
+  right: var(--gutter);
+  gap: 4px;
+}
+#ft-market-replay .ft-actions button {
+  border-radius: var(--ft-control-radius);
+  border: 0;
+  justify-content: center;
+  min-width: 44px;
+  padding: 0 12px;
+  height: 44px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  background: var(--button);
+  transition: background 0.16s;
+}
+#ft-market-replay .ft-detail {
+  white-space: pre-line;
+  background: var(--ink);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 12px;
+  width: max-content;
+  font: 400 13px/1.4 var(--display);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  #ft-market-replay .ft-actions button:hover {
+    background: var(--button-hover);
+  }
+  #ft-market-replay .ft-pair:hover b {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+@container (width < 625px) {
+  #ft-market-replay .ft-actions .ft-unroll span {
+    display: none;
+  }
+  #ft-market-replay .ft-actions .ft-unroll {
+    padding: 0;
+  }
+}
+@container (width < 550px) {
+  #ft-market-replay .ft-actions .ft-symbol {
+    display: none;
+  }
+  #ft-market-replay .ft-pair svg {
+    display: block;
+  }
+  #ft-market-replay .ft-pair-id {
+    gap: 8px;
+    --coin: 24px;
+  }
+  #ft-market-replay .ft-line b {
+    font-size: 16px;
+  }
+  #ft-market-replay .ft-line small {
+    font-size: 12px;
+  }
+}
+@container (width < 404px) {
+  #ft-market-replay .ft-actions .ft-top svg {
+    display: none;
+  }
+  #ft-market-replay .ft-actions .ft-top {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  #ft-market-replay .ft-pair {
+    gap: 4px;
+  }
+}
+@container (width < 357px) {
+  #ft-market-replay .ft-pair-id {
+    --coin: 20px;
+    gap: 4px;
+  }
+  #ft-market-replay .ft-line small {
+    font-size: 11px;
+  }
+  #ft-market-replay .ft-line b {
+    font-size: 15px;
+  }
+}
+@container (width < 336px) {
+  #ft-market-replay .ft-actions .ft-top svg {
+    display: block;
+  }
+  #ft-market-replay .ft-actions .ft-top span {
+    display: none;
+  }
+}
+
+/* The two projected dates are the range controls in the full-bleed views. */
+#ft-market-replay[data-appearance='light'] .ft-art .ft-price {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+  min-height: 44px;
+  padding: 4px 0;
+  align-content: center;
+  min-width: clamp(114px, 21cqw, 138px);
+  border-radius: 8px;
+}
+#ft-market-replay[data-appearance='light'] .ft-art .ft-price[inert] {
+  pointer-events: none;
+}
+#ft-market-replay[data-appearance='light'] .ft-price::before,
+#ft-market-replay[data-appearance='light'] .ft-price::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(135deg);
+  left: 8px;
+  transition: translate 0.16s ease-out;
+}
+#ft-market-replay[data-appearance='light'] .ft-price::after {
+  left: auto;
+  right: 8px;
+  transform: rotate(-45deg);
+}
+#ft-market-replay[data-appearance='light'] .ft-art .ft-price:is(:focus-visible, .sliding) {
+  background: #ffffff24;
+  outline: 1px solid #ffffff80;
+}
+@media (hover: hover) {
+  #ft-market-replay[data-appearance='light'] .ft-art .ft-price:hover {
+    background: #ffffff24;
+    outline: 1px solid #ffffff80;
+  }
+  #ft-market-replay .ft-price:hover::before {
+    translate: -2px 0;
+  }
+  #ft-market-replay .ft-price:hover::after {
+    translate: 2px 0;
   }
 }

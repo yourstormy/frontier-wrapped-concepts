@@ -3,7 +3,7 @@
 window.FTStoryArt = (() => {
   'use strict';
   const TAU = Math.PI * 2;
-  const bars = window.FTMarkets.SOL;
+  const bars = window.FTSolanaPools.SOL.candles;
   const max = Math.max(...bars.map((candle) => candle[4]));
   const volume = bars.map((candle) => Math.sqrt(candle[4] / max));
   const shots = [
@@ -140,7 +140,9 @@ window.FTStoryArt = (() => {
   }
 
   function trace(canvas, trade, fraction) {
-    const prices = window.FTMarkets[trade.symbol].slice(trade.start, trade.end + 1).map((row) => row[3]);
+    const prices = window.FTSolanaPools[trade.symbol].candles
+      .slice(trade.start, trade.end + 1)
+      .map((row) => row[3]);
     const min = Math.min(...prices),
       range = Math.max(...prices) - min || 1;
     const w = canvas.clientWidth,

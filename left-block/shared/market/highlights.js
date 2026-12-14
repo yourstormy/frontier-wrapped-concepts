@@ -14,7 +14,7 @@ window.FTHighlights = (() => {
     SOL: [47, 155, [60, 90, 120, 150], 2],
     HNT: [0.12, 1.78, [0.3, 0.7, 1.1, 1.5], 4],
     JTO: [0.1, 0.91, [0.2, 0.4, 0.6, 0.8], 4],
-    PUMP: [0.001, 0.007, [0.002, 0.0035, 0.005, 0.0065], 6],
+    PUMP: [0.001, 0.0135, [0.002, 0.005, 0.008, 0.011], 6],
   };
   const markets = new Map();
   for (const [symbol, [low, high, ticks, digits]] of Object.entries(scales)) {
@@ -24,7 +24,17 @@ window.FTHighlights = (() => {
       minimumFractionDigits: 2,
       maximumFractionDigits: digits,
     });
-    markets.set(symbol, { symbol, candles: window.FTMarkets[symbol], low, high, ticks, currency });
+    const pool = window.FTSolanaPools[symbol];
+    markets.set(symbol, {
+      ...pool,
+      symbol,
+      pair: symbol + '/' + pool.quote,
+      url: 'https://www.geckoterminal.com/solana/pools/' + pool.address,
+      low,
+      high,
+      ticks,
+      currency,
+    });
   }
   const market = (symbol) => markets.get(symbol);
   const formatPrice = (price, symbol) => market(symbol).currency.format(price);
@@ -68,15 +78,34 @@ window.FTHighlights = (() => {
     ],
   ];
 
+  function icon(path, size = 18) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${path}"/></svg>`;
+  }
+  const chevron = icon('M5 9l7 7 7-7', 16);
+  const podium = icon('M2 20V9h6m8 4h6v7H2M8 20V4h8v16');
+  const arrow = icon('M5 19 19 5M6 5h13v13', 16);
+  const close = icon('M5 5l14 14M19 5 5 19', 20);
+  function coins({ symbol, quote }) {
+    const img = (token) =>
+      `<img alt="" width="28" height="28" src="../../assets/tokens/${token}.${token === 'SOL' || token === 'PUMP' ? 'jpg' : 'png'}">`;
+    return `<span class="ft-coins" aria-hidden="true">${img(symbol)}${img(quote)}</span>`;
+  }
+
   function mount(root, dates, choose) {
-    const readout = root.querySelector('.ft-market');
-    readout.innerHTML = '<button type="button" class="ft-symbol" aria-haspopup="dialog"></button>';
-    const trigger = readout.firstElementChild;
+    const readout = root.querySelector('.ft-readout');
+    readout.innerHTML = `<button type="button" class="ft-pair" aria-haspopup="dialog">
+        <span class="ft-pair-id"></span>${chevron}</button>
+        <div class="ft-detail" hidden></div>`;
+    const pair = readout.querySelector('.ft-pair');
     const actions = root.querySelector('.ft-actions');
     actions.insertAdjacentHTML(
       'afterbegin',
-      '<button type="button" class="ft-top" aria-haspopup="dialog">Top traders</button>',
+      `
+      <button type="button" class="ft-symbol" aria-haspopup="dialog">Market moves ${chevron}</button>
+      <button type="button" class="ft-top" aria-label="Top traders" aria-haspopup="dialog">${podium}<span>Top traders</span></button>`,
     );
+    const trigger = actions.querySelector('.ft-symbol');
     const dialog = document.createElement('dialog');
     dialog.className = 'ft-choices';
     dialog.setAttribute('aria-label', 'Explore 2026');
@@ -84,35 +113,40 @@ window.FTHighlights = (() => {
       <div class="ft-choice-head">
         <button type="button" data-view="markets">Market moves</button>
         <button type="button" data-view="leaders">Top traders</button>
-        <button type="button" class="ft-close" aria-label="Close highlights">×</button>
+        <button type="button" class="ft-close" aria-label="Close highlights">${close}</button>
       </div>
       <div data-panel="markets">
-        <p>Selected Solana markets · 2026</p>
+        <div class="ft-colhead"><span>Solana pairs</span><span>USD change</span></div>
         ${moments
           .map(([start, end, symbol], i) => {
-            const candles = market(symbol).candles;
-            const gain = candles[end][3] / candles[start][3] - 1;
-            return `<button class="ft-choice" type="button" data-moment="${i}">
-            <b>${symbol}</b><span>${dates[start]} – ${dates[end]}</span>
-            <strong class="${gain >= 2 ? 'ft-surge' : ''}">${change.format(gain)}</strong></button>`;
+            const asset = market(symbol);
+            const gain = asset.candles[end][3] / asset.candles[start][3] - 1;
+            return `<div class="ft-choice-row">
+            <button class="ft-choice" type="button" data-moment="${i}">
+              ${coins(asset)}
+              <span class="ft-line"><b>${asset.pair}</b><small>${asset.venue} · ${dates[start]} – ${dates[end]}</small></span>
+              <strong class="${gain >= 2 ? 'ft-surge' : ''}">${change.format(gain)}</strong>
+            </button>
+            <a class="ft-source" href="${asset.url}" target="_blank" rel="noopener noreferrer" aria-label="View ${asset.pair} on ${asset.venue} in GeckoTerminal">${arrow}</a>
+          </div>`;
           })
           .join('')}
-        <p>Change between daily USD closes. <a href="https://exchange.coinbase.com/" target="_blank" rel="noopener noreferrer">Coinbase ↗</a></p>
+        <p>Daily closes in USD · 2026 · GeckoTerminal</p>
       </div>
       <div data-panel="leaders" hidden>
-        <p>Frontier Season 1 · Top 3 by PnL</p>
+        <div class="ft-colhead"><span>Frontier Season 1</span><span>Top 3 by PnL</span></div>
         ${leaders
           .map(
             ([name, total, weeks], i) => `
           <details name="trader" ${i === 0 ? 'open' : ''}>
-            <summary><span>${i + 1}</span><b>${name}</b><strong>${total}</strong></summary>
+            <summary><span>${i + 1}</span><b>${name}</b><strong>${total}</strong>${chevron}</summary>
             <div class="ft-weeks">Weekly top 10 finishes
               ${weeks.map(([week, rank, pnl]) => `<div><span>Week ${week}</span><span>#${rank}</span><b>${pnl}</b></div>`).join('')}
             </div>
           </details>`,
           )
           .join('')}
-        <p>23 Sep – 7 Nov 2026 · <a href="https://www.frontiertraders.com/seasons/s1/recap" target="_blank" rel="noopener noreferrer">Season standings ↗</a></p>
+        <p>23 Sep – 7 Nov 2026 · <a href="https://www.frontiertraders.com/seasons/s1/recap" target="_blank" rel="noopener noreferrer">Season standings ${arrow}</a></p>
       </div>`;
     document.body.append(dialog);
     function view(name) {
@@ -123,9 +157,10 @@ window.FTHighlights = (() => {
         button.setAttribute('aria-pressed', String(button.dataset.view === name));
       });
       if (!dialog.open) dialog.showModal();
-      dialog.querySelector('[aria-pressed="true"]').focus();
+      dialog.scrollTop = 0;
+      dialog.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     }
-    trigger.onclick = () => view('markets');
+    trigger.onclick = pair.onclick = () => view('markets');
     actions.querySelector('.ft-top').onclick = () => view('leaders');
     dialog.addEventListener('click', (e) => {
       const button = e.target.closest('button');
@@ -144,21 +179,25 @@ window.FTHighlights = (() => {
     dialog.addEventListener('close', () => root.dispatchEvent(new Event('highlights-close')));
     const scene = root.querySelector('.ft-scene');
     const description = scene.getAttribute('aria-label').replace(/^SOL /, '');
+    let shown;
     return {
       get open() {
         return dialog.open;
       },
       update(index, custom) {
-        const symbol = moments[index][2];
-        trigger.textContent = 'Market moves';
-        trigger.setAttribute('aria-label', symbol + ' / USD. Choose a market move');
-        scene.setAttribute('aria-label', symbol + ' ' + description);
+        const asset = market(moments[index][2]);
+        if (shown !== asset) {
+          shown = asset;
+          readout.querySelector('.ft-pair-id').innerHTML = `${coins(asset)}
+            <span class="ft-line"><b>${asset.pair}</b><small class="ft-quote">Solana · ${asset.venue} · 1D</small></span>`;
+          pair.setAttribute('aria-label', 'Market moves, ' + asset.pair + ' on Solana, ' + asset.venue);
+          scene.setAttribute('aria-label', asset.pair + ' ' + description);
+        }
         dialog.querySelectorAll('[data-moment]').forEach((row, i) => {
           row.setAttribute('aria-current', String(!custom && i === index));
         });
       },
     };
   }
-
   return { market, moments, formatPrice, mount };
 })();

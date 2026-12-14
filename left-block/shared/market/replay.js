@@ -13,28 +13,12 @@
     document.body.classList.add('market-light');
     root.innerHTML = `
     <div class="ft-art">
-      <div class="ft-readout">
-        <div class="ft-market"><strong>SOL / USD</strong><span>1D</span></div>
-        <div class="ft-quote">Coinbase · 2026</div>
-        <div class="ft-detail"></div>
-      </div>
+      <div class="ft-readout"></div>
       <div class="ft-actions">
-        <button class="ft-reset" type="button" hidden aria-label="Return to the automatic market tour">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M3 10a9 9 0 1 1 1.8 8M3 4v6h6" /></svg
-          ><span>Auto view</span>
-        </button>
         <button
           type="button"
           class="ft-unroll"
-          aria-label="Unwrap the year into a flat chart"
+          aria-label="Unwrap into a flat chart"
           aria-pressed="false"
         >
           <svg
@@ -71,9 +55,6 @@
     meter = $('.ft-range'),
     ruler = $('.ft-range canvas'),
     button = $('.ft-unroll'),
-    reset = $('.ft-reset'),
-    quote = $('.ft-quote'),
-    detail = $('.ft-detail'),
     move = $('.ft-move'),
     delta = $('.ft-delta'),
     period = $('.ft-period'),
@@ -83,7 +64,7 @@
   const [entry, exit] = root.querySelectorAll('input'),
     [labelA, labelB] = root.querySelectorAll('.ft-price');
   const { moments, market, formatPrice } = window.FTHighlights;
-  const n = window.FTMarkets.SOL.length,
+  const n = market('SOL').candles.length,
     end = n - 1,
     DAY = 86400000,
     start = Date.UTC(2026, 0, 1);
@@ -107,6 +88,7 @@
     tour = initial,
     cursor = initial ? a + 24 : b,
     hover = null,
+    overDate = false,
     rate = 1,
     userZoom = null,
     shiftX = 0,
@@ -147,16 +129,19 @@
     rh,
     titleInset = 0,
     handles = [];
+  const datePositions = [];
   const pointers = new Map();
   const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
   const days = data.map((_, i) => new Date(start + i * DAY));
   const dates = days.map((_, i) => date(i));
-  const priceAt = i => formatPrice(data[i][3], selection.symbol);
+  const priceAt = (i) => formatPrice(data[i][3], selection.symbol);
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
-  const makeOrbit = () => window.createMarketOrbit(selection, dates, months, typeface, ring, light ? background : null);
+  const makeOrbit = () =>
+    window.createMarketOrbit(selection, dates, months, typeface, ring, light ? background : null);
   let orbit = makeOrbit();
   const picker = window.FTHighlights.mount(root, dates, chooseMoment);
+  const detail = $('.ft-detail');
   function changeSeries(index) {
     const next = market(moments[index][2]);
     if (selection !== next) {
@@ -210,7 +195,8 @@
   const closeChange = (from, to) => percent.format(data[to][3] / data[from][3] - 1);
 
   function announce() {
-    const label = dates[a] + ' – ' + dates[b] + ' 2026, ' + selection.symbol + '/USD ' + closeChange(a, b);
+    const label =
+      dates[a] + ' – ' + dates[b] + ' 2026, ' + selection.pair + ', change in USD ' + closeChange(a, b);
     $('.ft-sr').textContent = label;
   }
   function setup(el) {
@@ -309,23 +295,24 @@
   }
   function render() {
     if (!w || !h) return;
-    const selecting = anchor >= 0,
+    const editing = Boolean(rangeDrag?.node);
+    const selecting = !editing && anchor >= 0,
       other = over < 0 ? anchor : over;
-    const from = selecting ? Math.min(anchor, other) : a,
-      to = selecting ? Math.max(anchor, other) : b;
-    const head = selecting ? to : cursor,
+    const from = editing ? rangeDrag.left : selecting ? Math.min(anchor, other) : a,
+      to = editing ? rangeDrag.right : selecting ? Math.max(anchor, other) : b;
+    const head = editing || selecting ? to : cursor,
       day = Math.floor(head);
     // Let the completed result rest, then introduce the next entry before
     // revealing its running return. Never interpolate prices between closes.
     const fade =
-      !tour || selecting
+      !tour || selecting || editing
         ? 1
         : preview
           ? clamp(0, 1, preview / 200)
           : turn
             ? clamp(0, 1, (turn.blend - 0.35) / 0.45)
             : clamp(0, 1, (2100 - hold) / 370);
-    const reveal = selecting ? Number(to !== from) : tour ? clamp(0, 1, head - from) : 1;
+    const reveal = editing || selecting ? Number(to !== from) : tour ? clamp(0, 1, head - from) : 1;
     const labels = orbit.draw(ctx, w, h, {
       zoom,
       panX,
@@ -338,21 +325,24 @@
       fade,
       reveal,
       titleInset,
+      fixedLabels: editing ? rangeDrag.labels : null,
     });
     [labelA, labelB, move].forEach((node, i) => {
       const { x, y } = labels[i];
-      node.style.opacity = String(fade * (i ? reveal : 1));
+      const opacity = fade * (i ? reveal : 1);
+      if (light && i < 2) {
+        const inactive = (opacity < 0.25 || selecting) && document.activeElement !== node;
+        if (node.inert !== inactive) node.inert = inactive;
+        if (!editing) datePositions[i] = labels[i];
+      }
+      node.style.opacity = String(opacity);
       node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
     });
     if (rctx) track(from, to, head);
     show(delta, closeChange(from, day));
-    const caption = custom ? 'Your range' : selection.symbol;
     const standout = data[day][3] >= data[from][3] * 3;
     move.classList.toggle('breakout', standout);
-    show(
-      period,
-      selecting ? day - from + 'd change' : caption + ' · ' + (day - from) + 'd change',
-    );
+    show(period, selection.pair + ' · ' + (day - from) + 'd USD change');
     function price(el, prefix, i) {
       show(el.querySelector('strong'), priceAt(i));
       show(el.querySelector('.ft-prefix'), prefix + ' · ');
@@ -360,11 +350,30 @@
     }
     price(labelA, 'Start', from);
     price(labelB, head < to ? 'Close' : 'End', day);
-    show(quote, over < 0 ? selection.symbol + '/USD · Coinbase · 1D' : dates[over] + ' · ' + priceAt(over));
+    if (light) {
+      for (const [el, value, min, max] of [
+        [labelA, from, 0, Math.max(0, to - 1)],
+        [labelB, day, Math.min(from + 1, day), end],
+      ]) {
+        const text = dates[value] + ' ' + priceAt(value);
+        if (
+          el.getAttribute('aria-valuetext') !== text ||
+          el.getAttribute('aria-valuemax') !== String(max) ||
+          el.getAttribute('aria-valuemin') !== String(min)
+        ) {
+          el.setAttribute('aria-valuemin', String(min));
+          el.setAttribute('aria-valuemax', String(max));
+          el.setAttribute('aria-valuenow', String(value));
+          el.setAttribute('aria-valuetext', text);
+        }
+      }
+    }
+    const hideDetail = over < 0;
+    if (detail.hidden !== hideDetail) detail.hidden = hideDetail;
     let info = '';
     if (over >= 0) {
       const [o, high, low, close, vol] = data[over];
-      info = 'Vol ' + volumes.format(vol) + ' ' + selection.symbol;
+      info = dates[over] + ' · ' + priceAt(over) + '\nVol $' + volumes.format(vol);
       if (zoom > 1.38 && !unwrapped)
         info +=
           '\nO ' +
@@ -379,13 +388,9 @@
     show(detail, info);
     art.classList.toggle('inspecting', over >= 0);
     art.classList.toggle('moving', !!drag?.moved);
-    reset.hidden = !(dirty || paused || anchor >= 0 || custom);
   }
   function sync() {
     picker.update(episode, custom);
-    const auto = (custom || anchor >= 0 || paused) && canPlay();
-    show(reset.querySelector('span'), auto ? 'Auto view' : 'Reset view');
-    reset.setAttribute('aria-label', auto ? 'Return to the automatic market tour' : 'Reset view');
     if (entry && exit) {
       entry.max = b - 1;
       exit.min = a + 1;
@@ -405,7 +410,7 @@
         ? ring
           ? 'Rewrap the year into a ring'
           : 'Rewrap the year into a helix'
-        : 'Unwrap the year into a flat chart',
+        : 'Unwrap into a flat chart',
     );
   }
   function active() {
@@ -462,12 +467,18 @@
   }
   function tick(now) {
     frame = 0;
-    if (!visible || document.hidden || picker.open || document.body.classList.contains('show-story')) return;
+    if (!visible || document.hidden || picker.open || document.body.classList.contains('show-story'))
+      return;
     const dt = prev ? clamp(0, 64, now - prev) : 16;
     prev = now;
     const smoothing = reduced.matches ? 1 : 1 - Math.exp(-dt / 100);
     const toward = (value, target) =>
       Math.abs(target - value) < 0.0001 ? target : value + (target - value) * smoothing;
+    if (rangeDrag?.node) {
+      render();
+      prev = 0;
+      return;
+    }
     if (resetting) {
       const dest = pose();
       orbit.view.slerp(dest, smoothing);
@@ -476,7 +487,7 @@
         orbit.view.copy(dest);
       }
     } else if (active()) {
-      const speed = hover || drag ? 0.28 : 1;
+      const speed = hover || overDate || drag ? 0.28 : 1;
       rate += (speed - rate) * (1 - Math.exp(-dt / 190));
       advance(dt * rate, dt);
       orbit.view.copy(pose());
@@ -495,7 +506,8 @@
     panX = toward(panX, targetX);
     panY = toward(panY, targetY);
     // A stationary cursor can meet a new candle as the chart drifts.
-    if (hover && !drag && !resetting && !vx && !vy) over = orbit.nearest(hover.x, hover.y, w < 475 ? 10 : 13);
+    if (hover && !drag && !resetting && !vx && !vy)
+      over = orbit.nearest(hover.x, hover.y, w < 475 ? 10 : 13);
     render();
     if (
       resetting ||
@@ -574,7 +586,7 @@
     focusDay = cursor;
     focusPrice = data[cursor][3];
     tour = canPlay() && !paused;
-    preview = 700;
+    preview = light ? 2000 : 700;
     dayAngle = cameraDay(cursor);
     resetting = !unwrapped;
     if (resetting) autoLens(false, pose());
@@ -637,7 +649,7 @@
   scene.addEventListener(
     'wheel',
     (e) => {
-      if (unwrapped || (!e.ctrlKey && e.deltaY > 0 && targetZoom <= 0.64)) return;
+      if (rangeDrag || unwrapped || (!e.ctrlKey && e.deltaY > 0 && targetZoom <= 0.64)) return;
       e.preventDefault();
       const { x, y } = position(e);
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1);
@@ -660,7 +672,7 @@
     refresh();
   });
   scene.addEventListener('pointerdown', (e) => {
-    if ((e.button !== 0 && e.button !== 2) || pointers.size >= 2) return;
+    if (rangeDrag || (e.button !== 0 && e.button !== 2) || pointers.size >= 2) return;
     scene.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, position(e));
     const p = gesture();
@@ -785,6 +797,88 @@
     e.preventDefault();
     refresh();
   });
+  // On the full-frame layouts the two price labels double as range handles.
+  // Keep them under the pointer as the selected candles move behind them.
+  if (light)
+    [labelA, labelB].forEach((node, k) => {
+      node.tabIndex = 0;
+      node.setAttribute('role', 'slider');
+      node.setAttribute('aria-label', k ? 'End date' : 'Start date');
+      // Editing the start preserves the full end date. Editing the moving
+      // close scrubs from the day displayed under the user's pointer.
+      const currentEnd = () => (k ? Math.max(a + 1, Math.floor(cursor)) : b);
+      node.addEventListener('pointerenter', (e) => {
+        overDate = e.pointerType !== 'touch';
+      });
+      node.addEventListener('pointerleave', () => {
+        overDate = false;
+      });
+      node.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !e.isPrimary || rangeDrag || drag || anchor >= 0) return;
+        node.setPointerCapture(e.pointerId);
+        anchor = over = -1;
+        hover = null;
+        vx = vy = 0;
+        const box = node.getBoundingClientRect();
+        const value = k ? currentEnd() : a;
+        rangeDrag = {
+          id: e.pointerId,
+          x: e.clientX,
+          node,
+          value,
+          left: a,
+          right: currentEnd(),
+          labels: datePositions.slice(),
+          step: e.clientX < box.left + 24 ? -1 : e.clientX > box.right - 24 ? 1 : 0,
+        };
+        node.classList.add('sliding');
+        refresh();
+      });
+      node.addEventListener('pointermove', (e) => {
+        const d = rangeDrag;
+        if (d?.id !== e.pointerId || d.node !== node) return;
+        const delta = Math.round((e.clientX - d.x) / (w < 475 ? 4 : 6));
+        if (delta) d.moved = true;
+        if (k) d.right = clamp(d.left + 1, end, d.value + delta);
+        else d.left = clamp(0, d.right - 1, d.value + delta);
+        refresh();
+      });
+      function finishDate(e) {
+        const d = rangeDrag;
+        if (d?.id !== e.pointerId || d.node !== node) return;
+        rangeDrag = null;
+        node.classList.remove('sliding');
+        if (e.type === 'pointerup' && (d.moved || d.step)) {
+          if (!d.moved) {
+            if (k) d.right = clamp(d.left + 1, end, d.value + d.step);
+            else d.left = clamp(0, d.right - 1, d.value + d.step);
+          }
+          manual(d.left, d.right);
+          announce();
+        }
+        refresh();
+      }
+      for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        node.addEventListener(event, finishDate);
+      node.addEventListener('keydown', (e) => {
+        const step = {
+          ArrowLeft: -1,
+          ArrowDown: -1,
+          ArrowRight: 1,
+          ArrowUp: 1,
+          PageDown: -7,
+          PageUp: 7,
+          Home: -end,
+          End: end,
+        }[e.key];
+        if (step == null || rangeDrag) return;
+        e.preventDefault();
+        const right = currentEnd();
+        if (k) manual(a, clamp(a + 1, end, right + step));
+        else manual(clamp(0, right - 1, a + step), right);
+        announce();
+      });
+    });
   if (meter) {
     meter.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !e.isPrimary) return;
@@ -832,27 +926,6 @@
     vx = vy = 0;
     sync();
     refresh();
-    announce();
-  });
-  reset.addEventListener('click', () => {
-    if (custom && canPlay()) {
-      custom = paused = false;
-      vx = vy = 0;
-      tour = true;
-      anchor = -1;
-      preview = 0;
-      resetting = false;
-      [a, b] = moments[episode];
-      startReplay();
-      refresh();
-    } else {
-      if (custom || anchor >= 0) {
-        custom = false;
-        [a, b] = moments[episode];
-        cursor = reduced.matches ? b : a;
-      }
-      home();
-    }
     announce();
   });
   reduced.addEventListener('change', () => {
