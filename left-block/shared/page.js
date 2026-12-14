@@ -65,7 +65,7 @@ function pointer(el) {
 const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
-function mount({ key, gl = false } = {}) {
+function mount({ key, gl = false, wrapped = false } = {}) {
   const A = '../../assets/chosen/';
   document.body.innerHTML = `
   <div class="frame">
@@ -104,33 +104,41 @@ function mount({ key, gl = false } = {}) {
 
   // form behaviour (brief §7: validate on paste, multiple wallets, CTA disabled until one valid wallet)
   const $ = s => document.querySelector(s);
-  const input = $('[data-input]'), fld = $('[data-fld]'), msg = $('[data-msg]'), chips = $('[data-chips]'), cta = $('[data-cta]');
-  const wallets = [];
-  const narrow = matchMedia('(max-width: 420px)');
-  const defaultHint = input.placeholder;
-  const fitHint = () => { input.placeholder = narrow.matches ? 'Wallet address' : defaultHint; };
-  narrow.addEventListener('change', fitHint);
-  fitHint();
-  const say = t => { msg.textContent = t || ''; msg.classList.toggle('show', !!t); fld.classList.toggle('err', !!t); };
-  const render = () => {
-    chips.innerHTML = wallets.map((w, i) => `<div class="chip"><span>${short(w)}</span><button type="button" data-rm="${i}" aria-label="Remove wallet">×</button></div>`).join('');
-    const ok = wallets.length > 0 || B58.test(input.value.trim());
-    cta.classList.toggle('ready', ok); cta.setAttribute('aria-disabled', String(!ok));
-  };
-  const commit = () => {
-    const v = input.value.trim();
-    if (!v) return false;
-    if (!B58.test(v)) { say('That does not look like a Solana address. Check it and paste again.'); return false; }
-    if (wallets.includes(v)) { say('That wallet is already added.'); return false; }
-    wallets.push(v); input.value = ''; say(''); render(); return true;
-  };
-  input.addEventListener('input', () => { say(''); render(); });
-  input.addEventListener('paste', () => setTimeout(() => { const v = input.value.trim(); if (v && !B58.test(v)) say('That does not look like a Solana address. Check it and paste again.'); render(); }));
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
-  $('[data-plus]').addEventListener('click', () => { if (!commit()) input.focus(); });
-  chips.addEventListener('click', e => { const i = e.target.dataset.rm; if (i != null) { wallets.splice(+i, 1); render(); } });
-  cta.addEventListener('click', () => { if (cta.classList.contains('ready')) { commit(); cta.textContent = 'Scanning Solana…'; } });
+  if (wrapped) {
+    document.body.classList.add('ft-wrapped');
+    window.FTWrapped.setup(document.querySelector('.form-side'));
+  } else {
+    setupOriginalForm();
+  }
+  function setupOriginalForm() {
+    const input = $('[data-input]'), fld = $('[data-fld]'), msg = $('[data-msg]'), chips = $('[data-chips]'), cta = $('[data-cta]');
+    const wallets = [];
+    const narrow = matchMedia('(max-width: 420px)');
+    const defaultHint = input.placeholder;
+    const fitHint = () => { input.placeholder = narrow.matches ? 'Wallet address' : defaultHint; };
+    narrow.addEventListener('change', fitHint);
+    fitHint();
+    const say = t => { msg.textContent = t || ''; msg.classList.toggle('show', !!t); fld.classList.toggle('err', !!t); };
+    const render = () => {
+      chips.innerHTML = wallets.map((w, i) => `<div class="chip"><span>${short(w)}</span><button type="button" data-rm="${i}" aria-label="Remove wallet">×</button></div>`).join('');
+      const ok = wallets.length > 0 || B58.test(input.value.trim());
+      cta.classList.toggle('ready', ok); cta.setAttribute('aria-disabled', String(!ok));
+    };
+    const commit = () => {
+      const v = input.value.trim();
+      if (!v) return false;
+      if (!B58.test(v)) { say('That does not look like a Solana address. Check it and paste again.'); return false; }
+      if (wallets.includes(v)) { say('That wallet is already added.'); return false; }
+      wallets.push(v); input.value = ''; say(''); render(); return true;
+    };
+    input.addEventListener('input', () => { say(''); render(); });
+    input.addEventListener('paste', () => setTimeout(() => { const v = input.value.trim(); if (v && !B58.test(v)) say('That does not look like a Solana address. Check it and paste again.'); render(); }));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+    $('[data-plus]').addEventListener('click', () => { if (!commit()) input.focus(); });
+    chips.addEventListener('click', e => { const i = e.target.dataset.rm; if (i != null) { wallets.splice(+i, 1); render(); } });
+    cta.addEventListener('click', () => { if (cta.classList.contains('ready')) { commit(); cta.textContent = 'Scanning Solana…'; } });
 
+  }
   // review nav
   const V = [
     ['v1-lattice', 'V1', 'Lattice'],
@@ -149,7 +157,7 @@ function mount({ key, gl = false } = {}) {
   const nav = document.createElement('nav');
   nav.className = 'vnav';
   nav.setAttribute('aria-label', 'Graphic variants');
-  nav.innerHTML = V.map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" title="${name}">${n}</a>`).join('');
+  nav.innerHTML = (wrapped ? V.slice(-4) : V).map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" title="${name}">${n}</a>`).join('');
   document.body.appendChild(nav);
   nav.querySelector('.on')?.setAttribute('aria-current', 'page');
 

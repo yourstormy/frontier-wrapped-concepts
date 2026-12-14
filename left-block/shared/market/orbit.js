@@ -1,7 +1,11 @@
 // A perspective, depth-sorted renderer. Geometry lives in world space;
 // labels and the fine reticle stay in screen space at every magnification.
-window.createMarketOrbit = function createMarketOrbit(data, dates, months, typeface, ring, paper) {
+window.createMarketOrbit = function createMarketOrbit(market, dates, months, typeface, ring, paper) {
   'use strict';
+  const { candles: data, ticks, low, high } = market;
+  // Each asset has its own dollar scale, shared by the camera and both projections.
+  const toChart = value => 47 + (108 * (value - low)) / (high - low);
+  const priceR = value => 0.72 + (toChart(value) - 45) * 0.0069;
   const { Vector3, Quaternion, Euler, Matrix4, PerspectiveCamera } = window.FTThree.THREE;
   const axisX = new Vector3(1, 0, 0),
     axisY = new Vector3(0, 1, 0),
@@ -30,10 +34,10 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
       s: Math.sin(angle),
       c: Math.cos(angle),
       level: (i - last / 2) / daysPerTurn,
-      o: open / 100,
-      h: high / 100,
-      l: low / 100,
-      p: close / 100,
+      o: open,
+      h: high,
+      l: low,
+      p: close,
       volume: Math.sqrt(vol / maxV),
       up: close >= open,
     };
@@ -75,7 +79,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
     const z =
       userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
     const angle = (day * TAU) / daysPerTurn,
-      radius = 0.72 + (price - 45) * 0.0069;
+      radius = priceR(price);
     if (ring) {
       // At high magnification, track only enough to keep the active close
       // inside the viewport. Never change the chosen inclination or scale.
@@ -136,13 +140,13 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
     const focal = camera.projectionMatrix.elements[5] * h * 0.5;
     const originX = w * (0.5 + panX * normal),
       originY = midY + h * panY * normal;
-    const flatWidth = w - (small ? 47 : 66),
+    const flatWidth = w - (small ? 62 : 76),
       flatLeft = small ? 14 : 24;
     const chartTop = small ? 78 : 82,
       chartH = h - chartTop - 72 - titleInset,
       labelFloor = h - titleInset;
     const priceY = (p) => chartTop + (chartH * (155 - p)) / 108;
-    const priceR = (p) => 0.72 + (p - 45) * 0.0069;
+
     const floor = ring ? 0.735 : 0.545;
     const strip = ref.map((d) => {
       const { i, s, c: cos, level } = d,
@@ -256,8 +260,8 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
     }
     // A constant-dollar ruler travels through the same transform as the OHLC geometry.
     if (flat > 0) {
-      for (const v of [60, 90, 120, 150]) {
-        const y = priceY(v);
+      for (const v of ticks) {
+        const y = priceY(toChart(v));
         line({ x: flatLeft, y }, { x: flatLeft + flatWidth, y }, paper ? '#959598' : '#444', 0.8, flat);
         label({ x: flatLeft + flatWidth + 6, y }, String(v), '#aaa', flat, 'left');
       }
@@ -276,7 +280,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
           );
         }
         if (ring || magnify > 1.18)
-          for (const price of [60, 90, 120, 150]) {
+          for (const price of ticks) {
             const radius = priceR(price);
             line(
               point(radius),
@@ -388,13 +392,13 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
     // nearby labels before clamping the pair, even if both dates coincide.
     const occupied = [];
     function projectLabels() {
-      const priceHalf = clamp(52, 0.09 * w, 62);
+      const priceHalf = clamp(54, 0.10 * w, 68);
       const inset = priceHalf + 8;
       // The percentage lives inside the arc, on a smaller concentric ring.
       const center = ring
         ? strip[Math.round((from + to) / 2)].point(1.25, 0, -0.74)
         : at(head - Math.min(8, (head - from) * 0.5), 0.72);
-      const summaryHalf = clamp(ring || w < 370 ? 68 : 88, w * 0.155, 113);
+      const summaryHalf = clamp(76, w * 0.20, 148);
       const safeTop = ring ? 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal : small ? 88 : 108;
       // On the helix the centre of the entire range can be several turns
       // offscreen. Follow the inner edge near the active candle instead.
@@ -494,7 +498,7 @@ window.createMarketOrbit = function createMarketOrbit(data, dates, months, typef
           if (q.i % 7 === 0 && !months[q.i])
             place(q.point(1.62), dates[q.i], q.lit ? lime : '#ccc', density * 0.95);
           if (q.i === over)
-            for (const v of [60, 90, 120, 150]) {
+            for (const v of ticks) {
               place(q.point(priceR(v), 0.048), '$' + v, '#aaa', density * 0.86);
             }
         }
