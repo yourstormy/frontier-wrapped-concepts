@@ -604,7 +604,7 @@ window.FTStoryArt = (() => {
     // must not lock the next gesture to the previous chapter.
     const nearestStop = (y) =>
       stops.reduce((best, stop, i) => (abs(stop.top - y) < abs(stops[best].top - y) ? i : best), 0);
-    const releaseDelay = 80;
+    const gestureGap = 80;
     let lastWheel = -Infinity,
       previousDelta = 0,
       peak = 0;
@@ -616,7 +616,7 @@ window.FTStoryArt = (() => {
       const size = abs(dy);
       if (abs(e.deltaX) > size) return;
       const reverse = dy * previousDelta < 0;
-      const pause = e.timeStamp - lastWheel > releaseDelay;
+      const pause = e.timeStamp - lastWheel > gestureGap;
       const renewed = abs(previousDelta) < peak * 0.5 && size > max(2, abs(previousDelta));
       const fresh = pause || reverse || renewed;
       lastWheel = e.timeStamp;
@@ -632,7 +632,7 @@ window.FTStoryArt = (() => {
       if (peak >= 16 && size <= 2) return;
       const now = performance.now();
       if (!scrub && !fresh && size < peak * 0.5) return;
-      if (!scrub || pause || reverse || (renewed && now - scrub.last >= releaseDelay)) {
+      if (!scrub || pause || reverse || (renewed && now - scrub.last >= gestureGap)) {
         const position = scrub?.position ?? reel.scrollTop;
         const anchor = nearestStop(position);
         const velocity = scrub?.velocity ?? (travel?.velocity ?? 0) * 1000;
@@ -646,11 +646,14 @@ window.FTStoryArt = (() => {
           low: stops[max(0, anchor - 1)].top,
           high: stops[min(stops.length - 1, anchor + 1)].top,
           last: now,
+          interval: 12,
         };
       }
       const target = max(scrub.low, min(scrub.high, scrub.target + dy));
       if (target === scrub.target) return;
       scrub.target = target;
+      // Match the input cadence so sparse trackpad samples don't look like releases.
+      scrub.interval = max(12, min(60, now - scrub.last));
       scrub.last = now;
       invalidate();
     }
@@ -658,8 +661,11 @@ window.FTStoryArt = (() => {
       const s = scrub;
       const dest = stops[nearestStop(s.target)].top;
       const remaining = abs(dest - s.target);
-      const release = clamp((now - s.last - releaseDelay) / (160 + 610 * (remaining / h)));
-      const goal = mix(s.target, dest, smooth(release));
+      // Carry the existing velocity into the snap. Only ease in when the
+      // closest stop is behind the gesture and the motion has to turn around.
+      const release = clamp((now - s.last - s.interval) / (220 + 700 * (remaining / h)));
+      const returning = (dest - s.target) * previousDelta < 0;
+      const goal = mix(s.target, dest, returning ? smooth(release) : release * (2 - release));
 
       // Critically damped motion in CSS pixels. Limit the distance driving
       // the spring so a large or coalesced wheel event cannot jump a screen.
