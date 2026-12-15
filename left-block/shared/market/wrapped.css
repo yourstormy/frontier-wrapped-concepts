@@ -32,8 +32,8 @@
     450 14px/18px 'ABC Schengen A',
     sans-serif;
   letter-spacing: normal;
-  color: var(--ft-secondary);
-  opacity: 0.6;
+  color: rgb(255 255 255 / 40%);
+  opacity: 1;
 }
 .ft-wrapped .privacy {
   bottom: 19px;
@@ -72,7 +72,7 @@ html:not(.shot) .ft-wrapped .form-side .lockup {
   line-height: 14px;
   letter-spacing: -0.01em;
   font-weight: 400;
-  color: var(--ft-secondary);
+  color: rgb(255 255 255 / 60%);
 }
 .ft-label {
   display: flex;
@@ -81,7 +81,7 @@ html:not(.shot) .ft-wrapped .form-side .lockup {
   margin: 0 20px 16px;
 }
 .ft-label span {
-  opacity: 0.6;
+  color: rgb(255 255 255 / 40%);
 }
 .ft-label .wallet-help,
 .ft-wrapped .demo-wallet {
@@ -104,6 +104,17 @@ html:not(.shot) .ft-wrapped .form-side .lockup {
   font-weight: 450;
   color: white;
   letter-spacing: inherit;
+}
+/* Keep the demo shortcut available on intent, without moving the label. */
+@media (hover: hover) {
+  .ft-group:not(:hover, :focus-within) .demo-wallet {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.ft-group:has(.ft-field input[data-compact]):not(:hover) .demo-wallet:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }
 html.shot .ft-wrapped .demo-wallet {
   display: none;
@@ -365,7 +376,6 @@ body.show-story {
   --paper: var(--ft-bg);
   --type: #fff;
   --accent: #bbff3d;
-  --secondary: #c2c3c1;
   position: fixed;
   inset: 0;
   height: 100dvh;
@@ -382,16 +392,9 @@ body.show-story {
   display: none;
 }
 .wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top,
-.wrapped-stage:is([data-bottom='lime'], [data-bottom='grey']) :is(.story-bottom, .story-progress) {
-  --paper: #dcdcdd;
+.wrapped-stage:is([data-bottom='lime'], [data-bottom='grey']) .story-bottom {
   --type: var(--ft-bg);
   --contrast: #fff;
-  --accent: #111;
-  color: var(--type);
-}
-.wrapped-stage[data-top='lime'] .story-top,
-.wrapped-stage[data-bottom='lime'] .story-bottom {
-  --paper: #bbff3d;
 }
 .story-orbit,
 .story-scroll,
@@ -408,7 +411,6 @@ body.show-story {
   /* Blend the scroll layer itself, so the composited canvas is the backdrop. */
   mix-blend-mode: difference;
   color: #fff;
-  --secondary: #e4e5e3;
   touch-action: pan-y pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
@@ -417,15 +419,6 @@ body.show-story {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
-}
-.story-scroll .story-section.token {
-  --accent: white;
-  --secondary: white;
-}
-.story-scroll .story-section.rank {
-  --accent: #bbff3d;
-  --secondary: #bbff3d;
-  color: var(--accent);
 }
 /* Touch and assistive scrolling settle natively. During a directed trip the
    animation writes the actual axis and owns the final stop itself. */
@@ -451,101 +444,117 @@ body.show-story {
 .story-scroll:focus-visible {
   outline: 1px solid transparent;
 }
+/* Results 06–18 · shared chrome. The renderer drives the ink at each edge. */
+.wrapped-stage {
+  --edge: clamp(16px, 3.56dvh, 32px);
+  --gutter: clamp(16px, 3vw, 32px);
+  --glass: rgb(255 255 255 / 5%);
+  --muted: rgb(255 255 255 / 60%);
+  --title: min(28px, 5.7vw, 5.2dvh);
+  --metric: min(120px, 20vw, 17dvh);
+  --caption: clamp(13px, 3.4vw, 16px);
+  --space: min(24px, 3.8dvh);
+  --small: min(12px, 2dvh);
+  font:
+    400 var(--caption) / 1 'ABC Schengen A',
+    sans-serif;
+  letter-spacing: -0.01em;
+}
 .story-top,
 .story-bottom {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 1fr auto 1fr;
   position: absolute;
-  left: 0;
-  right: 0;
   z-index: 2;
-  padding-inline: clamp(16px, 3vw, 48px);
-  background: linear-gradient(
-    to bottom,
-    var(--transition-paper, var(--paper)),
-    color-mix(in srgb, var(--transition-paper, var(--paper)) 82%, transparent) 48%,
-    transparent
-  );
+  inset-inline: var(--gutter);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
   pointer-events: none;
 }
-.story-top > *,
-.story-bottom > * {
-  pointer-events: auto;
-}
 .story-top {
-  top: 0;
-  padding-top: max(20px, env(safe-area-inset-top));
-  padding-bottom: 24px;
-}
-.story-top img {
-  width: clamp(110px, 14vw, 146px);
-  height: auto;
-}
-.wrapped-stage:is([data-top='grey'], [data-top='lime']) .story-top img {
-  filter: invert(1);
-}
-.story-back,
-.story-end,
-.story-position,
-.story-next {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-}
-.wrapped-stage .story-back,
-.wrapped-stage .story-end {
-  justify-self: start;
-  min-height: 44px;
-}
-.story-back svg {
-  transform: rotate(90deg);
-}
-.story-position,
-.story-next {
-  justify-self: end;
-  font-variant-numeric: tabular-nums;
+  top: max(var(--edge), env(safe-area-inset-top));
 }
 .story-bottom {
-  bottom: 0;
-  padding-block: 32px max(28px, env(safe-area-inset-bottom));
-  background: linear-gradient(
-    to top,
-    var(--transition-paper, var(--paper)),
-    color-mix(in srgb, var(--transition-paper, var(--paper)) 82%, transparent) 48%,
-    transparent
-  );
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
 }
-.wrapped-stage .story-share {
-  background: var(--type);
-  color: var(--contrast, var(--ft-bg));
-  padding: 16px 24px;
-  border-radius: 999px;
-  font-weight: 450;
-  line-height: 1.2;
-  text-decoration: none;
+.story-top .lockup {
+  width: 146.109px;
+  height: 24px;
 }
-.wrapped-stage .story-next {
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  width: 48px;
-  height: 48px;
+.story-top button,
+.story-bottom button {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  background: transparent;
+  backdrop-filter: blur(12.5px);
+  -webkit-backdrop-filter: blur(12.5px);
+  font-weight: 450;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  border-radius: 8px;
+  padding: 12px 16px;
 }
-.story-next.replay svg {
-  transform: rotate(180deg);
-}
-.story-progress {
+.story-top .story-back {
+  min-width: 96px;
   position: absolute;
   left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--accent);
-  transform-origin: 0 50%;
-  transition: transform 0.28s ease-out;
+  gap: 6px;
+  padding-left: 12px;
+  background: var(--glass);
+  color: var(--muted);
+}
+.story-bottom .story-share {
+  background: var(--type);
+  color: var(--contrast, #000);
+}
+.wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top {
+  --glass: rgb(0 0 0 / 5%);
+  --muted: rgb(0 0 0 / 60%);
+}
+.wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top .lockup {
+  content: url('../../../assets/chosen/ui-lockup-black.svg');
+}
+.wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-back img {
+  content: url('../../../assets/chosen/ui-back-black.svg');
+}
+.wrapped-stage[data-scene='recap'] .story-share {
+  min-width: 205px;
+  padding: 22px 32px;
+  border-radius: var(--ft-control-radius);
+  font-size: 16px;
+  line-height: 1.25;
+  letter-spacing: normal;
+}
+.story-back:hover span,
+.intro-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.story-share:hover {
+  opacity: 0.88;
+}
+@media (max-width: 410px) {
+  .story-back span {
+    display: none;
+  }
+  .story-top .story-back {
+    min-width: 0;
+    padding: 12px;
+  }
+}
+@media (max-height: 540px) {
+  .wrapped-stage {
+    --edge: 10px;
+  }
+  .story-top .lockup {
+    height: 18px;
+    width: auto;
+  }
+  .story-top button,
+  .story-bottom button {
+    padding-block: 8px;
+  }
 }
 .story-section,
 .story-opening {
@@ -553,7 +562,7 @@ body.show-story {
   place-items: center;
   text-align: center;
   min-height: 100%;
-  padding: 96px 24px 108px;
+  padding: 0;
 }
 /* Shorter native travel. The sticky surface still fills a whole viewport. */
 @media (min-height: 481px) {
@@ -569,7 +578,7 @@ body.show-story {
 .wrapped-stage.scanning {
   background: transparent;
 }
-.scanning :is(.story-top, .story-progress, .story-orbit) {
+.scanning :is(.story-top, .story-orbit) {
   display: none;
 }
 @media (min-width: 901px) {
@@ -589,7 +598,7 @@ body.show-story {
   width: auto;
   padding: 0;
   outline: none;
-  color: var(--ft-secondary);
+  color: var(--muted);
   font:
     400 14px/14px 'ABC Schengen A',
     sans-serif;
@@ -674,6 +683,9 @@ body.show-story {
   gap: 8px;
   justify-content: center;
 }
+.scan-sources p {
+  color: rgb(255 255 255 / 40%);
+}
 .scan-sources div {
   margin-top: 12px;
 }
@@ -702,140 +714,6 @@ body.show-story {
     font-size: 28px;
   }
 }
-.story-content {
-  max-width: min(92vw, 1000px);
-  width: 100%;
-}
-.story-section h2 {
-  font-size: clamp(22px, min(3.2vw, 5vh), 56px);
-  font-weight: 450;
-  letter-spacing: -0.03em;
-  line-height: 1.02;
-  text-wrap: balance;
-}
-.story-section .story-big {
-  font-size: clamp(48px, min(12.5vw, 19svh), 200px);
-  font-weight: 450;
-  letter-spacing: -0.04em;
-  line-height: 0.94;
-  color: var(--accent);
-}
-.story-sub,
-.price-pair {
-  color: var(--secondary);
-  line-height: 1.3;
-  font-size: clamp(16px, 1.65vw, 24px);
-  text-wrap: balance;
-  margin-top: 12px;
-}
-.style .story-big,
-.crates .story-big {
-  font-size: min(10vw, 16svh);
-}
-.volume .story-big,
-.return .story-big {
-  font-size: min(13.8vw, 20svh);
-}
-.winner .story-big {
-  font-size: min(12vw, 16vh);
-}
-.trade-trace,
-.trade-ends,
-.trade-list,
-.venue-list {
-  width: min(100%, 580px);
-  margin-inline: auto;
-}
-.price-history {
-  margin: 24px auto 8px;
-  width: min(100%, 580px);
-  position: relative;
-}
-.price-history input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: crosshair;
-  touch-action: pan-y;
-}
-.price-history:focus-within {
-  outline: 1px solid #fff6;
-  outline-offset: 3px;
-}
-.trade-day {
-  color: var(--accent);
-}
-.trade-trace {
-  display: block;
-  height: clamp(56px, 12dvh, 120px);
-}
-.trade-ends,
-.trade-list button,
-.venue-list button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.trade-ends,
-.trade-info {
-  color: var(--secondary);
-  font-size: clamp(13px, 1.3vw, 18px);
-}
-.trade-list,
-.venue-list {
-  text-align: left;
-  margin-top: clamp(16px, 4svh, 40px);
-}
-.wrapped-stage .trade-list button,
-.venue-list button {
-  width: 100%;
-  min-height: clamp(48px, 7.6dvh, 76px);
-  border-top: 1px solid #ffffff42;
-  font-size: clamp(18px, 2.3vw, 32px);
-  letter-spacing: -0.025em;
-  gap: 16px;
-}
-.wrapped-stage .trade-list button {
-  display: grid;
-  grid-template-columns: 24px 1fr 1fr auto;
-  text-align: left;
-}
-.wrapped-stage .trade-list [aria-pressed='true'],
-.venue-list button[aria-pressed='true'] {
-  color: var(--accent);
-}
-.trade-list span {
-  font-size: 0.68em;
-  color: var(--secondary);
-  letter-spacing: 0;
-}
-.trade-list b,
-.trade-list strong,
-.venue-list b {
-  font-weight: 450;
-}
-.trade-info {
-  margin-top: 16px;
-}
-.venue-list button {
-  position: relative;
-  text-align: left;
-  padding: 0;
-  cursor: pointer;
-}
-.venue-list button::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  height: 2px;
-  background: currentColor;
-  width: var(--portion);
-  transform-origin: left;
-}
 /* A taller track allows the type to
    hold through the transition without leaving the native scroll container. */
 .story-section {
@@ -851,6 +729,7 @@ body.show-story {
   pointer-events: none;
 }
 .story-surface {
+  width: 100%;
   position: sticky;
   top: 0;
   height: 100dvh;
@@ -868,13 +747,901 @@ body.show-story {
   .story-surface {
     position: static;
     width: 100%;
-    height: auto;
+    height: 100dvh;
     padding: 0;
   }
 }
-.story-section .story-big {
-  padding: 0.08em 0.04em 0.12em;
-  margin-block: 8px;
+/* Keep the 900px artboard's optical centres on the live, sticky viewport. */
+.story-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: 1140px;
+  min-width: 0;
+  line-height: 1;
+}
+.story-section h2,
+.story-section:is(.style, .rank) .story-sub {
+  font-size: var(--title);
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.story-big {
+  margin-top: var(--small);
+  font-size: var(--metric);
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  color: var(--accent);
+}
+.story-section:is(.winner, .return, .rank, .token) .story-big {
+  margin-top: var(--space);
+}
+.story-sub,
+.story-caption,
+.trade-info,
+.trade-ends,
+.week-readout,
+.price-pair,
+.field-split,
+.intro h2,
+.intro .intro-link {
+  color: inherit;
+  opacity: 0.6;
+  font-size: var(--caption);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.story-sub,
+.intro .intro-link {
+  margin-top: var(--space);
+}
+h2 + .story-sub,
+.story-caption,
+.price-pair,
+.field-split {
+  margin-top: var(--small);
+}
+.intro .story-big {
+  margin-top: 16px;
+}
+.intro .story-big span,
+.style .story-big,
+.crates .story-big,
+.token .story-big {
+  color: #fff;
+}
+.intro .intro-link:hover {
+  opacity: 1;
+}
+.winner .story-content {
+  position: relative;
+  top: min(33px, 3.67dvh);
+  width: min(558px, 92vw);
+}
+.price-history {
+  width: 100%;
+  margin-block: min(9px, 1dvh) min(17px, 1.9dvh);
+  position: relative;
+}
+.price-history input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.price-history:focus-within {
+  outline: 1px solid #fff6;
+  outline-offset: 3px;
+}
+.trade-trace {
+  display: block;
+  width: 100%;
+  height: 12dvh;
+  max-height: 108px;
+}
+.trade-ends {
+  display: flex;
+  justify-content: space-between;
+  width: calc(100% - 6px);
+}
+.trade-day {
+  color: var(--accent);
+}
+.story-section:is(.ranking, .return) .story-content {
+  justify-self: start;
+  align-items: flex-start;
+  margin-left: var(--gutter);
+  text-align: left;
+}
+.return .story-big {
+  font-size: min(120px, 8.35vw, 17dvh);
+}
+.return .story-sub,
+.trade-info {
+  margin-top: min(16px, 2.6dvh);
+}
+.ranking .story-content {
+  width: min(624px, 46vw - var(--gutter));
+}
+.venues .story-content {
+  max-width: 624px;
+}
+.wrapped-stage:is(
+    [data-scene='ranking'],
+    [data-scene='venues'],
+    [data-scene='crates'],
+    [data-scene='rhythm'],
+    [data-scene='rank'],
+    [data-scene='recap']
+  )
+  .story-scroll {
+  mix-blend-mode: normal;
+}
+.trade-list,
+.venue-list {
+  width: 100%;
+  margin-top: var(--space);
+  container-type: inline-size;
+}
+.trade-list,
+.venue-list button,
+.type-nav button:not(.type-count),
+.week button {
+  background: var(--glass);
+  backdrop-filter: blur(12.5px);
+  -webkit-backdrop-filter: blur(12.5px);
+  border-radius: var(--ft-control-radius);
+}
+.trade-list button,
+.venue-list button {
+  display: grid;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  font-size: min(28px, 4.49cqw, 4.3dvh);
+  line-height: 1;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  padding-inline: 5.1282%;
+  height: min(76px, 11dvh);
+  position: relative;
+}
+.trade-list button {
+  grid-template-columns: 32fr 240fr 120fr 120fr;
+  gap: 2.85714%;
+}
+.trade-list button + button::before {
+  content: '';
+  position: absolute;
+  inset: 0 5.1282% auto;
+  height: 1px;
+  background: url('../../../assets/chosen/ui-divider.svg') center / 100% 1px;
+}
+.trade-list button > *,
+.venue-list button > * {
+  mix-blend-mode: difference;
+  font-weight: inherit;
+}
+.trade-list button > :first-child {
+  opacity: 0.6;
+}
+.trade-list button > :last-child,
+.venue-list button > :last-child {
+  text-align: right;
+}
+.trade-list button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.venue-list {
+  display: grid;
+  gap: 8px;
+}
+.venue-list button {
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  isolation: isolate;
+}
+.venue-list button::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--portion);
+  background: var(--accent);
+}
+.venue-list button:hover {
+  background-color: var(--field-hover);
+}
+.token .story-big {
+  font-size: min(240px, 40vw, 32dvh);
+}
+.token h2,
+.token .story-sub {
+  font-size: min(40px, 7.25vw, 7dvh);
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  opacity: 1;
+}
+.story-section.rank,
+.rank .story-big {
+  color: black;
+}
+.rank .story-sub {
+  opacity: 1;
+}
+.story-section.style,
+.story-section.crates {
+  --metric: min(120px, 15vw, 16dvh);
+}
+.style .story-sub {
+  max-width: min(465px, 16.61em);
+  text-wrap: pretty;
+}
+.type-nav,
+.type-count,
+.week {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+.type-nav {
+  margin-top: var(--space);
+}
+.type-nav button:not(.type-count) {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+}
+.type-nav button:disabled img {
+  content: url('../../../assets/chosen/ui-chevron-disabled.svg');
+}
+.type-nav button:last-child img {
+  transform: rotate(180deg);
+}
+.type-nav button:enabled:not(.type-count):hover {
+  background: var(--field-hover);
+}
+.type-nav .type-count {
+  width: 47px;
+  gap: 4px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.type-count span:not(:first-child) {
+  opacity: 0.6;
+}
+.crates .story-content,
+.rhythm .story-content {
+  height: 100dvh;
+  position: relative;
+  justify-content: flex-start;
+}
+.crates .story-content {
+  padding-top: 14dvh;
+}
+.crates .story-sub {
+  position: absolute;
+  bottom: calc(17.33dvh - 16px);
+}
+.crates .tiers {
+  position: absolute;
+  top: 53%;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+  transform: translateY(-50%);
+}
+.tiers button {
+  width: min(42vw, 43dvh);
+  height: 16dvh;
+  pointer-events: none;
+  opacity: 0;
+}
+.tiers button:focus-visible {
+  opacity: 1;
+  color: white;
+  background: #0009;
+  border-radius: 8px;
+}
+.rhythm .story-content {
+  padding-top: calc(35.56dvh - (var(--title) + var(--small) + var(--metric) * 0.9) / 2);
+}
+.week-readout {
+  position: absolute;
+  top: 63.89%;
+}
+.week {
+  position: absolute;
+  top: calc(63.89% + var(--caption) + var(--space));
+  gap: min(8px, 1.4vw);
+  width: min(100%, 461px);
+}
+.week button {
+  font-size: var(--caption);
+  padding: 12px min(16px, 2.5vw);
+  flex: 1 1 auto;
+  letter-spacing: -0.01em;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.week button:is(:hover, [aria-pressed='true']) {
+  background: var(--field-hover);
+  color: var(--accent);
+}
+@media (max-width: 929px), (max-aspect-ratio: 1/1) {
+  .ranking .story-content {
+    width: min(624px, 100% - 2 * var(--gutter));
+  }
+  .return .story-big {
+    font-size: min(100px, 19.5vw, 15dvh);
+  }
+  .return .story-content {
+    align-self: start;
+    margin-top: 16dvh;
+  }
+  .ranking .story-content {
+    align-self: end;
+    margin-bottom: max(12dvh, 85px);
+  }
+  .trade-list {
+    background: rgb(12 12 12 / 75%);
+  }
+}
+@media (max-width: 540px) {
+  .trade-list button {
+    height: min(64px, 7.25dvh);
+  }
+  .venue-list button {
+    font-size: 21px;
+  }
+  .trade-info {
+    font-size: min(14px, 3.75vw);
+  }
+  .trade-ends {
+    flex-wrap: wrap;
+  }
+  .trade-day {
+    position: absolute;
+    top: calc(100% + 12px);
+    width: 100%;
+  }
+  .week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .week button {
+    padding-inline: 0;
+  }
+  .week-readout {
+    top: 62%;
+    max-width: 100%;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .week {
+    top: calc(62% + var(--caption) * 2.3 + 12px);
+  }
+}
+/* On portrait screens the five bands occupy the upper part of the view. */
+@media (orientation: portrait) {
+  .ranking .story-content {
+    margin-bottom: max(10.5dvh, 76px);
+    align-self: end;
+    margin-inline: auto;
+    justify-self: center;
+  }
+  .ranking .trade-list {
+    margin-top: 14px;
+  }
+  .ranking .trade-list button {
+    height: min(66px, 6.8dvh);
+  }
+  .ranking .trade-info {
+    margin-top: 12px;
+  }
+}
+@media (max-height: 550px) {
+  .wrapped-stage {
+    --space: 12px;
+    --small: 6px;
+    --caption: 12px;
+  }
+  .trade-list button {
+    height: 9dvh;
+  }
+  .ranking .story-content,
+  .return .story-content {
+    align-self: center;
+    margin-block: 0;
+  }
+  .ranking .story-content {
+    width: min(50vw, 450px);
+  }
+  .ranking .trade-info {
+    font-size: min(12px, 2.3vw);
+  }
+  .ranking .trade-list button {
+    height: 9dvh;
+  }
+  .crates .story-content {
+    padding-top: 14dvh;
+    --metric: 13dvh;
+  }
+  .crates .story-sub {
+    bottom: 17dvh;
+  }
+  .style .story-sub {
+    font-size: min(4dvh, 19px);
+    max-width: 55vw;
+  }
+  .week button {
+    padding-block: 8px;
+  }
+  .week-readout {
+    top: 64%;
+  }
+  .week {
+    top: calc(64% + 22px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-stage *,
+  .wrapped-stage *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The counter, ink and dark plate share one canvas clock. Keep its
+   final value in the DOM for navigation and assistive technology. */
+.story-section.leverage {
+  padding: 0;
+}
+.leverage .story-content {
+  width: min(80vw, 144dvh);
+  max-width: none;
+}
+.story-section.leverage :is(h2, .story-big) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.wrapped-stage .leverage-replay {
+  display: block;
+  width: 100%;
+  height: min(48vw, 69.5dvh, 100dvh - max(146px, 23dvh));
+  transform: translateY(max(-11px, -1.2dvh));
+  background: transparent;
+  border: 0;
+  border-radius: 2dvh;
+  cursor: pointer;
+}
+.wrapped-stage .leverage-replay:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -7px;
+}
+@media (orientation: portrait) {
+  .leverage .story-content {
+    width: 91vw;
+  }
+  .wrapped-stage .leverage-replay {
+    height: min(105vw, 69.5dvh, 100dvh - max(146px, 23dvh));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-stage .leverage-replay {
+    display: none;
+  }
+}
+/* Highlights · 1136 × 580. The central tracks share an edge on both rows. */
+.story-section.recap {
+  padding: 0;
+  cursor: default;
+}
+.recap .story-content {
+  --inside: clamp(10px, min(1.35vw, 1.95dvh), 16px);
+  --tile-gap: 8px;
+  position: relative;
+  width: min(1136px, 100% - 2 * var(--gutter));
+  text-align: left;
+}
+.highlight-title {
+  position: absolute;
+  bottom: calc(100% + var(--space));
+  text-align: center;
+}
+.highlights {
+  display: grid;
+  gap: var(--tile-gap);
+  width: 100%;
+  grid-template-columns: 183fr 182fr 183fr 183fr 182fr 183fr;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  height: min(580px, 100dvh - 284px);
+  grid-template-areas:
+    'winner winner return return style style'
+    'winner winner ranking ranking style style'
+    'token volume volume venues venues crates'
+    'token rhythm rhythm leverage rank crates';
+}
+.wrapped-stage .highlight {
+  container-type: size;
+  --ink: var(--ft-brand);
+  --tile: rgb(255 255 255 / 10%);
+  color: white;
+  background: var(--tile);
+  backdrop-filter: blur(12.5px);
+  -webkit-backdrop-filter: blur(12.5px);
+  padding: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  text-align: left;
+  border-radius: var(--ft-control-radius);
+  transition: background-color 0.3s;
+}
+.highlight-label,
+.highlight-value,
+.highlight-pair {
+  position: absolute;
+  left: var(--inside);
+  pointer-events: none;
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-size: min(16px, 8.8cqw, 14cqh);
+  mix-blend-mode: difference;
+}
+.highlight-label {
+  top: var(--inside);
+  right: var(--inside);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.highlight-label img {
+  width: min(16px, 10cqw);
+  height: auto;
+  transition: transform 0.3s;
+}
+.highlight-value {
+  bottom: var(--inside);
+  font-size: min(28px, 8.1cqw, 23cqh);
+  font-weight: 450;
+}
+.highlight-pair {
+  bottom: var(--inside);
+  opacity: 0.6;
+  white-space: nowrap;
+}
+.highlight-value:has(+ .highlight-pair) {
+  bottom: calc(var(--inside) + min(12px, 8.64cqh) + min(14px, 7.9cqw, 12.6cqh));
+}
+.highlight:is([data-chapter='return'], [data-chapter='winner'], [data-chapter='leverage']) .highlight-value,
+.highlight:is([data-chapter='winner'], [data-chapter='leverage']) :is(.highlight-label, .highlight-pair) {
+  mix-blend-mode: normal;
+}
+.highlight-art {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: var(--ink);
+  z-index: -1;
+  transform-origin: center;
+  pointer-events: none;
+  transition: transform 0.68s cubic-bezier(0.18, 0.76, 0.25, 1);
+}
+.highlight-art :is(canvas, img, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.highlight[data-chapter='winner'] {
+  grid-area: winner;
+}
+.highlight[data-chapter='return'] {
+  grid-area: return;
+}
+.highlight[data-chapter='ranking'] {
+  grid-area: ranking;
+}
+.highlight[data-chapter='style'] {
+  grid-area: style;
+}
+.highlight[data-chapter='token'] {
+  grid-area: token;
+}
+.highlight[data-chapter='volume'] {
+  grid-area: volume;
+}
+.highlight[data-chapter='venues'] {
+  grid-area: venues;
+}
+.highlight[data-chapter='crates'] {
+  grid-area: crates;
+}
+.highlight[data-chapter='rhythm'] {
+  grid-area: rhythm;
+}
+.highlight[data-chapter='rank'] {
+  grid-area: rank;
+}
+.wrapped-stage .highlight[data-chapter='leverage'] {
+  grid-area: leverage;
+  --tile: #f22d45;
+  color: #000;
+}
+.highlight[data-chapter='leverage'] .highlight-value {
+  font-size: min(60px, 33cqw, 44cqh);
+}
+.wrapped-stage .highlight[data-chapter='winner'] {
+  --tile: var(--ft-brand);
+  color: #000;
+  --ink: currentColor;
+}
+.highlight:is([data-chapter='winner'], [data-chapter='style']) .highlight-value {
+  font-size: min(60px, 16.1cqw, 24cqh);
+  white-space: nowrap;
+}
+.highlight[data-chapter='winner'] .highlight-art {
+  width: 153%;
+  height: 84%;
+  top: -3%;
+  right: -26%;
+}
+.highlight[data-chapter='return'] .highlight-value {
+  color: var(--ink);
+}
+.highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
+  width: 68%;
+  height: 141%;
+  right: -8%;
+  bottom: -30%;
+}
+.highlight[data-chapter='venues'] .highlight-art {
+  width: 78%;
+  height: 171%;
+  right: -11%;
+  bottom: -10%;
+}
+.highlight[data-chapter='volume'] .highlight-art {
+  width: 88%;
+  height: 173%;
+  right: -13%;
+  bottom: -14%;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 42%);
+}
+.highlight:is(
+    [data-chapter='winner'],
+    [data-chapter='return'],
+    [data-chapter='volume'],
+    [data-chapter='venues'],
+    [data-chapter='rank']
+  )
+  .highlight-art
+  canvas {
+  object-fit: fill;
+}
+.highlight[data-chapter='ranking'] .highlight-art {
+  width: 68%;
+  height: 195%;
+  right: -7%;
+  bottom: -63%;
+  transform-origin: 64% 52%;
+}
+.highlight[data-chapter='style'] .highlight-art {
+  height: 127%;
+  width: 118%;
+  top: -4%;
+  right: -23%;
+  mix-blend-mode: screen;
+}
+.highlight[data-chapter='style'] .highlight-art :is(canvas, img) {
+  object-fit: cover;
+  object-position: 50% 28%;
+}
+.wrapped-stage .highlight:is([data-chapter='token'], [data-chapter='rank']) {
+  --tile: #dcdcdd;
+}
+.highlight:is([data-chapter='token'], [data-chapter='rank']) .highlight-pair {
+  mix-blend-mode: normal;
+  color: #000;
+}
+.highlight[data-chapter='rank'] .highlight-label {
+  mix-blend-mode: normal;
+  color: #232322;
+}
+.highlight[data-chapter='token'] .highlight-art {
+  width: 125%;
+  height: 89%;
+  top: -4%;
+  right: -12.5%;
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+.highlight:is([data-chapter='token'], [data-chapter='rank'], [data-chapter='crates']) .highlight-value {
+  font-size: min(40px, 21.85cqw, 29cqh);
+}
+.highlight[data-chapter='rank'] .highlight-art {
+  width: 54%;
+  height: min(74%, 59cqw);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.highlight[data-chapter='rank']:is(:hover, :focus-visible) .highlight-art {
+  opacity: 1;
+}
+.highlight[data-chapter='rhythm'] .highlight-art {
+  width: 43%;
+  height: 49%;
+  bottom: 2%;
+  right: -3%;
+}
+.highlight[data-chapter='rhythm'] .highlight-value {
+  font-size: min(28px, 7.5cqw, 22cqh);
+}
+.highlight[data-chapter='crates'] .highlight-art {
+  height: 68%;
+  width: 109%;
+  right: -4.5%;
+  top: 6%;
+  mix-blend-mode: screen;
+}
+.highlight[data-chapter='crates'] .highlight-value {
+  max-width: calc(100% - 2 * var(--inside));
+  text-wrap: balance;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .wrapped-stage .highlight:is(:hover, :focus-visible) {
+    background-color: color-mix(in srgb, var(--tile), white 6%);
+  }
+  .highlight:is(:hover, :focus-visible) .highlight-art {
+    transform: translateY(-1.7%) scale(1.075);
+  }
+  .highlight:is([data-chapter='winner'], [data-chapter='rank'], [data-chapter='return']):is(
+      :hover,
+      :focus-visible
+    )
+    .highlight-art {
+    transform: none;
+  }
+  .highlight:is(:hover, :focus-visible) .highlight-label img {
+    transform: translate(2px, -2px);
+  }
+  .highlight:is([data-chapter='ranking'], [data-chapter='token']):is(:hover, :focus-visible) .highlight-art {
+    transform: scale(1.1) rotate(6deg);
+  }
+  .highlight:is(:hover, :focus-visible) .beat {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: tile-beat 1.68s calc(var(--i) * 0.073s) ease-in-out infinite;
+  }
+  @keyframes tile-beat {
+    0%,
+    48%,
+    100% {
+      transform: scaleY(1);
+    }
+    18% {
+      transform: scaleY(1.45);
+    }
+    31% {
+      transform: scaleY(0.94);
+    }
+  }
+}
+@media (max-height: 755px) {
+  .highlights {
+    height: calc(100dvh - 226px);
+  }
+  .highlight-title {
+    bottom: calc(100% + 12px);
+  }
+  .wrapped-stage[data-scene='recap'] .story-share {
+    padding: 14px 24px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .recap .story-content {
+    width: min(100% - 24px, 536px);
+    --inside: clamp(8px, 2.6vw, 13px);
+    --tile-gap: 6px;
+  }
+  .highlight-title {
+    bottom: calc(100% + 12px);
+  }
+  .highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+    height: min(820px, 100dvh - 228px);
+    grid-template-areas:
+      'winner style'
+      'return ranking'
+      'token volume'
+      'venues crates'
+      'rhythm rhythm'
+      'leverage rank';
+  }
+  .wrapped-stage[data-scene='recap'] .story-share {
+    padding: 16px 24px;
+  }
+  .highlights .highlight[data-chapter] .highlight-value {
+    font-size: min(20px, 10cqw, 22cqh);
+  }
+  .highlight-label,
+  .highlight-pair {
+    font-size: min(13px, 6.7cqw, 15cqh);
+  }
+  .highlight[data-chapter='winner'] .highlight-art {
+    width: 100%;
+    right: 0;
+    height: 43%;
+    top: 16%;
+  }
+  .highlight:is([data-chapter='token'], [data-chapter='style'], [data-chapter='crates']) .highlight-art {
+    width: 68%;
+    height: 90%;
+    right: -11%;
+    top: 4%;
+  }
+  .highlight:not([data-chapter='winner'], [data-chapter='rhythm']) .highlight-art {
+    mask-image: linear-gradient(120deg, transparent 23%, #000 85%);
+  }
+  .highlight[data-chapter='rhythm'] .highlight-art {
+    width: 40%;
+  }
+}
+@media (orientation: landscape) and (max-height: 530px), (orientation: landscape) and (max-width: 760px) {
+  .recap .story-content {
+    --tile-gap: 5px;
+    --inside: 6px;
+    width: calc(100% - 24px);
+  }
+  .highlight-title {
+    bottom: calc(100% + 6px);
+    font-size: 18px;
+  }
+  .highlights {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'winner return ranking style venues venues' 'token volume rhythm crates leverage rank';
+    height: calc(100dvh - 160px);
+  }
+  .wrapped-stage[data-scene='recap'] .story-share {
+    padding: 10px 18px;
+    font-size: 14px;
+  }
+}
+@container (height < 90px) or (width < 126px) {
+  .highlight-pair,
+  .highlight-label img {
+    display: none;
+  }
+  .highlights .highlight[data-chapter] .highlight-label {
+    font-size: min(12px, 12cqw, 22cqh);
+  }
+  .highlights .highlight[data-chapter] .highlight-value {
+    bottom: var(--inside);
+    font-size: min(18px, 11.5cqw, 29cqh);
+  }
+  .highlight .highlight-art {
+    opacity: 0.65;
+  }
 }
 /* A transparent modal keeps the lockup and the share panel above the blur. */
 .share-preview {
@@ -973,788 +1740,28 @@ body.show-story {
   .share-head .ft-close:hover {
     filter: brightness(2);
   }
-  .ft-wrapped .demo-wallet:enabled:hover,
-  .story-end:hover,
-  .story-back:hover {
+  .ft-wrapped .demo-wallet:enabled:hover {
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-  .trade-list button:hover {
-    background: #ffffff0d;
-  }
 }
-@media (max-width: 740px) {
-  .story-top {
-    padding-block: max(12px, env(safe-area-inset-top)) 12px;
-  }
-  .story-back span {
-    display: none;
-  }
-  .wrapped-stage .story-back {
-    width: 40px;
-  }
-  .story-position,
-  .wrapped-stage .story-end {
-    font-size: 12px;
-  }
-  .story-section {
-    padding: 80px 20px 96px;
-  }
-  .story-section .story-big {
-    font-size: min(19vw, 16dvh);
-  }
-  .return .story-big,
-  .volume .story-big,
-  .winner .story-big {
-    font-size: min(16.5vw, 16dvh);
-  }
-  .crates .story-big,
-  .style .story-big {
-    font-size: min(17vw, 15dvh);
-  }
-  .wrapped-stage .trade-list button {
-    grid-template-columns: 16px 1fr 1fr auto;
-    gap: 8px;
-  }
-  .story-bottom {
-    padding-block: 20px max(20px, env(safe-area-inset-bottom));
-  }
-  .wrapped-stage .story-share {
-    font-size: 14px;
-    padding: 16px;
-  }
-  .wrapped-stage .story-next {
-    width: 40px;
-    height: 40px;
-  }
-  .trade-ends {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .trade-day {
-    min-height: 1.2em;
-    order: 1;
-    width: 100%;
-  }
-  .trade-info {
-    line-height: 1.45;
-  }
+.share-preview .share-panel {
+  height: min(560px, calc(100dvh - 2 * var(--edge) - 86px));
+  min-height: 230px;
+  grid-template-rows: auto minmax(0, 1fr);
 }
-@media (max-width: 370px) {
-  .story-top,
-  .story-bottom {
-    padding-inline: 12px;
-  }
-  .wrapped-stage .story-share {
-    font-size: 13px;
-    padding-inline: 12px;
-  }
-  .story-section {
-    padding-inline: 12px;
-  }
-  .story-section .trade-list button {
-    font-size: 16px;
-  }
-  .story-top img {
-    width: 94px;
-  }
-  .story-position {
-    font-size: 11px;
-  }
-}
-@media (max-height: 560px) {
-  .story-section {
-    padding-block: 68px 84px;
-  }
-  .story-top {
-    padding-block: 4px;
-  }
-  .story-bottom {
-    padding-block: 8px;
-  }
-  .story-section .story-big {
-    font-size: min(12vw, 14dvh);
-  }
-  .story-section h2 {
-    font-size: 22px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wrapped-stage *,
-  .wrapped-stage *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-/* The counter, ink and dark plate share one canvas clock. Keep its
-   final value in the DOM for navigation and assistive technology. */
-.story-section.leverage {
-  padding: 0;
-}
-.leverage .story-content {
-  width: min(80vw, 144dvh);
-  max-width: none;
-}
-.story-section.leverage :is(h2, .story-big) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.wrapped-stage[data-plate] :is(.story-top, .story-bottom) {
-  background: none;
-}
-.wrapped-stage .leverage-replay {
-  display: block;
-  width: 100%;
-  height: min(48vw, 69.5dvh, 100dvh - max(146px, 23dvh));
-  transform: translateY(max(-11px, -1.2dvh));
-  background: transparent;
-  border: 0;
-  border-radius: 2dvh;
-  cursor: pointer;
-}
-.wrapped-stage .leverage-replay:focus-visible {
-  outline: 2px solid white;
-  outline-offset: -7px;
-}
-@media (orientation: portrait) {
-  .leverage .story-content {
-    width: 91vw;
-  }
-  .wrapped-stage .leverage-replay {
-    height: min(105vw, 69.5dvh, 100dvh - max(146px, 23dvh));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wrapped-stage .leverage-replay {
-    display: none;
-  }
-}
-/* The two bookends share the wallet chart. The last chapter is the index. */
-.intro .story-big {
-  font-size: min(12vw, 16svh);
-  line-height: 0.91;
-}
-.intro .story-big span {
-  color: white;
-}
-.intro h2 {
-  font-size: clamp(20px, 2vw, 32px);
-}
-.wrapped-stage .intro-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  font-size: clamp(15px, 1.5vw, 24px);
-  letter-spacing: -0.015em;
-}
-.intro-link svg {
-  transition: transform 0.2s;
-}
-.intro-link:hover svg {
-  transform: translateY(4px);
-}
-.wrapped-stage:is([data-scene='crates'], [data-scene='recap']) .story-scroll {
-  mix-blend-mode: normal;
-}
-.story-section.crates,
-.story-section.recap {
-  cursor: default;
-}
-.story-section.recap {
-  padding: 90px 16px 112px;
-}
-/* Six equal tracks keep the two lower stats aligned with Top venue.
-   The portrait grid pairs them below the full-width rhythm tile. */
-.recap .story-content {
-  --gutter: clamp(7px, 0.75vw, 13px);
-  --inside: clamp(12px, min(1.35vw, 2.3dvh), 22px);
-  width: min(80vw, 1136px);
-  max-width: none;
-  text-align: left;
-}
-.highlight-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: clamp(10px, 1.7dvh, 21px);
-}
-.highlight-title h2 {
-  font-size: clamp(28px, 3.3vw, 51px);
-}
-.highlight-title .story-sub {
-  font-size: 16px;
-  margin: 0;
-}
-.highlights {
-  display: grid;
-  gap: var(--gutter);
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-template-rows: repeat(4, minmax(0, 1fr));
-  height: clamp(314px, calc(100dvh - 279px), 580px);
-  grid-template-areas:
-    'winner winner return return style style'
-    'winner winner ranking ranking style style'
-    'token volume volume venues venues crates'
-    'token rhythm rhythm leverage rank crates';
-}
-/* Crop each study against its own tile. The same proportions hold when the
-   two-column gallery replaces the desktop layout. */
-.wrapped-stage .highlight {
-  container-type: size;
-  --ink: var(--ft-brand);
-  --tile: #141514;
-  color: white;
-  background: var(--tile);
-  padding: 0;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  min-width: 0;
+.share-preview .share-placeholder {
+  height: 100%;
   min-height: 0;
-  text-align: left;
-  border-radius: var(--ft-control-radius);
-  transition: background-color 0.3s;
-}
-.highlight-label,
-.highlight-value,
-.highlight-pair {
-  position: absolute;
-  left: var(--inside);
-  pointer-events: none;
-}
-.highlight-label {
-  top: var(--inside);
-  right: var(--inside);
   display: flex;
+  justify-content: center;
   align-items: center;
-  justify-content: space-between;
-  font-size: clamp(13px, min(1.16vw, 2dvh), 18px);
-  line-height: 1;
-  letter-spacing: -0.012em;
 }
-.highlight-label svg {
-  opacity: 0.86;
-  width: 1em;
-  height: 1em;
-  transition: transform 0.28s;
-}
-.highlight-value {
-  font-size: clamp(18px, min(11.6cqw, 24cqh), 37px);
-  line-height: 1;
-  letter-spacing: -0.041em;
-  font-weight: 450;
-  bottom: var(--inside);
-  text-wrap: balance;
-}
-.highlight-pair {
-  color: inherit;
-  font-size: clamp(11px, min(1.03vw, 1.64dvh), 16px);
-  line-height: 1;
-  letter-spacing: -0.012em;
-  bottom: var(--inside);
-  opacity: 0.74;
-}
-.highlight-value:has(+ .highlight-pair) {
-  bottom: calc(var(--inside) + clamp(17px, 2.52dvh, 26px));
-}
-.highlight-art {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  color: var(--ink);
-  z-index: -1;
-  transform-origin: center;
-  pointer-events: none;
-  transition: transform 0.68s cubic-bezier(0.18, 0.76, 0.25, 1);
-}
-.highlight-art :is(canvas, img, svg) {
+.share-placeholder canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
   object-fit: contain;
-}
-.highlight[data-chapter='winner'] {
-  grid-area: winner;
-}
-.highlight[data-chapter='return'] {
-  grid-area: return;
-}
-.highlight[data-chapter='ranking'] {
-  grid-area: ranking;
-}
-.highlight[data-chapter='style'] {
-  grid-area: style;
-}
-.highlight[data-chapter='token'] {
-  grid-area: token;
-}
-.highlight[data-chapter='volume'] {
-  grid-area: volume;
-}
-.highlight[data-chapter='venues'] {
-  grid-area: venues;
-}
-.highlight[data-chapter='crates'] {
-  grid-area: crates;
-}
-.highlight[data-chapter='rhythm'] {
-  grid-area: rhythm;
-}
-.wrapped-stage .highlight[data-chapter='leverage'] {
-  grid-area: leverage;
-  --tile: #f22d45;
-  color: var(--ft-bg);
-}
-.highlight[data-chapter='leverage'] .highlight-value {
-  font-size: min(31cqw, 42cqh);
-  letter-spacing: -0.065em;
-}
-.highlight[data-chapter='leverage'] .highlight-art {
-  display: none;
-}
-.highlight[data-chapter='rank'] {
-  grid-area: rank;
-}
-.wrapped-stage .highlight[data-chapter='winner'] {
-  --tile: var(--ft-brand);
-  color: #0a0a0a;
-  --ink: currentColor;
-}
-.highlight[data-chapter='winner'] .highlight-value {
-  top: calc(var(--inside) + min(12cqh, 38px));
-  bottom: auto;
-  font-size: min(19cqw, 24cqh);
-}
-.highlight[data-chapter='winner'] .highlight-pair {
-  top: calc(var(--inside) + min(12cqh, 38px) + min(19cqw, 24cqh) + 2cqh);
-  bottom: auto;
-  opacity: 0.86;
-}
-.highlight[data-chapter='winner'] .highlight-art {
-  height: 46%;
-  width: 100%;
-  bottom: 0;
-}
-.highlight[data-chapter='return'] .highlight-value {
-  color: var(--ink);
-  font-size: min(12.5cqw, 34cqh);
-}
-.highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
-  width: 53%;
-  height: min(82%, 41cqw);
-}
-.highlight[data-chapter='venues'] .highlight-art {
-  width: 57%;
-}
-.highlight[data-chapter='volume'] .highlight-art {
-  height: min(76%, 41cqw);
-}
-.highlight:is(
-  [data-chapter='winner'],
-  [data-chapter='return'],
-  [data-chapter='volume'],
-  [data-chapter='venues'],
-  [data-chapter='rank']
-) .highlight-art canvas {
-  object-fit: fill;
-}
-.highlight[data-chapter='ranking'] .highlight-art {
-  width: 56%;
-  height: 143%;
-  right: -7%;
-  bottom: -46%;
-  mask-image: linear-gradient(transparent 12%, #000 28%);
-  transform-origin: 64% 52%;
-}
-.wrapped-stage .highlight:is([data-chapter='style'], [data-chapter='crates']) {
-  --tile: #0c0d0c;
-}
-.highlight[data-chapter='style'] .highlight-art {
-  height: 127%;
-  width: 118%;
-  top: -4%;
-  right: -15%;
-}
-.highlight[data-chapter='style'] .highlight-art :is(canvas, img) {
-  object-fit: cover;
-  object-position: 50% 28%;
-}
-.highlight[data-chapter='style'] .highlight-value {
-  font-size: min(12.3cqw, 23cqh);
-}
-.wrapped-stage .highlight[data-chapter='token'] {
-  --tile: #dcdcdd;
-  color: #101110;
-}
-.highlight[data-chapter='token'] .highlight-art {
-  width: 116%;
-  height: 100%;
-  top: -3%;
-  right: -20%;
-  mask-image: linear-gradient(50deg, transparent 24%, #000 37%);
-}
-.highlight[data-chapter='token'] .highlight-value {
-  font-size: min(22cqw, 23cqh);
-}
-.highlight[data-chapter='volume'] .highlight-value {
-  font-size: min(10.35cqw, 24cqh);
-}
-.highlight[data-chapter='venues'] .highlight-value {
-  font-size: min(12cqw, 24cqh);
-}
-.wrapped-stage .highlight[data-chapter='rank'] {
-  --tile: #dcdcdd;
-  color: #101110;
-}
-.highlight[data-chapter='rank'] .highlight-art {
-  width: 54%;
-  height: min(74%, 59cqw);
-}
-.highlight[data-chapter='rank'] .highlight-value {
-  font-size: min(21cqw, 29cqh);
-}
-.highlight[data-chapter='rhythm'] .highlight-art {
-  width: 45%;
-  height: 52%;
-  bottom: 7%;
-  right: -1%;
-}
-.highlight[data-chapter='rhythm'] .highlight-value {
-  font-size: min(7.5cqw, 22cqh);
-}
-.highlight[data-chapter='crates'] .highlight-art {
-  height: 87%;
-  width: 114%;
-  right: -7%;
-  top: 4%;
-  mask-image: radial-gradient(ellipse closest-side, #000 65%, transparent 100%);
-  mix-blend-mode: screen;
-}
-.highlight[data-chapter='crates'] .highlight-value {
-  font-size: min(11.4cqw, 22cqh);
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .wrapped-stage .highlight:is(:hover, :focus-visible) {
-    background-color: color-mix(in srgb, var(--tile), white 6%);
-  }
-  .highlight:is(:hover, :focus-visible) .highlight-art {
-    transform: translateY(-1.7%) scale(1.075);
-  }
-  .highlight:is([data-chapter='winner'], [data-chapter='rank'], [data-chapter='return']):is(:hover, :focus-visible) .highlight-art {
-    transform: none;
-  }
-  .highlight:is(:hover, :focus-visible) .highlight-label svg {
-    transform: translate(2px, -2px);
-  }
-  .highlight:is([data-chapter='ranking'], [data-chapter='token']):is(:hover, :focus-visible) .highlight-art {
-    transform: scale(1.1) rotate(6deg);
-  }
-  .highlight:is(:hover, :focus-visible) .beat {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: tile-beat 1.68s calc(var(--i) * 0.073s) ease-in-out infinite;
-  }
-  @keyframes tile-beat {
-    0%,
-    48%,
-    100% {
-      transform: scaleY(1);
-    }
-    18% {
-      transform: scaleY(1.45);
-    }
-    31% {
-      transform: scaleY(0.94);
-    }
-  }
-}
-@media (max-height: 690px) and (min-width: 761px) {
-  .story-section.recap {
-    padding-block: 74px 110px;
-  }
-  .recap .story-content {
-    width: min(88vw, 1030px);
-    --inside: 10px;
-    --gutter: 6px;
-  }
-  .highlights {
-    height: calc(100dvh - 236px);
-  }
-  .highlight-title h2 {
-    font-size: 27px;
-  }
-  .highlight-label {
-    font-size: 12px;
-  }
-}
-@media (min-width: 761px) and (max-width: 990px) {
-  .recap .story-content {
-    width: 92vw;
-    --inside: 10px;
-  }
-  .highlight-label {
-    font-size: 12px;
-  }
-  .highlight[data-chapter='rank'] .highlight-label {
-    font-size: 11px;
-  }
-}
-@media (max-width: 760px) {
-  .intro .story-big {
-    font-size: min(17vw, 14svh);
-  }
-  .wrapped-stage .intro-link {
-    font-size: clamp(13px, 3.5vw, 17px);
-    gap: 4px;
-  }
-  .style .story-big {
-    font-size: min(14vw, 12svh);
-    text-wrap: balance;
-  }
-  .intro-link svg {
-    width: 16px;
-  }
-  .story-section.recap {
-    padding: 70px 12px 92px;
-  }
-  .recap .story-content {
-    width: min(100%, 536px);
-    --inside: clamp(8px, 2.6vw, 13px);
-    --gutter: 6px;
-  }
-  .highlight-title {
-    margin-bottom: 10px;
-  }
-  .highlight-title h2 {
-    font-size: clamp(23px, 6.9vw, 33px);
-  }
-  .highlight-title .story-sub {
-    font-size: 12px;
-  }
-  .highlights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(6, minmax(0, 1fr));
-    height: clamp(332px, calc(100dvh - 212px), 650px);
-    grid-template-areas:
-      'winner style'
-      'return ranking'
-      'token volume'
-      'venues crates'
-      'rhythm rhythm'
-      'leverage rank';
-  }
-  .highlight-label {
-    font-size: clamp(11px, 3.15vw, 15px);
-  }
-  .highlight-label svg {
-    width: 12px;
-    height: 12px;
-  }
-  .highlight-pair {
-    font-size: clamp(10px, 2.73vw, 13px);
-  }
-  .highlight-value:has(+ .highlight-pair) {
-    bottom: calc(var(--inside) + 1em * 0.89);
-  }
-  .highlights .highlight[data-chapter='winner'] .highlight-value {
-    font-size: min(15.3cqw, 24cqh);
-    top: calc(var(--inside) + 14cqh);
-  }
-  .highlight[data-chapter='winner'] .highlight-pair {
-    top: calc(var(--inside) + 40cqh);
-  }
-  .highlight[data-chapter='winner'] .highlight-art {
-    height: 30%;
-    width: 100%;
-    bottom: 0;
-  }
-  .highlight[data-chapter='style'] .highlight-art {
-    width: 115%;
-    height: 132%;
-    top: 1%;
-    right: -23%;
-  }
-  .highlight[data-chapter='style'] .highlight-value {
-    font-size: min(12cqw, 20cqh);
-  }
-  .highlight[data-chapter='ranking'] .highlight-art {
-    height: 92%;
-    bottom: -3%;
-    right: -21%;
-    width: 67%;
-  }
-  .highlight[data-chapter='ranking'] .highlight-value {
-    font-size: 12cqw;
-  }
-  .highlight[data-chapter='token'] .highlight-art {
-    width: 92%;
-    height: 91%;
-    right: -22%;
-    top: 2%;
-  }
-  .highlight[data-chapter='token'] .highlight-value {
-    font-size: 17cqw;
-  }
-  .highlight[data-chapter='crates'] .highlight-art {
-    width: 68%;
-    height: 95%;
-    right: -9%;
-    top: 6%;
-  }
-  .highlight[data-chapter='crates'] .highlight-value {
-    max-width: 48%;
-    font-size: min(10.5cqw, 20cqh);
-  }
-  .highlight[data-chapter='rhythm'] .highlight-art {
-    width: 36%;
-    height: 36%;
-    right: -1%;
-    bottom: 13%;
-  }
-  .highlight[data-chapter='rhythm'] .highlight-value {
-    font-size: 8.7cqw;
-  }
-}
-@media (max-width: 760px) and (max-height: 675px) {
-  .story-section.recap {
-    padding-block: 62px 80px;
-  }
-  .recap .story-content {
-    --inside: 8px;
-  }
-  .highlights {
-    height: max(270px, calc(100dvh - 201px));
-  }
-}
-@container (max-width: 275px) {
-  .highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
-    width: 46%;
-    height: min(68%, 38cqw);
-  }
-  .highlight[data-chapter='return'] .highlight-art {
-    bottom: 29px;
-    height: min(50%, 35cqw);
-  }
-}
-@container (height < 101px) {
-  .highlight[data-chapter='rank'] .highlight-art {
-    height: 62%;
-  }
-  .highlight[data-chapter='return'] .highlight-art {
-    bottom: 0;
-  }
-  .highlight-pair {
-    display: none;
-  }
-  .highlight-value:has(+ .highlight-pair) {
-    bottom: var(--inside);
-  }
-  .highlight[data-chapter='ranking'] .highlight-art {
-    height: 133%;
-    bottom: -35%;
-  }
-  .highlight[data-chapter='style'] .highlight-art {
-    width: 87%;
-    right: -9%;
-  }
-  .highlight[data-chapter='style'] .highlight-art canvas {
-    object-position: 50% 14%;
-  }
-  .highlight[data-chapter='rhythm'] .highlight-art {
-    bottom: -1%;
-  }
-}
-@media (orientation: landscape) and (max-height: 510px) {
-  .story-section.recap {
-    padding: 55px 14px 75px;
-  }
-  .recap .story-content {
-    width: 100%;
-    --inside: 7px;
-    --gutter: 5px;
-  }
-  .highlight-title {
-    margin-bottom: 6px;
-  }
-  .highlight-title h2 {
-    font-size: 21px;
-  }
-  .highlights {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-    grid-template-areas: 'winner return ranking style venues venues' 'token volume rhythm crates leverage rank';
-    height: max(134px, calc(100dvh - 172px));
-  }
-  .highlights .highlight[data-chapter] .highlight-value {
-    top: auto;
-    bottom: var(--inside);
-    margin-top: auto;
-    max-width: 100%;
-    font-size: clamp(13px, 2.2vw, 21px);
-  }
-  .highlight-pair {
-    display: none;
-  }
-  .highlight-label {
-    font-size: clamp(10px, 1.5vw, 14px);
-  }
-  .highlight-label svg {
-    width: 11px;
-    height: 11px;
-  }
-  .highlights .highlight[data-chapter] .highlight-art {
-    width: 55%;
-    height: 42%;
-    left: auto;
-    right: 5%;
-    top: 23%;
-    bottom: auto;
-  }
-  .highlights .highlight[data-chapter='style'] .highlight-art {
-    width: 82%;
-    height: 142%;
-    top: -12%;
-    right: -16%;
-  }
-  .highlights .highlight[data-chapter='crates'] .highlight-art,
-  .highlights .highlight[data-chapter='token'] .highlight-art {
-    width: 68%;
-    height: 70%;
-    top: 9%;
-    right: 0;
-  }
-  .highlights .highlight[data-chapter='leverage'] .highlight-value {
-    font-size: min(29cqw, 43cqh);
-  }
-  .highlights .highlight[data-chapter='winner'] .highlight-art {
-    width: 91%;
-    height: 36%;
-    top: 29%;
-  }
-  .wrapped-stage[data-scene='recap'] .story-bottom {
-    padding-block: 6px;
-  }
-}
-@media (max-height: 675px) and (max-width: 760px) {
-  .highlights .highlight[data-chapter='winner'] .highlight-value {
-    top: auto;
-    bottom: var(--inside);
-    font-size: 12cqw;
-  }
-  .highlight[data-chapter='winner'] .highlight-art {
-    width: 47%;
-    height: 56%;
-    bottom: 3%;
-  }
 }
 /* Market and season selection follows the wallet form's 440 × 68 fields. */
 .ft-choices {
@@ -1987,514 +1994,5 @@ body.show-story {
   }
   .ft-choices .ft-source {
     width: 32px;
-  }
-}
-
-/* Keep type and controls on the same optical centre as the landing ring. */
-.story-scroll .story-section:is(.style, .token, .rhythm) {
-  --accent: #fff;
-  --secondary: white;
-  color: white;
-}
-.story-section:is(.style, .token, .rhythm) .story-content {
-  width: min(96vw, 1500px);
-  max-width: 100%;
-  text-align: center;
-}
-.story-section:is(.style, .rhythm) .story-big {
-  font-size: min(13.4vw, 18svh);
-  line-height: 0.94;
-  white-space: nowrap;
-  padding-inline: 0;
-}
-.story-section.rhythm .story-big {
-  font-size: min(12.6vw, 17.5svh);
-}
-.story-section.token .story-big {
-  font-size: min(23vw, 29svh);
-  line-height: 0.89;
-}
-.story-section:is(.style, .rhythm) .story-sub {
-  max-width: min(28em, 85vw);
-  margin: 0 auto;
-  font-size: clamp(17px, min(2vw, 3.3svh), 28px);
-  text-wrap: balance;
-  min-height: 2.6em;
-}
-.type-nav,
-.week,
-.tiers {
-  display: flex;
-  gap: clamp(10px, 1.25vw, 24px);
-  align-items: center;
-  justify-content: center;
-  margin: min(3.6svh, 34px) auto 0;
-  font-size: clamp(14px, 1.2vw, 19px);
-  font-variant-numeric: tabular-nums;
-}
-.wrapped-stage .type-nav button:not(.my-type) {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid rgb(255 255 255 / 70%);
-  border-radius: 50%;
-}
-.type-nav svg {
-  transform: rotate(-90deg);
-}
-.type-nav button:first-child svg {
-  transform: rotate(90deg);
-}
-.type-count {
-  min-width: 4em;
-}
-.wrapped-stage .type-nav .my-type {
-  border-bottom: 1px solid;
-  padding: 8px 0;
-  min-width: 7em;
-}
-.wrapped-stage .my-type:disabled {
-  opacity: 1;
-  cursor: default;
-  border: 0;
-}
-.wrapped-stage .my-type:disabled:before {
-  content: '';
-  display: inline-block;
-  background: #bbff3d;
-  width: 0.5em;
-  height: 0.5em;
-  border-radius: 50%;
-  vertical-align: 11%;
-  margin-right: 0.45em;
-}
-.wrapped-stage .type-nav button:not(.my-type):hover {
-  background: white;
-  color: #050505;
-}
-.week {
-  gap: 0;
-  margin-top: 1.65svh;
-}
-.wrapped-stage .week button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 46px;
-  width: clamp(43px, 5.4vw, 82px);
-  font-size: clamp(15px, 1.3vw, 20px);
-  color: #fff;
-}
-.week button:after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 5px;
-  height: 5px;
-  border-radius: 3px;
-  background: currentColor;
-  opacity: 0.44;
-  transition: width 0.3s;
-}
-.wrapped-stage .week button:is(:hover, [aria-pressed='true']) {
-  color: #bbff3d;
-}
-.week button[aria-pressed='true']:after {
-  opacity: 1;
-  width: 61%;
-  height: 3px;
-}
-.week-readout {
-  font-size: clamp(14px, 1.15vw, 19px);
-  margin-top: 1.6svh;
-}
-.story-section.crates {
-  padding: 0;
-  cursor: grab;
-}
-.crates .story-content {
-  height: 100svh;
-  position: relative;
-  max-width: none;
-  padding-top: max(84px, 12.2svh);
-}
-.crates h2 {
-  font-size: clamp(20px, min(2.8vw, 3.3svh), 40px);
-}
-.crates .story-big {
-  margin: 0;
-  font-size: min(9.1vw, 9.4svh);
-  color: white;
-  line-height: 1;
-}
-.crates .story-sub {
-  position: absolute;
-  bottom: 20svh;
-  width: 100%;
-  margin: 0;
-  font-size: clamp(14px, min(1.48vw, 2.15svh), 24px);
-  color: #c3c3c3;
-}
-.crates .tiers {
-  position: absolute;
-  bottom: 13.3svh;
-  left: 0;
-  right: 0;
-  gap: 2em;
-  margin: 0;
-}
-.wrapped-stage .tiers button {
-  padding: 10px 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  opacity: 0.62;
-  border-bottom: 1px solid transparent;
-}
-.wrapped-stage .tiers button:is(:hover, [aria-pressed='true']) {
-  opacity: 1;
-  border-color: currentColor;
-}
-.tiers button[aria-pressed='true'] svg {
-  color: #bbff3d;
-}
-.tiers button svg {
-  transition: transform 0.4s;
-}
-.tiers button:hover svg {
-  transform: rotate(-90deg);
-}
-.share-preview .share-panel {
-  height: min(560px, calc(100dvh - 2 * var(--edge) - 86px));
-  min-height: 230px;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.share-preview .share-placeholder {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.share-placeholder canvas {
-  display: block;
-  max-height: 100%;
-  max-width: 100%;
-  object-fit: contain;
-}
-@media (max-width: 760px) {
-  .story-section:is(.style, .rhythm, .token) {
-    padding-inline: 12px;
-  }
-  .story-section:is(.style, .rhythm) .story-sub {
-    font-size: clamp(14px, 4.25vw, 23px);
-  }
-  .story-section:is(.style, .rhythm) .story-big {
-    font-size: min(14vw, 13svh);
-  }
-  .story-section.rhythm .story-big {
-    white-space: normal;
-    font-size: min(18.5vw, 12svh);
-    text-wrap: balance;
-  }
-  .story-section.token .story-big {
-    font-size: min(34vw, 21svh);
-  }
-  .type-nav {
-    gap: 10px;
-  }
-  .week {
-    margin-top: 12px;
-  }
-  .wrapped-stage .week button {
-    font-size: clamp(12px, 3.4vw, 18px);
-    width: min(12.25vw, 58px);
-  }
-  .crates .story-content {
-    padding-top: 17svh;
-  }
-  .crates .story-big {
-    font-size: min(13vw, 8svh);
-    margin-top: 6px;
-  }
-  .crates .story-sub {
-    bottom: 24.5svh;
-  }
-  .crates .tiers {
-    bottom: 16.8svh;
-  }
-}
-@media (max-height: 690px) {
-  .crates .story-content {
-    padding-top: max(68px, 11svh);
-  }
-  .crates .tiers {
-    bottom: calc(12svh + 18px);
-  }
-  .crates .story-sub {
-    bottom: calc(12svh + 66px);
-  }
-  .type-nav {
-    margin-top: 1.2svh;
-  }
-  .story-section:is(.style, .rhythm) .story-big {
-    margin-block: 3px;
-  }
-}
-
-/* The five trade windows sit beside the ledger on wide screens. */
-.story-section.ranking {
-  cursor: grab;
-}
-.ranking .story-content {
-  width: min(43vw, 651px);
-  margin-right: 47vw;
-  text-align: left;
-}
-.ranking .trade-list {
-  width: 100%;
-}
-.wrapped-stage .ranking .trade-list button {
-  font-size: min(2vw, 30px);
-  gap: 1vw;
-  grid-template-columns: 1.3em 1.8fr 1fr auto;
-  padding: 0;
-}
-.ranking .trade-info {
-  font-variant-numeric: tabular-nums;
-}
-.rank .story-content {
-  max-width: min(51svh, 68vw);
-}
-.story-section.rank h2 {
-  font-size: min(3.2vw, 4.1svh);
-}
-.story-section.rank .story-big {
-  font-size: min(13.3vw, 16.7svh);
-  line-height: 1;
-  margin: 1.2svh 0;
-}
-.rank .story-sub {
-  margin: 0 auto;
-  max-width: 16em;
-  font-size: min(1.7vw, 2.8svh);
-}
-.story-section.return .story-big {
-  font-size: min(13vw, 19svh);
-}
-.story-section.return .story-sub {
-  margin-top: 1.2svh;
-}
-.field-split {
-  margin: 1.7svh 0 0;
-  font-size: min(2svh, 3.2vw);
-  opacity: 0.9;
-}
-.story-section.rank .story-sub {
-  max-width: min(48svh, 60vw);
-}
-.story-section.return .story-big {
-  font-variant-numeric: tabular-nums;
-}
-.story-section.ranking .story-content {
-  pointer-events: none;
-}
-.story-section.ranking button {
-  pointer-events: auto;
-}
-@media (max-width: 929px), (max-aspect-ratio: 1/1) {
-  .story-section.ranking {
-    align-items: end;
-    padding: 0 18px max(90px, 13svh);
-  }
-  .ranking .story-content {
-    margin: 0 auto;
-    text-align: center;
-    width: min(100%, 560px);
-  }
-  .wrapped-stage .ranking .trade-list button {
-    gap: 1vw;
-    grid-template-columns: 1em 1.8fr 1fr auto;
-    font-size: clamp(15px, 4.57vw, 24px);
-    min-height: clamp(36px, 5.6svh, 62px);
-  }
-  .ranking .trade-list {
-    margin-top: 2svh;
-  }
-  .ranking .story-sub {
-    font-size: clamp(14px, 3.7vw, 21px);
-    margin-top: 5px;
-  }
-  .ranking .trade-info {
-    font-size: clamp(11px, 3.15vw, 16px);
-    margin-top: 10px;
-  }
-  .story-section.rank h2 {
-    font-size: min(5.4vw, 4svh);
-  }
-  .story-section.rank .story-big {
-    font-size: min(20vw, 17svh);
-  }
-  .story-section.rank .story-sub {
-    font-size: min(4.4vw, 2.8svh);
-  }
-  .story-section.return .story-big {
-    font-size: min(16vw, 16svh);
-  }
-}
-@media (max-height: 635px) and (max-width: 929px) {
-  .story-section.ranking {
-    padding-bottom: 80px;
-  }
-  .ranking .trade-list {
-    margin-top: 9px;
-  }
-  .wrapped-stage .ranking .trade-list button {
-    min-height: 34px;
-  }
-}
-
-.story-section.return {
-  padding: 22svh 0 0 7vw;
-  align-items: start;
-  justify-items: start;
-  text-align: left;
-}
-.story-section.return .story-content {
-  max-width: 44vw;
-}
-.story-section.return h2 {
-  font-size: min(2.8vw, 4.4svh);
-}
-.story-section.return .story-big {
-  font-size: min(9.5vw, 15.5svh);
-  margin: 1.4svh 0 1.85svh;
-}
-.story-section.return :is(.story-sub, .price-pair) {
-  margin: 0.52svh 0 0;
-  font-size: min(1.8vw, 2.75svh);
-  width: fit-content;
-}
-@media (max-aspect-ratio: 1/1) {
-  .story-section.return {
-    padding: 14svh 0 0 6vw;
-  }
-  .story-section.return .story-content {
-    max-width: 85vw;
-  }
-  .story-section.return h2 {
-    font-size: min(6vw, 4svh);
-  }
-  .story-section.return .story-big {
-    font-size: min(15.5vw, 10svh);
-  }
-  .story-section.return :is(.story-sub, .price-pair) {
-    font-size: min(4.7vw, 2.25svh);
-  }
-}
-.story-section.rank .story-sub {
-  max-width: min(43svh, 56vw);
-}
-
-.story-section.volume .story-big {
-  font-size: min(9.4vw, 12.2svh);
-  margin: 1.1svh 0;
-}
-.story-section.volume h2,
-.story-section.rhythm h2 {
-  font-size: min(3vw, 3.8svh);
-}
-.story-section.volume .story-sub {
-  margin: 0;
-  font-size: min(1.65vw, 2.55svh);
-}
-.story-section.rhythm {
-  padding: 0;
-  align-items: start;
-  cursor: default;
-}
-.story-section.rhythm .story-content {
-  position: relative;
-  height: 100dvh;
-}
-.story-section.rhythm :is(h2, .story-big, .week-readout, .week) {
-  position: absolute;
-  left: 0;
-  right: 0;
-  margin: 0;
-  transform: translateY(-50%);
-  padding: 0;
-}
-.story-section.rhythm h2 {
-  top: calc(37.6dvh - min(10.6vw, 14.6dvh));
-}
-.story-section.rhythm .story-big {
-  top: 37.6dvh;
-  color: var(--ft-brand);
-  font-size: min(17.8vw, 23dvh);
-  line-height: 1;
-  letter-spacing: -0.045em;
-  word-spacing: 0.12em;
-  font-variant-numeric: tabular-nums;
-}
-.story-section.rhythm .week-readout {
-  top: 68dvh;
-  font-size: clamp(15px, min(1.85vw, 2.94dvh), 32px);
-  letter-spacing: -0.018em;
-}
-.story-section.rhythm .week {
-  top: min(76dvh, calc(100dvh - 107px));
-}
-.story-section.rhythm .week button:after {
-  display: none;
-}
-.story-section.rhythm .week button {
-  color: #999;
-  transition: color 0.15s;
-}
-.story-section.rhythm .week button:hover {
-  color: white;
-}
-.story-section.rhythm .week button[aria-pressed='true'] {
-  color: var(--ft-brand);
-}
-.story-section.style .story-big {
-  margin-block: 1.4svh;
-}
-.story-section.style .type-nav {
-  margin-top: 1.8svh;
-}
-@media (max-aspect-ratio: 1/1) {
-  .story-section.volume .story-sub {
-    font-size: min(4.1vw, 2.46svh);
-  }
-  .story-section.volume h2,
-  .story-section.rhythm h2 {
-    font-size: min(5.8vw, 3.8svh);
-  }
-  .story-section.volume .story-big {
-    font-size: min(14.3vw, 10.5svh);
-  }
-  .story-section.rhythm h2 {
-    top: calc(37.6dvh - min(14vw, 14.6dvh));
-  }
-  .story-section.rhythm .story-big {
-    font-size: min(18vw, 16dvh);
-  }
-  .story-section.rhythm .week-readout {
-    font-size: clamp(13px, 3.65vw, 19px);
-    top: 65dvh;
-  }
-  .story-section.rhythm .week {
-    top: 72dvh;
-  }
-}
-@media (max-height: 520px) {
-  .story-section.rhythm .week-readout {
-    top: 62dvh;
-  }
-  .story-section.rhythm .week {
-    top: 70dvh;
   }
 }

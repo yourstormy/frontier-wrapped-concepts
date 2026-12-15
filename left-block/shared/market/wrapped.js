@@ -16,7 +16,7 @@ window.FTWrapped = (() => {
   const integer = new Intl.NumberFormat('en-US');
   const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const date = (day) => dateFormat.format(Date.UTC(2026, 0, 1 + day));
-  const short = (address) => address.slice(0, 4) + '…' + address.slice(-4);
+  const short = (address) => address.slice(0, 12) + '...' + address.slice(-12);
   const demoWallet = '5EYFkvBf5mytKCRVEwE5X5NNK2ncr1b5YpvFXmVBCExh';
 
   // A Solana address decodes to exactly 32 bytes, including leading zero bytes.
@@ -138,8 +138,6 @@ window.FTWrapped = (() => {
     };
   }
 
-  const arrow =
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>';
   const ui = window.FTComponents;
   function setup(panel) {
     const form = panel.querySelector('form');
@@ -256,7 +254,7 @@ window.FTWrapped = (() => {
     const leader = ranked.slice(0, 5);
     const rows = leader
       .map(
-        (t, i) => `<button type="button" data-trade="${i}" aria-pressed="${i === 0}">
+        (t, i) => `<button type="button" data-trade="${i}" aria-pressed="false">
       <span>${i + 1}</span><b>${t.pair}</b><span>${t.venue}</span><strong>${profit(t)}</strong></button>`,
       )
       .join('');
@@ -274,19 +272,25 @@ window.FTWrapped = (() => {
     const archetype = types[identity.match];
     const rhythm = identity.title;
     const stepper = `<div class="type-nav">
-      <button type="button" aria-label="Previous archetype">${arrow}</button>
-      <span class="type-count"></span>
-      <button type="button" aria-label="Next archetype">${arrow}</button>
-      <button type="button" class="my-type">Your match</button></div>`;
+      <button type="button" aria-label="Previous archetype">${ui.icon('ui-chevron', 14, 14)}</button>
+      <button type="button" class="type-count" aria-label="Return to your archetype">
+        <span></span><span>/</span><span>${types.length}</span>
+      </button>
+      <button type="button" aria-label="Next archetype">${ui.icon('ui-chevron', 14, 14)}</button></div>`;
     const week = `<div class="week" role="group" aria-label="Entries by weekday in UTC">${days.map((day, i) => `<button type="button" aria-label="${day}, ${identity.week[i]} entries" aria-pressed="${i === identity.peak}">${day.slice(0, 3)}</button>`).join('')}</div><div class="week-readout" aria-live="polite"></div>`;
-    const tiers = `<div class="tiers">${season.crates.map((name, i) => `<button type="button" data-tier="${i}" aria-pressed="${i === 0}" aria-label="Replay ${name} crate opening"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 17a9 9 0 1 0 0-10l-1 3m0-7v7h7"/></svg>${name}</button>`).join('')}</div>`;
+    const tiers = `<div class="tiers">${season.crates
+      .map(
+        (name, i) =>
+          `<button type="button" data-tier="${i}" aria-pressed="${i === 0}" aria-label="Replay ${name} crate opening">${name}</button>`,
+      )
+      .join('')}</div>`;
     const mult = (best.change + 1).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '×';
     return [
       {
         kind: 'intro',
-        heading: `${name} · ${count > 1 ? count + ' wallets · ' : ''}2026`,
-        big: `<span>${lots.length} trades.</span><br>${lots.filter((d) => d.profit > 0).length} wins.`,
-        extra: `<button class="intro-link" type="button">Up next · Your biggest win on ${top.pair} ${arrow}</button>`,
+        heading: `${name}${count > 1 ? ' · ' + count + ' wallets' : ''}`,
+        big: `<span>${lots.length} trades,</span><br>${lots.filter((d) => d.profit > 0).length} wins`,
+        extra: `<button class="intro-link" type="button">Up next · Your biggest win on ${top.pair}</button>`,
         share: 'Your 2026, traded.',
         public: archetype.name,
       },
@@ -317,6 +321,7 @@ window.FTWrapped = (() => {
       {
         kind: 'return',
         heading: 'Your biggest return',
+        caption: 'Ranked by realized profit',
         big: percent.format(best.change),
         sub: best.pair + ' · ' + mult + ' in ' + (best.end - best.start) + ' days',
         extra: '<p class="price-pair">' + line(best) + '</p>',
@@ -378,7 +383,7 @@ window.FTWrapped = (() => {
       },
       {
         kind: 'leverage',
-        heading: 'Your highest leverage',
+        heading: 'Peak leverage',
         big: report.peakLeverage + 'x',
         extra: '<button type="button" class="leverage-replay" aria-label="Replay peak leverage"></button>',
         share: 'Peak leverage',
@@ -401,7 +406,6 @@ window.FTWrapped = (() => {
       {
         kind: 'recap',
         heading: 'Your highlights',
-        sub: name,
         list: [
           ['Top trade', top.pair + ' ' + profit(top)],
           ['Best return', best.pair + ' ' + percent.format(best.change)],
@@ -466,7 +470,13 @@ window.FTWrapped = (() => {
         thumbnail(420, 360),
         'Realized profit',
       ],
-      ['venues', 'Top venue', venues[0][0], thumbnail(440, 340), Math.round(100 * venueShare) + '% of volume'],
+      [
+        'venues',
+        'Top venue',
+        venues[0][0],
+        thumbnail(440, 340),
+        Math.round(100 * venueShare) + '% of volume',
+      ],
       ['token', 'Most traded', favorite[0], thumbnail(), favorite[1] + ' of ' + lots.length + ' trades'],
       ['volume', 'Spot volume', usd.format(volume), thumbnail(440, 340), venues.length + ' venues'],
       ['style', 'Trader type', window.FTIdentity.types[identity.match].name, thumbnail()],
@@ -491,7 +501,7 @@ window.FTWrapped = (() => {
       .map(
         ([key, label, value, visual, pair]) => `
         <button type="button" class="highlight" data-chapter="${key}">
-          <span class="highlight-label">${label}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10"/></svg></span>
+          <span class="highlight-label">${label}${ui.icon(['winner', 'rank', 'leverage'].includes(key) ? 'ui-primary' : 'ui-open')}</span>
           <span class="highlight-value">${value}</span>
           ${pair ? `<span class="highlight-pair">${pair}</span>` : ''}
           <span class="highlight-art" aria-hidden="true">${visual}</span>
@@ -508,17 +518,15 @@ window.FTWrapped = (() => {
     stage.setAttribute('aria-label', 'Your Wrapped preview');
     stage.innerHTML = `
       <canvas class="story-orbit" aria-hidden="true"></canvas>
-      <header class="story-top"><button class="story-back" type="button" aria-label="Back to wallets">${arrow}<span>Wallets</span></button>
-        <img src="../../assets/chosen/scan-lockup.svg" alt="Frontier Traders">
-        <span class="story-position">Demo</span></header>
+      <header class="story-top">
+        <button class="story-back" type="button" aria-label="Back to wallets">${ui.icon('ui-back', 14, 14)}<span>Wallets</span></button>
+        ${ui.logo(true)}
+      </header>
       ${ui.loader(report.lots.length)}
       <div class="story-scroll" aria-label="Year in review" tabindex="0" hidden></div>
       <footer class="story-bottom" hidden>
-        <button type="button" class="story-end">Highlights</button>
         <button type="button" class="story-share">Share this moment</button>
-        <button type="button" class="story-next" aria-label="Next moment">${arrow}</button>
-      </footer>
-      <div class="story-progress"></div>`;
+      </footer>`;
     const q = (selector) => stage.querySelector(selector);
     const frame = document.querySelector('.frame'),
       nav = document.querySelector('.vnav');
@@ -532,14 +540,14 @@ window.FTWrapped = (() => {
     document.body.append(stage);
     document.body.classList.add('show-story');
     const reel = q('.story-scroll'),
-      share = q('.story-share'),
-      end = q('.story-end');
+      share = q('.story-share');
     const sections = items.map((item, i) => {
       const section = document.createElement('section');
       section.className = 'story-section ' + item.kind;
       section.dataset.kind = item.kind;
       section.setAttribute('aria-label', item.share);
-      const copy = `<h2>${item.heading}</h2>${item.big ? '<div class="story-big">' + item.big + '</div>' : ''}
+      const copy = `<h2>${item.heading}</h2>
+        ${item.caption ? '<p class="story-caption">' + item.caption + '</p>' : ''}${item.big ? '<div class="story-big">' + item.big + '</div>' : ''}
         ${item.sub ? '<p class="story-sub">' + item.sub + '</p>' : ''}${item.extra || ''}`;
       let content = copy;
       if (item.kind === 'recap') content = `<div class="highlight-title">${copy}</div>${highlights(report)}`;
@@ -563,18 +571,20 @@ window.FTWrapped = (() => {
       const type = types[controls.type];
       q('.style .story-big').textContent = type.name;
       q('.style .story-sub').textContent = type.copy;
-      q('.style h2').textContent = example ? 'Frontier archetypes' : 'What Frontier trader are you?';
-      q('.type-count').textContent = String(controls.type + 1).padStart(2, '0') + ' / ' + types.length;
-      q('.my-type').disabled = !example;
+      q('.type-count span').textContent = String(controls.type + 1).padStart(2, '0');
+      q('.type-count').setAttribute(
+        'aria-label',
+        `${controls.type + 1} of ${types.length}. Return to your archetype`,
+      );
+      navButtons[0].disabled = controls.type === 0;
+      navButtons[2].disabled = controls.type === types.length - 1;
       typeItem.share = example ? 'Frontier archetypes' : 'My Frontier archetype';
       typeItem.public = type.name;
-      if (items[current] === typeItem)
-        share.textContent = example ? 'Share this archetype' : 'Share my archetype';
       studio.changeType();
     }
     navButtons[0].onclick = () => chooseType(controls.type - 1);
-    navButtons[1].onclick = () => chooseType(controls.type + 1);
-    navButtons[2].onclick = () => chooseType(report.identity.match);
+    navButtons[2].onclick = () => chooseType(controls.type + 1);
+    navButtons[1].onclick = () => chooseType(report.identity.match);
     const week = [...q('.week').children];
     function weekday(i) {
       controls.day = i;
@@ -682,9 +692,9 @@ window.FTWrapped = (() => {
         if (e.pointerType === 'mouse' && button.getAttribute('aria-pressed') !== 'true') inspectTrade(i);
       };
     });
-    inspectTrade(0);
     controls.inspectPlate = (kind, index) => {
-      if (kind === 'ranking' && tradeBtns[index]?.getAttribute('aria-pressed') === 'false') inspectTrade(index);
+      if (kind === 'ranking' && tradeBtns[index]?.getAttribute('aria-pressed') === 'false')
+        inspectTrade(index);
     };
     const venues = [...q('.venue-list').children];
     venues.forEach((button, i) => {
@@ -702,7 +712,6 @@ window.FTWrapped = (() => {
     chooseType(report.identity.match);
     weekday(report.identity.peak);
     const shareBox = makeShare(stage, report, studio);
-    const next = q('.story-next');
     function go(i) {
       art.go(current, Math.max(0, Math.min(i, items.length - 1)));
     }
@@ -746,26 +755,15 @@ window.FTWrapped = (() => {
         node.classList.toggle('current', j === i);
         node.inert = j !== i;
       });
-      q('.story-position').textContent = 'Demo · ' + (i + 1) + ' / ' + items.length;
-      q('.story-progress').style.transform = 'scaleX(' + (i + 1) / items.length + ')';
       if (fromGrid) resetPreview();
       if (fromGrid && item.kind === 'style') chooseType(report.identity.match);
       if (fromGrid && item.kind === 'rhythm') weekday(report.identity.peak);
       studio.enter(item.kind);
-      end.textContent = last ? 'Start over' : 'Highlights';
       if (last && revisit) {
         revisit.focus({ preventScroll: true });
         revisit = null;
       } else if (!last && document.activeElement?.closest('.highlights')) reel.focus({ preventScroll: true });
-      share.textContent = last
-        ? 'Share my Wrapped'
-        : item.kind === 'style'
-          ? controls.type === report.identity.match
-            ? 'Share my archetype'
-            : 'Share this archetype'
-          : 'Share this moment';
-      next.setAttribute('aria-label', last ? 'Replay from the beginning' : 'Next moment');
-      next.classList.toggle('replay', last);
+      share.textContent = last ? 'Share my Wrapped' : 'Share this moment';
       if (item === winningChapter) inspectDay();
       art?.invalidate();
     }
@@ -813,6 +811,7 @@ window.FTWrapped = (() => {
         studio,
         scanLine,
       );
+      inspectTrade(1);
       if (!reduced.matches) {
         const incoming = [
           { opacity: 0, transform: 'translateY(22px)' },
@@ -824,14 +823,17 @@ window.FTWrapped = (() => {
           easing: 'cubic-bezier(.18,.8,.24,1)',
           fill: 'backwards',
         });
-        for (const el of [q('.story-bottom'), q('.story-top .story-position'), q('.story-top .story-back')]) {
+        for (const el of [q('.story-bottom'), q('.story-top .story-back')]) {
           el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 490, delay: 300, fill: 'backwards' });
         }
         if (innerWidth > 900)
-          q('.story-top img').animate([{ transform: 'translateY(12px)' }, { transform: 'translateY(0)' }], {
-            duration: 520,
-            easing: 'cubic-bezier(.16,.7,.24,1)',
-          });
+          q('.story-top .lockup').animate(
+            [{ transform: 'translateY(12px)' }, { transform: 'translateY(0)' }],
+            {
+              duration: 520,
+              easing: 'cubic-bezier(.16,.7,.24,1)',
+            },
+          );
         reel.addEventListener('scroll', () => copy.cancel(), { once: true, signal });
       }
       update(startIndex);
@@ -841,8 +843,6 @@ window.FTWrapped = (() => {
     window.addEventListener('popstate', close, { signal });
     q('.story-back').onclick = back;
     q('.story-opening').focus({ preventScroll: true });
-    next.onclick = () => (current === gallery ? go(0) : art.stepBy(1));
-    end.onclick = () => (current === gallery ? back() : go(gallery));
     share.onclick = () => shareBox(items[current]);
     document.addEventListener(
       'keydown',
@@ -987,7 +987,7 @@ window.FTWrapped = (() => {
       const illustrated = !pulse && studio.poster(ctx, item.kind);
       if (!illustrated && !pulse && !leverage) window.FTStoryArt.print(ctx, 1080, 1350, item.kind, report);
       canvas.setAttribute('aria-label', item.share + ' · ' + main);
-      const lockup = stage.querySelector('.story-top img');
+      const lockup = stage.querySelector('.story-top .lockup');
       // file:// images have opaque origins in Chrome. Use the wordmark fallback
       // for local exports, and the official same-origin SVG on the deployed site.
       if (location.protocol !== 'file:' && lockup.naturalWidth) {

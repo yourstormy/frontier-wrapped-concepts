@@ -863,9 +863,9 @@ window.FTPlates = (() => {
 
   // Match the proportional type of the final artwork while keeping each
   // place steady during the count. Make room for tens and hundreds gradually.
-  function paintMultiple(c, size, n, peak, part, y) {
+  function paintMultiple(c, size, n, peak, part, y, tracking) {
     c.font = '450 ' + size + 'px "ABC Schengen A",sans-serif';
-    c.letterSpacing = -0.062 * size + 'px';
+    c.letterSpacing = tracking * size + 'px';
     const slots = String(peak) + 'x';
     const label = String(n) + 'x';
     const full = c.measureText(slots);
@@ -1028,11 +1028,13 @@ window.FTPlates = (() => {
       });
       c.fillStyle = red;
       c.globalAlpha = strength * (1 - ease(0.233, 0.316, turn));
-      const size = min(H * 0.515, width * 0.354);
-      const top = panelT - 0.02 * H;
-      paintMultiple(c, size, n, peak, part, top);
+      // 300/270 counter and 40/40 caption on the 1440 × 900 results frame.
+      // Keep the original print layout for the independent share artwork.
+      const size = print ? min(H * 0.515, width * 0.354) : min(300, H * 0.48, width * 0.34);
+      paintMultiple(c, size, n, peak, part, print ? panelT - 0.02 * H : 0, print ? -0.062 : -0.02);
       c.globalAlpha = labels;
-      text('Peak leverage', 0, panelT + H * 0.305, min(width * 0.088, H * 0.125), -0.042);
+      if (print) text('Peak leverage', 0, panelT + H * 0.305, min(width * 0.088, H * 0.125), -0.042);
+      else text('Peak leverage', 0, H * 0.352, min(40, H * 0.075, width * 0.088), -0.01);
     }
     c.restore();
     return outer;

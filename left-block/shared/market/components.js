@@ -37,7 +37,7 @@ window.FTComponents = (() => {
         <form class="ft-form" novalidate>
           <div class="ft-group">
             <div class="ft-label"><label for="wallet">Your Solana wallets</label>
-              <button type="button" class="wallet-help" aria-label="Wallet help" title="Paste a public Solana address. This preview uses sample trades. No signatures required.">${icon('info', 14, 14)}</button>
+              <button type="button" class="wallet-help" aria-label="Wallet help" title="Paste a public Solana address. This preview uses sample trades. No signatures required.">${icon('ui-info', 14, 14)}</button>
               <button type="button" class="demo-wallet">Use demo wallet</button></div>
             <div class="ft-wallets">${wallet(true)}</div>
             <div id="wallet-error" class="ft-error" data-msg role="status"></div>
@@ -78,5 +78,5 @@ window.FTComponents = (() => {
       </div>
     </section>`;
   }
-  return { background, action, button, dropdown, wallet, walletForm, loader };
+  return { background, icon, logo, action, button, dropdown, wallet, walletForm, loader };
 })();

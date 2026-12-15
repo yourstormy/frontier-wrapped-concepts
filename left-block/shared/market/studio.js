@@ -625,6 +625,10 @@ window.FTStudio = (() => {
       img.src = '../../assets/chosen/' + key + '.webp';
     }
     function pick({ px, py }, tap = false) {
+      // The two cases themselves are the replay targets. Keep horizontal
+      // drags on the same surface available to the orbit controller.
+      if (tap && active === 'crates' && Math.abs(px) * aspect < 0.26 && py > -0.18 && py < 0.25)
+        play(py < 0.03 ? 1 : 0);
       const areas = chartsToPick[active];
       if (areas) {
         let best = aspect < 1 ? 0.037 : 0.073;
