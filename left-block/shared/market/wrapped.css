@@ -1344,26 +1344,28 @@ body.show-story {
   width: 100%;
   bottom: 0;
 }
-.highlight[data-chapter='winner'] .highlight-art canvas {
-  object-fit: fill;
-}
 .highlight[data-chapter='return'] .highlight-value {
   color: var(--ink);
   font-size: min(12.5cqw, 34cqh);
 }
 .highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
-  width: 45%;
-  height: 92%;
-  right: 4%;
-  bottom: 0;
+  width: 53%;
+  height: min(82%, 41cqw);
 }
 .highlight[data-chapter='venues'] .highlight-art {
-  width: 47%;
-  right: 6%;
+  width: 57%;
 }
 .highlight[data-chapter='volume'] .highlight-art {
-  height: 86%;
-  bottom: 0;
+  height: min(76%, 41cqw);
+}
+.highlight:is(
+  [data-chapter='winner'],
+  [data-chapter='return'],
+  [data-chapter='volume'],
+  [data-chapter='venues'],
+  [data-chapter='rank']
+) .highlight-art canvas {
+  object-fit: fill;
 }
 .highlight[data-chapter='ranking'] .highlight-art {
   width: 56%;
@@ -1414,10 +1416,8 @@ body.show-story {
   color: #101110;
 }
 .highlight[data-chapter='rank'] .highlight-art {
-  width: 48%;
-  height: 68%;
-  right: 2%;
-  bottom: 1%;
+  width: 54%;
+  height: min(74%, 59cqw);
 }
 .highlight[data-chapter='rank'] .highlight-value {
   font-size: min(21cqw, 29cqh);
@@ -1635,22 +1635,23 @@ body.show-story {
     height: max(270px, calc(100dvh - 201px));
   }
 }
-@container (max-width: 275px) and (min-height: 101px) {
-  .highlight[data-chapter='return'] .highlight-art {
-    width: 43%;
-    right: 3%;
-    height: 54%;
-    bottom: 24%;
-  }
-}
-@container (max-width: 275px) and (max-height: 100px) {
+@container (max-width: 275px) {
   .highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
-    width: 42%;
-    right: 3%;
-    height: 62%;
+    width: 46%;
+    height: min(68%, 38cqw);
+  }
+  .highlight[data-chapter='return'] .highlight-art {
+    bottom: 29px;
+    height: min(50%, 35cqw);
   }
 }
 @container (height < 101px) {
+  .highlight[data-chapter='rank'] .highlight-art {
+    height: 62%;
+  }
+  .highlight[data-chapter='return'] .highlight-art {
+    bottom: 0;
+  }
   .highlight-pair {
     display: none;
   }

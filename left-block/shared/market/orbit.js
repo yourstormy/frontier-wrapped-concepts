@@ -22,10 +22,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     daysPerTurn = ring ? 365 : 136;
   const maxV = Math.max(...data.map((d) => d[4]));
   const lime = '#bbff3d';
-  const litInk = paper ? '#73a315' : lime;
   const pending = paper ? '#6c793f' : '#94b550';
-  const rule = paper ? '#4e4e50' : '#ccc';
-  const axis = paper ? '#636366' : '#aaa';
   const accent = paper ? '#55751b' : lime;
   const ref = data.map(([open, high, low, close, vol], i) => {
     const angle = (i * TAU) / daysPerTurn;
@@ -139,11 +136,17 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       titleInset = 0,
       fixedLabels,
       story = false,
+      preview = false,
       launch = null,
       landingArc = null,
       opacity = 1,
     },
   ) {
+    // The winner tile inverts the original orbit against a lime background.
+    const negative = preview === 'winner';
+    const litInk = negative ? '#10120e' : paper ? '#73a315' : lime;
+    const rule = negative ? litInk : paper ? '#4e4e50' : '#ccc';
+    const axis = negative ? litInk : paper ? '#636366' : '#aaa';
     const small = w < 475,
       normal = 1 - flat;
     const r = lens(w, h),
@@ -370,7 +373,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       }
       const month = !!months[i],
         major = month || i % 7 === 0;
-      const color = lit ? litInk : focus ? pending : paper ? rule : '#ddd';
+      const color = lit ? litInk : focus ? pending : paper || negative ? rule : '#ddd';
       const power =
         (ring && !month ? 0.14 : 1) * (month ? 0.38 : major ? 0.21 : 0.095) * (focus ? 1.5 : 1) * intensity;
       line(point(0.71), point(1.49), color, 0.8, normal * power + flat * (month ? 0.17 : 0));
@@ -413,7 +416,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       if (landingArc?.split && focus) continue;
       const inspect = i === over,
         up = d.up;
-      const ink = paper
+      let ink = paper
         ? inspect
           ? '#151516'
           : lit
@@ -432,6 +435,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
               : up
                 ? '#fafafa'
                 : '#b4b6b7';
+      if (negative) ink = lit ? litInk : '#639022';
       const power =
         q.growth *
         clamp(0, 1, band * 3.4) *
@@ -463,7 +467,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       const u = uz > 0 ? r1 : r0,
         t = vz > 0 ? barWidth : -barWidth,
         z = q.normalZ > 0 ? thickness : -thickness;
-      const light = lit
+      let light = lit
         ? paper
           ? lime
           : '#dbff91'
@@ -474,7 +478,11 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
           : paper
             ? '#7d7d81'
             : '#fff';
-      const shade = lit ? (paper ? '#55751b' : '#76a52b') : focus ? '#4d6d31' : paper ? '#353538' : '#777d81';
+      let shade = lit ? (paper ? '#55751b' : '#76a52b') : focus ? '#4d6d31' : paper ? '#353538' : '#777d81';
+      if (negative) {
+        light = lit ? '#709821' : '#94c62d';
+        shade = lit ? '#344411' : '#45571b';
+      }
       face([point(r0, -t, z), point(r0, t, z), point(r1, t, z), point(r1, -t, z)], ink, power);
       if (normal > 0.01) {
         face([point(r0, t, z), point(r1, t, z), point(r1, t, -z), point(r0, t, -z)], shade, power * normal);
@@ -590,7 +598,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
           p.x = Math.max(19, p.x);
           place(p, months[i], focus ? lime : '#aaa', flat);
         }
-    } else {
+    } else if (!preview) {
       for (const q of sorted.slice().reverse()) {
         if (!months[q.i] || q.depth < 0.2 || q.growth < 0.98 || (crop && q.focus)) continue;
         if (ring && q.p.z < 0.48) continue;
@@ -608,16 +616,16 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
             }
         }
     }
-    const markerBase = story ? window.FTComponents.background : '#0d0d0d';
+    const markerBase = negative ? lime : story ? window.FTComponents.background : '#0d0d0d';
     function marker(index, color, alpha) {
       const q = strip[index],
         p = q.p;
       c.setLineDash([2, 3]);
       line(q.point(floor), p, color, 1, alpha);
       c.setLineDash([]);
-      dot(p, paper ? 6.5 : 5.2, markerBase, alpha);
-      dot(p, paper ? 5 : 4, paper && index !== over ? lime : color, alpha);
-      dot(p, 2, markerBase, alpha);
+      dot(p, negative ? 9 : paper ? 6.5 : 5.2, markerBase, alpha);
+      dot(p, negative ? 7 : paper ? 5 : 4, paper && index !== over ? lime : color, alpha);
+      dot(p, negative ? 3 : 2, markerBase, alpha);
     }
     if (!landingArc?.split) marker(from, litInk, band);
     if (!landingArc?.split && to !== from) marker(to, litInk, band * (to === head ? 1 : 0.58));

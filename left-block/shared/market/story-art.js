@@ -66,7 +66,7 @@ window.FTStoryArt = (() => {
         panY: ring
           ? thin
             ? 0.006 + zoomIn * 0.017
-            : -0.065 - 0.227 * zoomIn
+            : -0.065 - 0.227 * zoomIn - (focus.preview ? 0.2 : 0)
           : (thin ? -0.035 : -0.092) - zoomIn * 0.084,
         flat: 0,
         from: start,
@@ -74,6 +74,7 @@ window.FTStoryArt = (() => {
         head: end,
         over,
         story: true,
+        preview: focus.preview,
         opacity: opacity * (1 - 0.49 * gallery) * (thin ? 0.9 : 1),
       });
       ctx.restore();
@@ -143,6 +144,7 @@ window.FTStoryArt = (() => {
         panX: cx,
         panY: cy - (landingArc ? (w < h ? 0.068 : 0.081) * (1 - approach) : 0),
         story: true,
+        preview: focus.preview,
         opacity,
       });
       ctx.restore();
@@ -1079,5 +1081,45 @@ window.FTStoryArt = (() => {
     }
     ctx.restore();
   }
-  return { start, print, winningSeries };
+  // Reuse the chapter cameras with independent inputs so scrubbing a tile
+  // never changes the view the trader returns to in the full-size story.
+  function previews(report, book) {
+    const winner = marketCamera(report, true);
+    const venues = chartShots(report);
+    const charts = window.FTPlates;
+    const t = 1.54;
+    return {
+      winner(c, input) {
+        c.scale(0.74, 0.74);
+        c.translate(-24, -103);
+        winner(c, 1440, 900, t, { input, preview: 'winner' }, 1, 0, 1, 1);
+      },
+      return(c, input) {
+        c.translate(-85, -4);
+        c.rotate(0.082);
+        charts.inside(c, 1072, 528, book, input, t, 10, true, true);
+      },
+      volume(c, input) {
+        c.translate(-142, -338);
+        c.rotate(0.24);
+        charts.volume(c, 1740, 1060, book, input, t, 10, true, true);
+      },
+      venues(c, input) {
+        c.translate(267, 240);
+        venues(c, 835, 819, 'venues', -4, {
+          input: { ...input, turn: input.turn - 3.15 },
+          preview: 'venues',
+          venue: 0,
+        });
+      },
+      rank(c, input) {
+        c.translate(479, 94);
+        c.rotate(0.22);
+        const pose = { ...input, turn: input.turn * 0.45 - 2.4, hover: 0 };
+        charts.standings(c, 1180, 810, report.season, pose, t, 10, true);
+      },
+    };
+  }
+
+  return { start, print, winningSeries, previews };
 })();

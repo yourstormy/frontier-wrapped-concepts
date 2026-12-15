@@ -970,20 +970,30 @@ window.FTStudio = (() => {
       ctx.restore();
       return true;
     }
+    const preview = window.FTStoryArt.previews(report, book);
     function thumbnail(canvas, kind, x = 0, y = 0) {
       const ctx = canvas.getContext('2d'),
         { width: w, height: h } = canvas;
       ctx.clearRect(0, 0, w, h);
       const input = { ...fixed.input, turn: x * 0.43, px: x * 0.33, py: y * 0.52, hover: 1 };
       ctx.save();
-      if (['winner', 'return', 'volume', 'venues', 'rank'].includes(kind)) {
-        ctx.scale(2, 2);
-        charts.bento(ctx, kind, report, book, x, y);
-        ctx.restore();
-        return;
-      }
       ctx.translate(w * 0.5, h * 0.5);
-      if (kind === 'ranking') {
+      if (preview[kind]) {
+        ctx.save();
+        preview[kind](ctx, input);
+        ctx.restore();
+        ctx.globalCompositeOperation = 'destination-in';
+        // Let the crop run into the tile edges, keeping the copy clear.
+        const soften = (x0, y0, x1, y1) => {
+          const fade = ctx.createLinearGradient(x0, y0, x1, y1);
+          fade.addColorStop(0, 'transparent');
+          fade.addColorStop(1, 'black');
+          ctx.fillStyle = fade;
+          ctx.fillRect(-w / 2, -h / 2, w, h);
+        };
+        if (kind !== 'winner') soften(-w / 2, 0, -w * 0.24, 0);
+        soften(0, -h / 2, 0, -h * 0.28);
+      } else if (kind === 'ranking') {
         ctx.rotate(-0.21);
         ctx.scale(1.16, 1.16);
         charts.ledger(ctx, w, 520, book, input, 1.6, 10, [1, 0, 0, 0, 0], [], true);
