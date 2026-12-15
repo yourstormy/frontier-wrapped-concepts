@@ -600,72 +600,85 @@ window.FTStoryArt = (() => {
       if (to !== travel?.to) go(to - direction, to, true);
     }
 
-    // Integrate pixel deltas within one chapter of the gesture's starting
-    // point. Inertia and re-acceleration keep the same bounds.
+    // Gesture bounds belong to the active motion. Once it lands, inertia
+    // must not lock the next gesture to the previous chapter.
     const nearestStop = (y) =>
       stops.reduce((best, stop, i) => (abs(stop.top - y) < abs(stops[best].top - y) ? i : best), 0);
+    const releaseDelay = 80;
     let lastWheel = -Infinity,
-      anchor = 0,
+      previousDelta = 0,
       peak = 0;
     function wheel(e) {
       if (e.ctrlKey || e.metaKey || !e.deltaY || !stops.length) return;
+      if (reel.parentElement.querySelector('dialog[open]')) return;
       if (e.cancelable) e.preventDefault();
       const dy = e.deltaY;
-      if (abs(e.deltaX) > abs(dy)) return;
-      const fresh = e.timeStamp - lastWheel > 150;
+      const size = abs(dy);
+      if (abs(e.deltaX) > size) return;
+      const reverse = dy * previousDelta < 0;
+      const pause = e.timeStamp - lastWheel > releaseDelay;
+      const renewed = abs(previousDelta) < peak * 0.5 && size > max(2, abs(previousDelta));
+      const fresh = pause || reverse || renewed;
       lastWheel = e.timeStamp;
-      // Line and page wheels are discrete. Reduced motion skips the morph.
+      previousDelta = dy;
+      peak = fresh ? size : max(peak, size);
       if (e.deltaMode !== 0 || reduced.matches) {
         if (fresh) stepBy(Math.sign(dy));
         return;
       }
 
-      if (fresh) anchor = nearestStop(reel.scrollTop);
-      if (fresh || peak * dy < 0 || abs(dy) > abs(peak)) peak = dy;
-      // Tiny trailing ticks after a flick must not keep restarting the snap.
-      // A slow gesture or reversal can still move by fractions of a pixel.
-      const tail = abs(peak) >= 16 && abs(dy) <= 2;
-      if (!scrub && tail) return;
-      if (!scrub || fresh) {
-        const y = reel.scrollTop;
-        // Take over from the current frame, even during the automatic finish.
+      // A new push can start inside the previous flick's stream of tiny
+      // ticks. Neither the end of that stream nor a pointer move is needed.
+      if (peak >= 16 && size <= 2) return;
+      const now = performance.now();
+      if (!scrub && !fresh && size < peak * 0.5) return;
+      if (!scrub || pause || reverse || (renewed && now - scrub.last >= releaseDelay)) {
+        const position = scrub?.position ?? reel.scrollTop;
+        const anchor = nearestStop(position);
+        const velocity = scrub?.velocity ?? (travel?.velocity ?? 0) * 1000;
         travel = null;
         shortcut = null;
         reel.classList.add('travelling');
         scrub = {
-          y,
+          position,
+          velocity: velocity * dy > 0 ? velocity : 0,
+          target: position,
           low: stops[max(0, anchor - 1)].top,
           high: stops[min(stops.length - 1, anchor + 1)].top,
-          last: performance.now(),
+          last: now,
         };
       }
-      // Accumulate fractional pixels across events. Discard overrun at an
-      // edge so even a small reversal immediately moves the graphic back.
-      scrub.y = max(scrub.low, min(scrub.high, scrub.y + dy));
-      if (!tail) scrub.last = performance.now();
+      const target = max(scrub.low, min(scrub.high, scrub.target + dy));
+      if (target === scrub.target) return;
+      scrub.target = target;
+      scrub.last = now;
       invalidate();
     }
-    function finishScrub(now) {
-      const origin = reel.scrollTop;
-      const to = nearestStop(origin);
-      const dest = stops[to].top;
-      const remaining = abs(dest - origin);
-      scrub = null;
-      if (remaining < 1 || reduced.matches) {
-        reel.scrollTop = dest;
-        interrupt();
-        return;
-      }
-      const duration = 200 + 600 * (remaining / h);
-      travel = { to, origin, dest, start: now, duration, entry: 0, velocity: 0 };
+    function followWheel(now, dt) {
+      const s = scrub;
+      const dest = stops[nearestStop(s.target)].top;
+      const remaining = abs(dest - s.target);
+      const release = clamp((now - s.last - releaseDelay) / (160 + 610 * (remaining / h)));
+      const goal = mix(s.target, dest, smooth(release));
+
+      // Critically damped motion in CSS pixels. Limit the distance driving
+      // the spring so a large or coalesced wheel event cannot jump a screen.
+      const rate = 32;
+      const limit = (2 * 1.8 * h) / rate;
+      const error = max(-limit, min(limit, goal - s.position));
+      const decay = Math.exp(-rate * dt);
+      const drift = (s.velocity - rate * error) * dt;
+      s.position += error + (drift - error) * decay;
+      s.velocity = (s.velocity - rate * drift) * decay;
+
+      const done = (release === 1 || remaining === 0) && abs(s.position - dest) < 0.35;
+      reel.scrollTop = reduced.matches || done ? dest : s.position;
+      if (reduced.matches || done) interrupt();
+      return max(0, reel.scrollTop);
     }
-    reel.parentElement.addEventListener(
-      'wheel',
-      (event) => {
-        if (!event.target.closest('dialog')) wheel(event);
-      },
-      { signal, passive: false },
-    );
+    // The chapter under a stationary pointer can become inert mid-gesture.
+    // Listen for the lifetime of the full-screen recap, including its toolbars.
+    window.addEventListener('wheel', wheel, { signal, capture: true, passive: false });
     // Keep native panning under the finger. A short swipe can commit before
     // the browser's half-screen snap threshold. No delayed correction.
     let swipe = null;
@@ -674,7 +687,12 @@ window.FTStoryArt = (() => {
       'touchstart',
       (e) => {
         const touch = e.touches[0];
-        if (scrub) finishScrub(performance.now());
+        if (scrub) {
+          const to = nearestStop(scrub.target);
+          const dir = Math.sign(stops[to].top - reel.scrollTop);
+          if (dir && stops[to - dir]) go(to - dir, to, true);
+          else interrupt();
+        }
         if (!travel) reel.classList.remove('travelling');
         swipe = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
       },
@@ -720,13 +738,8 @@ window.FTStoryArt = (() => {
       },
       passive,
     );
-    function visualScroll(now) {
-      if (scrub) {
-        reel.scrollTop = scrub.y;
-        // Wheel events have no finger-up signal. Finish on a short pause.
-        if (now - scrub.last >= 88) finishScrub(now);
-        return max(0, reel.scrollTop);
-      }
+    function visualScroll(now, dt) {
+      if (scrub) return followWheel(now, dt);
       if (!travel) return max(0, reel.scrollTop);
       const { origin, dest, duration, start, entry } = travel;
       const u = reduced.matches ? 1 : clamp((now - start) / duration);
@@ -783,7 +796,7 @@ window.FTStoryArt = (() => {
         focus.lanes[i] = goal + (focus.lanes[i] - goal) * (reduced.matches ? 0 : Math.exp(-dt * 7));
       }
 
-      const y = visualScroll(now);
+      const y = visualScroll(now, dt);
       let i = max(
           0,
           stops.findLastIndex((s) => s.top <= y),
