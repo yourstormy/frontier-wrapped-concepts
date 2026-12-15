@@ -426,95 +426,8 @@ window.FTWrapped = (() => {
     const { top, best, ranked, venues, volume, favorite, season, identity, lots } = report;
     const svg = (w, h, body) =>
       `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">${body}</svg>`;
-    const line = (x, y, X, Y, width = 1, alpha = 1, ink = 'currentColor') =>
-      `<path d="M${x} ${y}L${X} ${Y}" stroke="${ink}" stroke-width="${width}" opacity="${alpha}"/>`;
-    const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
-    const point = (x, y, r, fill) =>
-      `<circle cx="${x}" cy="${y}" r="${r}" stroke="currentColor" stroke-width="1.4" fill="${fill}"/><circle cx="${x}" cy="${y}" r="${r * 0.47}" fill="currentColor"/>`;
     const thumbnail = (w = 520, h = 520) => `<canvas width="${w}" height="${h}"></canvas>`;
-    function closeup(trade, primary) {
-      const rows = market(trade.symbol).candles.slice(trade.start, trade.end + 1);
-      const low = Math.min(...rows.map((d) => d[2])),
-        high = Math.max(...rows.map((d) => d[1]));
-      const maxV = Math.max(...rows.map((d) => d[4]));
-      const width = primary ? 388 : 212,
-        h = primary ? 128 : 113;
-      const pitch = (width - 32) / (rows.length - 1);
-      const y = (p) => h - 22 - ((h - 38) * (p - low)) / (high - low || 1);
-      let grid = repeat(5, (i) => line(0, (i * (h - 12)) / 4, width, (i * (h - 12)) / 4, 0.7, 0.18));
-      grid += repeat(rows.length, (i) => {
-        const x = 16 + i * pitch;
-        return line(x, 0, x, i % 5 ? 3 : h - 12, 0.8, i % 5 ? 0.46 : 0.21);
-      });
-      const ink = primary ? '#bbff3d' : '#151615';
-      return svg(
-        width,
-        h,
-        grid +
-          rows
-            .map(([o, H, L, c, v], i) => {
-              const x = 16 + i * pitch;
-              return (
-                line(x, h, x, h - 2 - 10 * Math.sqrt(v / maxV), pitch * 0.75, 0.46) +
-                line(x, y(H), x, y(L), 1, 0.84) +
-                line(x, y(o), x, y(c) + (c >= o ? -1 : 1), pitch * 0.72, c >= o ? 1 : 0.58)
-              );
-            })
-            .join('') +
-          [0, rows.length - 1]
-            .map((i) => {
-              const x = 16 + i * pitch,
-                Y = y(rows[i][3]);
-              return line(x, 0, x, h, 1, 0.64) + point(x, Y, primary ? 5.2 : 4.8, ink);
-            })
-            .join(''),
-      );
-    }
-    // One tick per percentage point, reading clockwise from the top.
     const venueShare = venues[0][1] / volume;
-    const dial = svg(
-      150,
-      150,
-      repeat(100, (i) => {
-        const a = (i * Math.PI) / 50;
-        const r = i % 5 === 0 ? 70 : 64;
-        const length = i < Math.round(venueShare * 100) ? 32 : 15;
-        const ink = i < Math.round(venueShare * 100) ? 'currentColor' : '#868784';
-        return line(
-          75 + Math.sin(a) * r,
-          75 - Math.cos(a) * r,
-          75 + Math.sin(a) * (r - length),
-          75 - Math.cos(a) * (r - length),
-          i % 5 ? 1.65 : 2,
-          0.97,
-          ink,
-        );
-      }) + `<circle cx="75" cy="75" r="25" stroke="currentColor" stroke-width=".7" opacity=".38"/>`,
-    );
-    const totals = Array(12).fill(0);
-    const month = (day) => new Date(Date.UTC(2026, 0, 1 + day)).getUTCMonth();
-    for (const d of lots) {
-      totals[month(d.start)] += d.entry * d.units;
-      totals[month(d.end)] += d.exit * d.units;
-    }
-    const high = Math.max(...totals);
-    const bars = svg(
-      164,
-      116,
-      repeat(5, (j) => line(0, 4 + j * 25, 164, 4 + j * 25, 0.7, 0.17, 'white')) +
-        totals
-          .map((v, i) => {
-            const x = 8 + 13.5 * i;
-            const top = 103 - 93 * Math.sqrt(v / high);
-            const hot = high === v;
-            return (
-              line(x, 104, x, top, 9, hot ? 1 : 0.25 + (0.49 * v) / high, hot ? 'currentColor' : '#eee') +
-              line(x, 107, x, 112, 1, 0.52, 'white') +
-              (hot ? line(x, 0, x, 104, 1, 0.66) + point(x, top, 4, '#151615') : '')
-            );
-          })
-          .join(''),
-    );
     const peaks = Array.from(identity.pulses[identity.peak]);
     const mean = peaks.reduce((a, b) => a + b, 0) / peaks.length;
     const beat = svg(
@@ -536,14 +449,14 @@ window.FTWrapped = (() => {
         'winner',
         'Biggest win',
         profit(top),
-        closeup(top, true),
+        thumbnail(800, 340),
         top.pair + ' · ' + date(top.start) + ' – ' + date(top.end),
       ],
       [
         'return',
         'Best return',
         percent.format(best.change),
-        closeup(best, false),
+        thumbnail(440, 340),
         best.pair + ' · ' + (best.end - best.start) + ' days',
       ],
       [
@@ -553,9 +466,9 @@ window.FTWrapped = (() => {
         thumbnail(420, 360),
         'Realized profit',
       ],
-      ['venues', 'Top venue', venues[0][0], dial, Math.round(100 * venueShare) + '% of volume'],
+      ['venues', 'Top venue', venues[0][0], thumbnail(440, 340), Math.round(100 * venueShare) + '% of volume'],
       ['token', 'Most traded', favorite[0], thumbnail(), favorite[1] + ' of ' + lots.length + ' trades'],
-      ['volume', 'Spot volume', usd.format(volume), bars, venues.length + ' venues'],
+      ['volume', 'Spot volume', usd.format(volume), thumbnail(440, 340), venues.length + ' venues'],
       ['style', 'Trader type', window.FTIdentity.types[identity.match].name, thumbnail()],
       ['crates', 'Crates', season.crates.join(' & '), thumbnail(540, 450)],
       [
@@ -570,7 +483,7 @@ window.FTWrapped = (() => {
         'rank',
         'Frontier rank',
         '#' + season.rank,
-        thumbnail(380, 380),
+        thumbnail(356, 380),
         'Top ' + Math.ceil((season.rank / season.field) * 100) + '%',
       ],
     ];
@@ -969,10 +882,11 @@ window.FTWrapped = (() => {
     let previous = -1,
       lastCut = -1;
     // Keep shader setup out of the initial slide, and render each preview once.
-    const previews = ['style', 'token', 'ranking', 'rank', 'crates'];
+    const previews = tiles.filter((tile) => tile.querySelector('canvas'));
+    const previewCount = previews.length;
     function preview() {
-      const kind = previews.shift();
-      studio.thumbnail(q('[data-chapter="' + kind + '"] canvas'), kind);
+      const tile = previews.shift();
+      studio.thumbnail(tile.querySelector('canvas'), tile.dataset.chapter);
     }
     const ease = (t) => t * t * (3 - 2 * t);
     const unit = (t) => Math.max(0, Math.min(1, t));
@@ -1011,7 +925,7 @@ window.FTWrapped = (() => {
         reveal();
         return;
       }
-      if (previews.length && ms > 875 + (5 - previews.length) * 245) preview();
+      if (previews.length && ms > 875 + (previewCount - previews.length) * (1900 / previewCount)) preview();
       scanFrame = requestAnimationFrame(scan);
     }
     scanFrame = requestAnimationFrame(scan);

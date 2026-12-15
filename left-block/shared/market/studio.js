@@ -976,14 +976,17 @@ window.FTStudio = (() => {
       ctx.clearRect(0, 0, w, h);
       const input = { ...fixed.input, turn: x * 0.43, px: x * 0.33, py: y * 0.52, hover: 1 };
       ctx.save();
+      if (['winner', 'return', 'volume', 'venues', 'rank'].includes(kind)) {
+        ctx.scale(2, 2);
+        charts.bento(ctx, kind, report, book, x, y);
+        ctx.restore();
+        return;
+      }
       ctx.translate(w * 0.5, h * 0.5);
       if (kind === 'ranking') {
         ctx.rotate(-0.21);
         ctx.scale(1.16, 1.16);
         charts.ledger(ctx, w, 520, book, input, 1.6, 10, [1, 0, 0, 0, 0], [], true);
-      } else if (kind === 'rank') {
-        ctx.rotate(-0.3);
-        charts.standings(ctx, w, h, report.season, { ...input, hover: 0 }, 1.33, 10, true, false);
       } else if (gl && scenes.has(kind) && !gl.getContext().isContextLost()) {
         draw(ctx, w, h, kind, 0, { input }, true, true);
       } else {

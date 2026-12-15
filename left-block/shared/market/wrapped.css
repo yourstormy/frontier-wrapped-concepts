@@ -1340,21 +1340,30 @@ body.show-story {
   opacity: 0.86;
 }
 .highlight[data-chapter='winner'] .highlight-art {
-  height: 44%;
+  height: 46%;
   width: 100%;
   bottom: 0;
-  mask-image: linear-gradient(transparent, #000 9%);
+}
+.highlight[data-chapter='winner'] .highlight-art canvas {
+  object-fit: fill;
 }
 .highlight[data-chapter='return'] .highlight-value {
   color: var(--ink);
   font-size: min(12.5cqw, 34cqh);
 }
-.highlight[data-chapter='return'] .highlight-art {
-  width: 44%;
-  height: 76%;
-  right: -2%;
-  bottom: -3%;
-  mask-image: linear-gradient(97deg, transparent, #000 15%);
+.highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
+  width: 45%;
+  height: 92%;
+  right: 4%;
+  bottom: 0;
+}
+.highlight[data-chapter='venues'] .highlight-art {
+  width: 47%;
+  right: 6%;
+}
+.highlight[data-chapter='volume'] .highlight-art {
+  height: 86%;
+  bottom: 0;
 }
 .highlight[data-chapter='ranking'] .highlight-art {
   width: 56%;
@@ -1394,21 +1403,8 @@ body.show-story {
 .highlight[data-chapter='token'] .highlight-value {
   font-size: min(22cqw, 23cqh);
 }
-.highlight[data-chapter='volume'] .highlight-art {
-  width: 44%;
-  height: 63%;
-  right: -2%;
-  bottom: -1%;
-  mask-image: linear-gradient(90deg, transparent, #000 26%);
-}
 .highlight[data-chapter='volume'] .highlight-value {
   font-size: min(10.35cqw, 24cqh);
-}
-.highlight[data-chapter='venues'] .highlight-art {
-  height: min(53cqw, 92cqh);
-  aspect-ratio: 1;
-  bottom: -14%;
-  right: -7%;
 }
 .highlight[data-chapter='venues'] .highlight-value {
   font-size: min(12cqw, 24cqh);
@@ -1418,11 +1414,10 @@ body.show-story {
   color: #101110;
 }
 .highlight[data-chapter='rank'] .highlight-art {
-  width: 106%;
-  height: 120%;
-  right: -60%;
-  bottom: -42%;
-  mask-image: linear-gradient(transparent 10%, #000 31%);
+  width: 48%;
+  height: 68%;
+  right: 2%;
+  bottom: 1%;
 }
 .highlight[data-chapter='rank'] .highlight-value {
   font-size: min(21cqw, 29cqh);
@@ -1454,14 +1449,14 @@ body.show-story {
   .highlight:is(:hover, :focus-visible) .highlight-art {
     transform: translateY(-1.7%) scale(1.075);
   }
+  .highlight:is([data-chapter='winner'], [data-chapter='rank'], [data-chapter='return']):is(:hover, :focus-visible) .highlight-art {
+    transform: none;
+  }
   .highlight:is(:hover, :focus-visible) .highlight-label svg {
     transform: translate(2px, -2px);
   }
   .highlight:is([data-chapter='ranking'], [data-chapter='token']):is(:hover, :focus-visible) .highlight-art {
     transform: scale(1.1) rotate(6deg);
-  }
-  .highlight[data-chapter='venues']:is(:hover, :focus-visible) .highlight-art {
-    transform: rotate(18deg);
   }
   .highlight:is(:hover, :focus-visible) .beat {
     transform-box: fill-box;
@@ -1572,15 +1567,15 @@ body.show-story {
   }
   .highlights .highlight[data-chapter='winner'] .highlight-value {
     font-size: min(15.3cqw, 24cqh);
-    top: calc(var(--inside) + 16cqh);
+    top: calc(var(--inside) + 14cqh);
   }
   .highlight[data-chapter='winner'] .highlight-pair {
-    top: calc(var(--inside) + 43cqh);
+    top: calc(var(--inside) + 40cqh);
   }
   .highlight[data-chapter='winner'] .highlight-art {
-    height: 32%;
-    width: 86%;
-    bottom: -2%;
+    height: 30%;
+    width: 100%;
+    bottom: 0;
   }
   .highlight[data-chapter='style'] .highlight-art {
     width: 115%;
@@ -1619,12 +1614,6 @@ body.show-story {
     max-width: 48%;
     font-size: min(10.5cqw, 20cqh);
   }
-  .highlight[data-chapter='venues'] .highlight-art {
-    width: 57cqw;
-    height: 57cqw;
-    bottom: -7%;
-    right: -24%;
-  }
   .highlight[data-chapter='rhythm'] .highlight-art {
     width: 36%;
     height: 36%;
@@ -1646,6 +1635,21 @@ body.show-story {
     height: max(270px, calc(100dvh - 201px));
   }
 }
+@container (max-width: 275px) and (min-height: 101px) {
+  .highlight[data-chapter='return'] .highlight-art {
+    width: 43%;
+    right: 3%;
+    height: 54%;
+    bottom: 24%;
+  }
+}
+@container (max-width: 275px) and (max-height: 100px) {
+  .highlight:is([data-chapter='return'], [data-chapter='volume'], [data-chapter='venues']) .highlight-art {
+    width: 42%;
+    right: 3%;
+    height: 62%;
+  }
+}
 @container (height < 101px) {
   .highlight-pair {
     display: none;
@@ -1664,17 +1668,8 @@ body.show-story {
   .highlight[data-chapter='style'] .highlight-art canvas {
     object-position: 50% 14%;
   }
-  .highlight[data-chapter='venues'] .highlight-art {
-    max-width: 46cqw;
-    height: min(46cqw, 91cqh);
-    right: -10%;
-    bottom: -18%;
-  }
   .highlight[data-chapter='rhythm'] .highlight-art {
     bottom: -1%;
-  }
-  .highlight[data-chapter='return'] .highlight-art {
-    height: 68%;
   }
 }
 @media (orientation: landscape) and (max-height: 510px) {
@@ -1723,12 +1718,6 @@ body.show-story {
     top: 23%;
     bottom: auto;
   }
-  .highlights .highlight[data-chapter='venues'] .highlight-art {
-    width: auto;
-    height: 90%;
-    top: 20%;
-    right: -3%;
-  }
   .highlights .highlight[data-chapter='style'] .highlight-art {
     width: 82%;
     height: 142%;
@@ -1747,18 +1736,11 @@ body.show-story {
   }
   .highlights .highlight[data-chapter='winner'] .highlight-art {
     width: 91%;
-    height: 40%;
-    top: 24%;
+    height: 36%;
+    top: 29%;
   }
   .wrapped-stage[data-scene='recap'] .story-bottom {
     padding-block: 6px;
-  }
-}
-@media (max-width: 760px) and (max-height: 730px) {
-  .highlight[data-chapter='venues'] .highlight-art {
-    width: 46cqw;
-    height: 46cqw;
-    right: -14%;
   }
 }
 @media (max-height: 675px) and (max-width: 760px) {
