@@ -652,8 +652,9 @@ window.FTStoryArt = (() => {
       const target = max(scrub.low, min(scrub.high, scrub.target + dy));
       if (target === scrub.target) return;
       scrub.target = target;
-      // Match the input cadence so sparse trackpad samples don't look like releases.
-      scrub.interval = max(12, min(60, now - scrub.last));
+      // Keep the cadence of recent sparse samples across a few faster ones.
+      // A single short interval doesn't mean the next gap is a release.
+      scrub.interval = min(64, max(12, now - scrub.last, scrub.interval * 0.88));
       scrub.last = now;
       invalidate();
     }
@@ -661,11 +662,16 @@ window.FTStoryArt = (() => {
       const s = scrub;
       const dest = stops[nearestStop(s.target)].top;
       const remaining = abs(dest - s.target);
-      // Carry the existing velocity into the snap. Only ease in when the
-      // closest stop is behind the gesture and the motion has to turn around.
-      const release = clamp((now - s.last - s.interval) / (220 + 700 * (remaining / h)));
+      // Leave room to brake before reversing. A forward snap keeps the
+      // finger's momentum and the same timing as a completed swipe.
       const returning = (dest - s.target) * previousDelta < 0;
-      const goal = mix(s.target, dest, returning ? smooth(release) : release * (2 - release));
+      const distance = remaining / h;
+      const duration = returning ? 320 + 840 * distance : 220 + 700 * distance;
+      const release = clamp((now - s.last - s.interval) / duration);
+      let goal = mix(s.target, dest, returning ? smooth(release) : release * (2 - release));
+      // When another sample arrives during a forward snap, the visible
+      // position can lead the raw target. Never chase that target backwards.
+      if (!returning && (goal - s.position) * (dest - s.position) < 0) goal = s.position;
 
       // Critically damped motion in CSS pixels. Limit the distance driving
       // the spring so a large or coalesced wheel event cannot jump a screen.
@@ -674,13 +680,15 @@ window.FTStoryArt = (() => {
       const error = max(-limit, min(limit, goal - s.position));
       const decay = Math.exp(-rate * dt);
       const drift = (s.velocity - rate * error) * dt;
-      s.position += error + (drift - error) * decay;
+      s.position = max(s.low, min(s.high, s.position + error + (drift - error) * decay));
       s.velocity = (s.velocity - rate * drift) * decay;
 
       const done = (release === 1 || remaining === 0) && abs(s.position - dest) < 0.35;
-      reel.scrollTop = reduced.matches || done ? dest : s.position;
+      // Keep fractional motion for the canvas even if scrollTop rounds to pixels.
+      const y = reduced.matches || done ? dest : s.position;
+      reel.scrollTop = y;
       if (reduced.matches || done) interrupt();
-      return max(0, reel.scrollTop);
+      return y;
     }
     // The chapter under a stationary pointer can become inert mid-gesture.
     // Listen for the lifetime of the full-screen recap, including its toolbars.
