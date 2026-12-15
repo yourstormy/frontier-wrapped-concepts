@@ -100,9 +100,13 @@ window.FTHighlights = (() => {
     const actions = root.querySelector('.ft-actions');
     actions.insertAdjacentHTML(
       'afterbegin',
-      `
-      <button type="button" class="ft-symbol" aria-haspopup="dialog" aria-label="Market moves"><span>Market<span class="ft-moves-label"> moves</span></span><img src="../../assets/chosen/chevron.svg" alt=""></button>
-      <button type="button" class="ft-top" aria-label="Top traders" aria-haspopup="dialog"><img src="../../assets/chosen/traders.svg" alt=""><span>Top traders</span></button>`,
+      window.FTComponents.dropdown() +
+        window.FTComponents.action(
+          'traders',
+          'Top traders',
+          'ft-top',
+          'aria-label="Top traders" aria-haspopup="dialog"',
+        ),
     );
     const trigger = actions.querySelector('.ft-symbol');
     const dialog = document.createElement('dialog');
@@ -149,12 +153,11 @@ window.FTHighlights = (() => {
       </div>`;
     document.body.append(dialog);
     function view(name) {
-      dialog
-        .querySelectorAll('[data-panel]')
-        .forEach((panel) => (panel.hidden = panel.dataset.panel !== name));
+      dialog.querySelectorAll('[data-panel]').forEach((panel) => (panel.hidden = panel.dataset.panel !== name));
       dialog.querySelectorAll('[data-view]').forEach((button) => {
         button.setAttribute('aria-pressed', String(button.dataset.view === name));
       });
+      trigger.setAttribute('aria-expanded', String(name === 'markets'));
       if (!dialog.open) dialog.showModal();
       dialog.scrollTop = 0;
       dialog.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
@@ -175,7 +178,10 @@ window.FTHighlights = (() => {
           dialog.close();
       }
     });
-    dialog.addEventListener('close', () => root.dispatchEvent(new Event('highlights-close')));
+    dialog.addEventListener('close', () => {
+      trigger.setAttribute('aria-expanded', 'false');
+      root.dispatchEvent(new Event('highlights-close'));
+    });
     const scene = root.querySelector('.ft-scene');
     const description = scene.getAttribute('aria-label').replace(/^SOL /, '');
     let shown;

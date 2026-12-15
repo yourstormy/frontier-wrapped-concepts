@@ -16,3 +16,15 @@ assets/partner-*.svg
 left-block/_archive/
 left-block/board.html
 left-block/board/
+
+# Replaced by the interactive enclosure model
+assets/chosen/ft-crate.mp4
+assets/chosen/ft-crate.jpg
+
+# Superseded by procedural geometry and the live weekly score
+assets/chosen/crossing.mp4
+assets/chosen/crossing.webp
+assets/chosen/tempo.mp4
+assets/chosen/tempo.webp
+assets/chosen/rhythm.webp
+assets/chosen/ranking.webp

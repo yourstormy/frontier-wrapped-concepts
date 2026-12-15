@@ -5,834 +5,440 @@ window.FTStoryArt = (() => {
   const TAU = Math.PI * 2;
   const { sin, cos, PI, abs, min, max, sqrt, pow } = Math;
   const clamp = (x) => max(0, min(1, x));
-  const wrap = (x) => x - Math.floor(x);
   const smooth = (x) => x * x * (3 - 2 * x);
-  const pulse = (x, width) => pow(max(0, 1 - abs(wrap(x + 0.5) - 0.5) / width), 2);
   const pools = window.FTSolanaPools;
-  const bars = pools.SOL.candles;
-  const maxV = max(...bars.map((row) => row[4]));
-  const volume = bars.map((row) => sqrt(row[4] / maxV));
-  const vol = (i) => volume[((i % volume.length) + volume.length) % volume.length];
   const mix = (a, b, f) => a + (b - a) * f;
   const tones = {
     night: { paper: '#080908', base: '#e1e2df', accent: '#bbff3d' },
     grey: { paper: '#dcdcdd', base: '#171817', accent: '#547e06' },
     lime: { paper: '#bbff3d', base: '#171817', accent: '#0b0d08' },
   };
-  const tone = (kind) =>
-    ['return', 'rank'].includes(kind) ? 'lime' : ['token', 'stops'].includes(kind) ? 'grey' : 'night';
+  const tone = (kind) => (kind === 'rank' ? 'lime' : kind === 'token' ? 'grey' : 'night');
 
-  // Both neighbours reach exactly the same 432 marks at the centre of a scroll.
-  // The spine moves through the handoff, even when the scroll direction changes.
-  const samples = 432;
-  function bridge(pair, u, w, h, t, phase) {
-    const side = u < 0.5 ? -1 : 1,
-      a = u * TAU,
-      s = wrap(u * 2);
-    const lane = Math.floor(u * 3) - 1,
-      v = wrap(u * 3);
-    const wave = t * 0.47 + (phase - 0.5) * 2.8;
-    const z = sin(2 * a + wave);
-    let x, y, angle, length;
-    const osc = sin(s * TAU + wave);
-    switch (pair) {
-      case 'winner': // The opening loop straightens into two price rails.
-        x = 0.59 * cos(a);
-        y = 0.235 * sin(a) + 0.08 * cos(a + wave);
-        angle = PI / 2 + 0.48 * cos(a);
-        break;
-      case 'ranking':
-        x = side * (0.04 + 0.54 * s);
-        y = (0.11 + 0.19 * s) * sin(PI * s * 2 + wave + side * 0.8);
-        angle = PI / 2 + side * 0.54 * osc;
-        break;
-      case 'return':
-        x = 0.32 * cos(a + 0.06 * wave);
-        y = 0.33 * sin(a + 0.06 * wave);
-        angle = a + 0.06 * wave;
-        length = 0.08 + 0.065 * cos(5 * a + wave);
-        break;
-      case 'venues':
-        x = 0.49 * cos(a);
-        y = sin(a) * (0.12 + 0.18 * cos(2 * a + wave)) + 0.075 * sin(a * 3);
-        angle = 0.34 * sin(2 * a + wave);
-        break;
-      case 'token':
-        x = (v - 0.5) * 1.14;
-        y = lane * 0.16 + 0.09 * sin(5 * v + lane + wave);
-        angle = (lane === 0 ? 1 : -1) * 0.72 + 0.25 * cos(5 * v + wave);
-        break;
-      case 'volume':
-        x = (v - 0.5) * 1.08;
-        y = lane * (0.19 + 0.09 * sin(6 * v + wave)) + 0.055 * cos(v * 8 + wave);
-        angle = PI / 2 + 0.34 * cos(5 * v + wave + lane);
-        length = 0.07 + vol(Math.floor(v * 300)) * 0.17;
-        break;
-      case 'style':
-        y = (s - 0.5) * 1.18;
-        x = side * (0.058 + y * y * 1.35) + 0.074 * osc;
-        angle = 0.35 + side * y * 2.1;
-        break;
-      case 'crates': {
-        const b = s * TAU + wave * 0.5;
-        x = side * 0.21 + 0.22 * cos(b);
-        y = -0.12 * side + 0.22 * sin(b) * cos(b);
-        angle = b * 0.5 + side * 0.78;
-        break;
-      }
-      case 'stops':
-        x = 0.4 * cos(a);
-        y = 0.27 * sin(a) + 0.108 * cos(a + wave);
-        angle = PI / 2 + 0.48 * sin(a);
-        length = 0.11 + 0.072 * cos(2 * a - wave);
-        break;
-      case 'rank':
-        y = (s - 0.5) * 1.1;
-        x = side * (0.19 + 0.18 * cos(y * 5 + wave * 0.35));
-        angle = side * 0.63 * sin(4 * y + wave);
-        break;
-      default: // Rank to summary, and the direct summary/replay shortcuts.
-        x = 0.47 * cos(a);
-        y = 0.24 * sin(2 * a) + 0.12 * cos(a + wave);
-        angle = a + wave * 0.25;
-    }
-    const unit = min(w, h);
-    const size = unit * (length ?? 0.038 + 0.065 * vol(Math.floor(u * samples))) * (1 + 0.23 * z);
-    const dx = cos(angle) * size,
-      dy = sin(angle) * size;
-    return {
-      x: x * w - dx / 2,
-      y: y * h - dy / 2,
-      dx,
-      dy,
-      width: max(1, unit * (0.0032 + 0.0022 * z)),
-      ink:
-        pulse(u - t * 0.058 - phase * 0.19, 0.19) > 0.1 ||
-        pulse(u - t * 0.058 - phase * 0.19 - 0.5, 0.1) > 0.12,
-      opacity: 0.65 + 0.31 * z,
-      wick: 0.17,
-    };
-  }
-
-  function paintTape(ctx, marks, w, h, progress, pair, phase, time, palette, alpha, hair) {
-    if (!marks.length) return;
-    const total = progress ? max(samples, marks.length) : marks.length;
-    const stride = marks.length / total,
-      step = samples / total;
-    let prevA = -1,
-      prevB = -1;
-    function stroke(x, y, dx, dy, width, opacity) {
-      ctx.lineWidth = width;
-      ctx.globalAlpha = alpha * clamp(opacity);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + dx, y + dy);
-      ctx.stroke();
-    }
-    for (let i = 0; i < total; i++) {
-      const ia = Math.floor(i * stride),
-        ib = Math.floor(i * step);
-      const mark = marks[ia];
-      let { x, y, dx, dy, width, opacity, ink, wick } = mark;
-      if (progress) {
-        const u = ib / samples;
-        const mid = bridge(pair, u, w, h, time, phase);
-        // Slightly stagger the shoulders. Duplicate samples carry zero ink
-        // at the corresponding endpoint, so density never jumps when counts differ.
-        const f = smooth(clamp(progress + 0.075 * sin(TAU * u * 2) * sin(PI * progress)));
-        // Only one line in each bundle grows into the full daily candle.
-        if (pair === 'winner' && ia === prevA) width = mid.width;
-        opacity = mix(ia === prevA ? 0 : opacity, ib === prevB ? 0 : mid.opacity, f);
-        prevA = ia;
-        prevB = ib;
-        if (opacity < 0.002) continue;
-        const cx = mix(x + dx / 2, mid.x + mid.dx / 2, f);
-        const cy = mix(y + dy / 2, mid.y + mid.dy / 2, f);
-        // Choose the nearest axis so turning a bar never shortens it to a dot.
-        const sign = dx * mid.dx + dy * mid.dy < 0 ? -1 : 1;
-        const ux = mix(dx, mid.dx * sign, f),
-          uy = mix(dy, mid.dy * sign, f);
-        const ratio = mix(Math.hypot(dx, dy), Math.hypot(mid.dx, mid.dy), f) / max(0.001, Math.hypot(ux, uy));
-        dx = ux * ratio;
-        dy = uy * ratio;
-        x = cx - dx / 2;
-        y = cy - dy / 2;
-        width = mix(width, mid.width, f);
-        wick = mix(wick, mid.wick, f);
-        if (ink !== mid.ink && f > 0.5 - 0.24 * sin(TAU * u + time)) ink = mid.ink;
-      }
-      if (opacity < 0.002) continue;
-      const paper = palette(y + dy * 0.5, x + dx * 0.5);
-      ctx.strokeStyle = ink ? paper.accent : paper.base;
-      if (wick > 0)
-        stroke(x - dx * wick, y - dy * wick, dx * (1 + wick * 2), dy * (1 + wick * 2), hair, opacity * 0.58);
-      stroke(x, y, dx, dy, width, opacity);
-    }
-  }
-
-  function scene(ctx, w, h, kind, time, report, focus, opening, alpha, transition) {
-    const t = time,
-      mobile = w < h,
-      unit = min(w, h);
-    const { palette, progress, pair, phase } = transition;
-    const { turn, hover, px, py, hit, age } = focus.input;
-    const mx = px * hover,
-      my = py * hover;
-    const impact = hit * Math.exp(-age * 2.8);
-    const marks = [];
-    const { base, accent } = palette(0, 0);
-    const hair = max(0.65, unit * 0.001);
-    const detail = alpha * (1 - smooth(clamp(progress * 1.32)));
-    function mark(x, y, dx, dy, width, color, brightness, wick = 0.17) {
-      marks.push({ x, y, dx, dy, width, ink: color === accent, opacity: clamp(brightness), wick });
-    }
-    function line(points, color = base, strength = 0.55, width = hair, fill = false) {
-      if (detail < 0.001) return;
-      ctx.globalAlpha = detail * clamp(strength);
-      ctx.beginPath();
-      for (const [x, y] of points) ctx.lineTo(x, y);
-      if (fill) {
-        ctx.fillStyle = color;
-        ctx.fill();
-      } else {
-        ctx.lineWidth = width;
-        ctx.strokeStyle = color;
-        ctx.stroke();
-      }
-    }
-    function curve(fn, segments = 90, color = base, strength = 0.24, width = hair) {
-      if (detail < 0.001) return;
-      const path = [];
-      for (let i = 0; i <= segments; i++) path.push(fn(i / segments));
-      line(path, color, strength, width);
-    }
-    function beacon([x, y], phase, color = accent, scale = 1) {
-      if (detail < 0.001) return;
-      const r = max(3, unit * 0.006) * scale;
-      ctx.globalAlpha = detail;
-      ctx.fillStyle = color;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = hair;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
-      ctx.fill();
-      ctx.globalAlpha = detail * (1 - phase);
-      ctx.beginPath();
-      ctx.arc(x, y, r * (1.8 + phase * 3.6), 0, TAU);
-      ctx.stroke();
-    }
-
-    function intro() {
-      const tilt = -0.34 * (mobile ? 0.54 : 1) + 0.045 * sin(t * 0.32) + my * 0.34;
-      const angle = t * 0.085 + 0.65 + turn + mx * 0.45;
-      // Keep the seam of the ring at the right edge when it unfolds,
-      // even if the user turned the ring before scrolling.
-      if (!progress) focus.alignment = null;
-      else if (focus.alignment === null) focus.alignment = Math.round(wrap(-angle / TAU) * bars.length);
-      for (let slot = 0; slot < bars.length; slot++) {
-        const i = (slot + (focus.alignment ?? 0)) % bars.length;
-        const u = i / bars.length,
-          a = u * TAU + angle;
-        const z = cos(a * 2 + t * 0.22 + 0.2);
-        const k = 1 / (1 - z * 0.14);
-        const bend = (1 + 0.11 * cos(3 * a + t * 0.17)) * k * opening;
-        const X = cos(a) * w * 0.61 * bend,
-          Y = sin(a) * h * 0.41 * bend;
-        const x = X * cos(tilt) - Y * sin(tilt),
-          y = Y * cos(tilt) + X * sin(tilt);
-        const near = hover * clamp(1 - Math.hypot(x / w - px, y / h - py) * 4);
-        const size = (0.07 + 0.2 * volume[i]) * unit * k * (1 + 0.65 * near + impact * 0.44);
-        const dir = a + tilt + sin(a * 2 + t * 0.28) * 0.65;
-        const dx = cos(dir) * size,
-          dy = sin(dir) * size;
-        const width = (Math.hypot(sin(a) * w * 0.61, cos(a) * h * 0.41) * TAU * k) / bars.length;
-        const lit = pulse(u - 0.75, 0.118) > 0.09 || pulse(u - 0.23, 0.048) > 0.18 || near > 0.3;
-        const opacity = (lit ? 1.2 : 0.76) * (0.68 + 0.32 * z);
-        mark(x, y, dx * 0.72, dy * 0.72, width * 0.68, lit ? accent : base, opacity, 0.32);
-        line(
-          [
-            [x - dx * 0.28, y - dy * 0.28],
-            [x - dx * 0.22, y - dy * 0.22],
-          ],
-          base,
-          opacity * 0.48,
-          width * 0.5,
-        );
-      }
-    }
-    function winner() {
-      const { rows, low, range } = focus.series;
-      const span = w * 1.14,
-        pitch = span / (rows.length - 1);
-      for (const side of [-1, 1]) {
-        const pos = (u, value) => {
-          const phase = TAU * u + t * 0.52;
-          const height = (value - low) / range;
-          return [(u - 0.5) * span, h * (side * (0.34 + 0.045 * sin(phase)) + (0.5 - height) * 0.185)];
-        };
-        for (let i = 0; i < 6; i++) curve((u) => pos(u, low + (range * i) / 5), 84, base, 0.12);
-        const path = [];
-        rows.forEach(([o, hi, lo, close], i) => {
-          const u = i / (rows.length - 1),
-            glow = pulse(u - t * 0.11, 0.24);
-          const color = close >= o ? accent : base;
-          const [x, y] = pos(u, o),
-            end = pos(u, close);
-          const selected = i === focus.day;
-          const vis = selected ? 1 : 0.48 + 0.33 * glow;
-          if (selected) {
-            line([pos(u, low), pos(u, low + range)], accent, 0.84, hair * 1.55);
-            beacon(end, wrap(t * 0.92), accent, 1.35);
-          }
-          line([pos(u, hi), pos(u, lo)], color, vis, 1.1 * hair);
-          mark(
-            x,
-            y,
-            0,
-            (Math.sign(end[1] - y) || 1) * max(2, abs(end[1] - y)),
-            pitch * (selected ? 0.84 : 0.6),
-            selected ? accent : color,
-            vis,
-            0,
-          );
-          path.push(end);
-          if (i % 4 === 0) line([pos(u, low), pos(u, low + range)], base, 0.16);
-        });
-        line(path, base, 0.32);
-        if (focus.day !== null) continue;
-        const head = wrap(0.11 * t) * (rows.length - 1),
-          i = Math.floor(head);
-        beacon(
-          pos(head / (rows.length - 1), rows[i][3] + (rows[i + 1][3] - rows[i][3]) * (head - i)),
-          wrap(t),
-        );
-      }
-    }
-
-    function ranking() {
-      // Five independent depth lanes. Inspecting a row pushes that lane forward.
-      for (let j = 0; j < 5; j++) {
-        const weight = focus.lanes[j];
-        const trade = report.ranked[j],
-          rows = pools[trade.symbol].candles;
-        const length = trade.end - trade.start;
-        for (const sign of [-1, 1]) {
-          const point = (u) => {
-            if (mobile) {
-              const x = (u - 0.5) * w * 1.05;
-              return [x, sign * h * (0.305 + j * 0.027 + 0.032 * sin(t * 0.49 + u * 3 + j * 0.38))];
-            }
-            const z = 1 / (1.62 - u);
-            return [
-              sign * w * (0.122 + 0.298 * z),
-              h * ((j - 2) * 0.145 * z + 0.07 + 0.045 * sin(t * 0.54 + u * 3 + j * 0.55)),
-            ];
-          };
-          curve(point, 60, base, 0.32);
-          for (let i = 0; i < 64; i++) {
-            const u = wrap((i + t * 2 + turn * 3) / 64),
-              [x, y] = point(u);
-            const d = rows[trade.start + Math.round(u * length)];
-            const size =
-              (mobile ? w * 0.54 : h) * (0.009 + min(0.11, abs(d[3] / d[0] - 1) * 0.41)) * (0.7 + u);
-            const bright =
-              pulse(u - t * 0.195, 0.16) + hover * clamp(1 - 6 * Math.hypot(px - x / w, py - y / h));
-            mark(
-              x,
-              y,
-              sign * size * 0.33,
-              -size * (1 + weight * 0.32),
-              mobile ? w * 0.009 : max(1, w * 0.0036 * (0.4 + u * u * 3)),
-              weight > 0.35 ? accent : base,
-              (0.25 + 0.65 * weight + bright * 0.38) * clamp(u * 6),
-            );
-          }
-          if (weight > 0.6) beacon(point(wrap(t * 0.195)), wrap(t));
-        }
-      }
-    }
-
-    function burst() {
-      const rows = pools[report.best.symbol].candles;
-      const days = report.best.end - report.best.start;
-      // An expanding shock front built from the winning period's returns.
-      for (let level = 0; level < 3; level++) {
-        const z = wrap(t * 0.108 + level / 3 + turn * 0.09),
-          r = 0.236 + z * z * 0.47 + impact * 0.115;
-        const fade = sin(z * PI);
-        const N = days * 6;
-        for (let i = 0; i < N; i++) {
-          const a = (TAU * i) / N + t * 0.028 + turn + mx * 0.45,
-            u = cos(a) * w * (mobile ? 1.42 : 1.13),
-            v = sin(a) * h;
-          const j = report.best.start + (i % days);
-          const gain = abs(rows[j + 1][3] / rows[j][3] - 1);
-          const size =
-            (0.018 + min(0.23, gain * 0.47)) *
-            (0.5 + z) *
-            (1 + hover * 1.28 * pulse((a - Math.atan2(py, px)) / TAU, 0.135));
-          const p = r + 0.012 * sin(a * 6 + t);
-          mark(
-            u * p,
-            v * p,
-            u * size,
-            v * size,
-            max(1, unit * 0.012 * z),
-            accent,
-            fade * (0.55 + 0.45 * Number(i % 3 === 0)),
-          );
-        }
-      }
-    }
-    function venues() {
-      // Parallel strands converge on each venue. More volume carries more strands.
-      report.venues.forEach(([, amount], j) => {
-        const highlighted = focus.venue === j;
-        const count = 5 + Math.round((25 * amount) / report.volume);
-        for (const side of [-1, 1]) {
-          for (let i = 0; i < count; i++) {
-            const phase = i / (count - 1);
-            const point = (u) =>
-              mobile
-                ? [
-                    w *
-                      ((j - 1) * (0.19 + 0.25 * u) +
-                        0.16 * sin(4 * u + phase * 2 + t * 0.48 + j) +
-                        (phase - 0.5) * u * 0.28),
-                    side * (min(h * 0.29, max(156, h * 0.207)) + h * 0.39 * u),
-                  ]
-                : [
-                    side * (min(w * 0.44, 300) + w * 0.45 * u),
-                    h *
-                      (0.06 +
-                        (j - 1) * (0.08 + 0.32 * u) +
-                        u * (0.13 * sin(u * 5 + phase * 2 + t * 0.48 + j) + (phase - 0.5) * 0.27)),
-                  ];
-            const color = highlighted ? accent : base;
-            curve(point, 52, color, highlighted ? 0.38 : 0.19, max(0.9, hair));
-            const pos = wrap(phase * 2.23 - t * (0.138 + 0.045 * sin(i)) + turn * 0.15);
-            const dash = max(0, pos - 0.048);
-            const start = point(dash),
-              end = point(pos);
-            mark(
-              start[0],
-              start[1],
-              end[0] - start[0],
-              end[1] - start[1],
-              unit * (highlighted ? 0.006 : 0.003),
-              color,
-              highlighted ? 0.94 : 0.52,
-              0,
-            );
-            if (i % 5 === 0) beacon(point(pos), wrap(t + phase), color, 0.65);
-          }
-        }
+  // The camera moves around the same OHLC prisms as the wallet screen.
+  // Keep the full year intact, with the best closed position on the near side.
+  function marketCamera(report, ring) {
+    const { symbol, start, end } = report.top;
+    const series = window.FTHighlights.market(symbol);
+    const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+    const months = series.candles.map((_, i) => {
+      const d = new Date(Date.UTC(2026, 0, i + 1));
+      return d.getUTCDate() === 1 ? month.format(d) : '';
+    });
+    const orbit = window.createMarketOrbit(series, [], months, '"ABC Schengen A", sans-serif', ring, null);
+    const rotation = new window.FTThree.THREE.Euler();
+    const center = (-(end + start) * PI) / (ring ? 365 : 136);
+    return (ctx, w, h, t, focus, zoomIn, gallery, opening, opacity, landingArc = null) => {
+      const { turn, hover, px, py, hit, age } = focus.input;
+      const thin = w < h;
+      const baseScale = orbit.lens(w, h);
+      const drift = sin(0.26 * t) * 0.26 + hover * px * 0.44;
+      const pitch = (ring ? (thin ? 0.78 : 0.64) : 1.412) + 0.044 * sin(0.34 * t) + hover * py * 0.18;
+      const roll = (ring ? (thin ? 0.12 : 0.21) : -0.066) + 0.062 * sin(0.28 * t);
+      rotation.set(
+        pitch - zoomIn * 0.064 + gallery * 0.04,
+        center + turn + drift * (1 - 0.7 * zoomIn) + 0.12 * zoomIn,
+        roll - zoomIn * 0.28 + gallery * 0.04,
+        'ZXY',
+      );
+      orbit.view.setFromEuler(rotation);
+      const size = ring
+        ? thin
+          ? min(w * 0.84, h * 0.452)
+          : min(w * 0.492, h * 0.643)
+        : thin
+          ? min(w * 0.79, h * 0.35)
+          : min(w * 0.456, h * 0.474);
+      const zoom =
+        (size / baseScale) *
+        (1 + sin(0.36 * t) * 0.032 + hit * 0.09 * Math.exp(-age * 3)) *
+        (1 + zoomIn * (ring ? (thin ? 0.21 : 0.52) : 0.2) + gallery * 0.05) *
+        (1.28 - 0.28 * opening);
+      if (landingArc) landingArc.yaw = rotation.y;
+      const over = zoomIn > 0.75 && focus.day != null ? start + focus.day : -1;
+      ctx.save();
+      ctx.translate(-w / 2, -h / 2);
+      orbit.draw(ctx, w, h, {
+        zoom,
+        launch: opening < 1 ? { progress: opening, span: focus.scanWidth, y: focus.scanY } : null,
+        landingArc,
+        panX: ring ? -0.06 * zoomIn : 0,
+        panY: ring
+          ? thin
+            ? 0.006 + zoomIn * 0.017
+            : -0.065 - 0.227 * zoomIn
+          : (thin ? -0.035 : -0.092) - zoomIn * 0.084,
+        flat: 0,
+        from: start,
+        to: end,
+        head: end,
+        over,
+        story: true,
+        opacity: opacity * (1 - 0.49 * gallery) * (thin ? 0.9 : 1),
       });
-    }
-
-    function token() {
-      // Three offset tapes follow the recurring Solana mark.
-      for (let j = -1; j <= 1; j++) {
-        const dir = j === 0 ? -1 : 1;
-        const cy = j * h * (0.283 + my * 0.08),
-          skew = unit * (0.17 + mx * 0.17 + sin(turn) * 0.086) * dir;
-        const lift = h * (j === 0 ? (mobile ? 0.108 : 0.139) : 0.164) * (1 + 0.095 * sin(t * 0.71 + j));
-        const n = mobile ? 54 : 122;
-        for (let i = 0; i < n; i++) {
-          const u = i / (n - 1),
-            x = (u - 0.5) * w * 0.88 - skew * 0.5;
-          const near = hover * clamp(1 - 5 * abs(u - 0.5 - px));
-          const y =
-            cy +
-            lift * 0.5 +
-            h *
-              ((j === 0 ? 0.012 : 0.026) * sin(u * 5 + t * 0.5 + turn * dir) +
-                near * 0.027 * dir +
-                impact * 0.039 * sin(u * 12 - age * 11));
-          const wave = max(near, pulse(u - dir * (t * 0.16 + turn * 0.17) - j * 0.15, 0.25));
-          const len = 0.86 + 0.23 * vol(i * 2 + j) + wave * 0.21;
-          const color = wave > 0.22 || i % 19 === 0 ? accent : base;
-          mark(
-            x,
-            y,
-            skew * len,
-            -lift * len,
-            (w * (j === 0 ? 0.35 : 0.52)) / n,
-            color,
-            (j === 0 ? 0.32 : 1) * (0.34 + 0.49 * wave + 0.2 * vol(i * 2)),
-          );
-        }
-      }
-    }
-
-    function volumeField() {
-      // Rows of SOL pool volume move from the horizon past the camera.
-      const count = mobile ? 37 : 55;
-      const travel = t * 0.46 + turn * 0.74;
-      for (const sign of [-1, 1]) {
-        for (let layer = 0; layer < 9; layer++) {
-          const z = (layer + wrap(travel)) / 9,
-            p = 0.17 + 0.86 * z * z;
-          const y = h * sign * ((mobile ? 0.117 : 0.173) + 0.385 * p);
-          const dx = (w * (0.28 + p)) / count;
-          const fade = sin(PI * z);
-          const row = Math.floor(travel) - layer;
-          for (let i = 0; i < count; i++) {
-            const x = (i - count / 2 + sin(t * 0.37) * 6) * dx;
-            const v = vol(i + row * 17 + (sign + 1) * 50);
-            const dist = abs(x / w - px);
-            const near = hover * clamp(1 - 5.5 * dist) ** 2;
-            const crest = impact * clamp(1 - 9 * abs(dist - age * 0.68));
-            const high = h * p * (0.024 + 0.22 * v + near * 0.09 + crest * 0.14);
-            const glow = max(near, crest, pulse(i / count + t * 0.1 + row * 0.07, 0.25));
-            mark(
-              x,
-              y,
-              0,
-              -sign * high,
-              dx * 0.69,
-              glow > 0.24 ? accent : base,
-              fade * (0.34 + 0.6 * glow + 0.19 * v),
-            );
-          }
-        }
-      }
-    }
-
-    function style() {
-      // Each position traces its holding time on the hourglass.
-      for (const trade of report.lots) {
-        const a = (TAU * trade.start) / 365;
-        const span = trade.end - trade.start;
-        const point = (u) => {
-          const y = (u - 0.5) * 1.16;
-          const theta = a + t * 0.24 + turn + mx * 0.75 + y * (2.1 + my * 4 + impact * 2);
-          const radius = 0.048 + 1.55 * y * y;
-          const z = 1 / (1 - radius * 0.65 * cos(theta));
-          return [w * radius * sin(theta) * z, h * y * z];
-        };
-        const c = span >= 30 ? accent : base;
-        curve(point, 100, c, 0.115);
-        const pos = wrap(t / (4 + span * 0.18) + trade.end / 365);
-        for (let i = 0; i < 72; i++) {
-          const u = i / 72;
-          const s = pulse(u - pos, 0.14);
-          const [x, y] = point(u),
-            [X, Y] = point(u + 0.009);
-          const depth = clamp(abs(u - 0.5) * 2.5);
-          mark(
-            x,
-            y,
-            X - x,
-            Y - y,
-            unit * (0.0013 + depth * (0.003 + s * 0.009)),
-            c,
-            0.14 + depth * (0.39 + 0.45 * s),
-            0,
-          );
-        }
-        beacon(point(pos), wrap(t + a), c, 0.78 * clamp(abs(pos - 0.5) * 2.8));
-      }
-    }
-    function crates() {
-      // Exploded wireframes: the lid travels on its local vertical axis.
-      for (const side of [-1, 1]) {
-        const phi = t * 0.28 + 0.64 * side + turn + mx * 0.84,
-          tilt = 0.46 + 0.16 * sin(0.45 * t + side) + my * 0.45;
-        const R = unit * (mobile ? 0.166 : 0.15);
-        const x0 = side * w * (mobile ? 0.235 : 0.397),
-          y0 = -side * h * (mobile ? 0.264 : 0.049);
-        const gap =
-          0.1 +
-          (0.5 + 0.5 * sin(t * 0.94 + side)) * 0.66 +
-          focus.lids[side === 1 ? 1 : 0] * 0.61 +
-          (px * side > 0 ? 0.26 * hover : 0);
-        const vertex = ([x, y, z]) => {
-          const X = x * cos(phi) + z * sin(phi),
-            Z = z * cos(phi) - x * sin(phi);
-          const k = R / (1 - (Z * cos(tilt) - y * sin(tilt)) * 0.1);
-          return [x0 + X * k, y0 + (y * cos(tilt) + Z * sin(tilt)) * k];
-        };
-        function slice(y, start, height, lit) {
-          const square = [
-            [-1, y, -1],
-            [1, y, -1],
-            [1, y, 1],
-            [-1, y, 1],
-            [-1, y, -1],
-          ].map(vertex);
-          line(square, lit ? accent : base, lit ? 0.92 : 0.26, lit ? hair * 1.8 : hair);
-          if (height)
-            for (let j = 0; j < 4; j++) {
-              const a = square[j],
-                b = square[j + 1];
-              const point = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-              for (let k = 0; k < 32; k++) {
-                const p = point(k / 32),
-                  q = point((k + 0.56) / 32);
-                const dy = R * height;
-                const bright = pulse(k / 32 - t * 0.15, 0.16);
-                line(
-                  [p, q, [q[0], q[1] + dy], [p[0], p[1] + dy]],
-                  lit ? accent : base,
-                  (start ? 0.24 : 0.06) + bright * 0.35,
-                  1,
-                  true,
-                );
-              }
-            }
-          return square;
-        }
-        const top = slice(-0.86 - gap, true, 0.17, true),
-          rim = slice(-0.63, false, 0, false);
-        const floor = slice(0.91, false, 0, true);
-        for (let i = 0; i < 4; i++) {
-          line([top[i], rim[i]], accent, 0.32);
-          line([rim[i], floor[i]], base, 0.69);
-          beacon(top[i], wrap(t * 0.48 + i * 0.25), accent, 0.65);
-        }
-        for (let j = 0; j <= 12; j++)
-          slice(-0.63 + (1.54 * j) / 12, false, 0, j === Math.floor(wrap(t * 0.33) * 13));
-        for (let i = 0; i < 4; i++)
-          for (let k = 1; k < 26; k++) {
-            const edge = (p) => [0, 1].map((n) => p[i][n] + ((p[i + 1][n] - p[i][n]) * k) / 26);
-            const [x, y] = edge(rim),
-              [X, Y] = edge(floor);
-            mark(
-              x,
-              y,
-              X - x,
-              Y - y,
-              k % 5 === 0 ? hair * 2 : hair,
-              focus.crate === side ? accent : base,
-              0.26,
-              0,
-            );
-          }
-      }
-    }
-    function stops() {
-      // Two points on the same rotating graticule, joined by an elevated route.
-      const rad = PI / 180,
-        meridian = 63 + 16 * sin(t * 0.28) - turn / rad - mx * 32;
-      const tilt = 33 * rad + my * 0.7;
-      function xyz(lat, lon) {
-        const phi = lat * rad,
-          theta = (lon - meridian) * rad;
-        return [cos(phi) * sin(theta), sin(phi), cos(phi) * cos(theta)];
-      }
-      function project([x, y, z]) {
-        const depth = y * sin(tilt) + z * cos(tilt);
-        const k = (mobile ? min(w * 0.54, h * 0.29) : min(w * 0.489, h * 0.79)) / (1 - 0.16 * depth);
-        return [k * x, h * (mobile ? -0.171 : 0.32) - k * (y * cos(tilt) - z * sin(tilt))];
-      }
-      for (let lat = -80; lat <= 80; lat += 5) {
-        if (lat % 20) curve((u) => project(xyz(lat, 360 * u)), 96, base, 0.135);
-        else {
-          let [x, y] = project(xyz(lat, 0));
-          for (let i = 1; i <= 84; i++) {
-            const [X, Y] = project(xyz(lat, (360 * i) / 84));
-            mark(x, y, X - x, Y - y, hair, base, 0.36, 0);
-            x = X;
-            y = Y;
-          }
-        }
-      }
-      for (let lon = 0; lon < 360; lon += 6)
-        curve((u) => project(xyz(u * 180 - 90, lon)), 60, base, lon % 30 ? 0.135 : 0.34);
-      const london = xyz(51.51, -0.13),
-        seoul = xyz(37.57, 126.98);
-      const route = (u) => {
-        const p = seoul.map((v, i) => v + (london[i] - v) * u);
-        const r = (1 + 0.24 * sin(u * PI)) / Math.hypot(...p);
-        return project(p.map((v) => v * r));
-      };
-      curve(route, 80, accent, 1, hair * 3);
-      for (let i = 0; i < 2; i++) beacon(route(i), wrap(t * 0.7 + i * 0.5), accent, 1.62);
-      const lead = wrap(t * 0.19 + 0.5);
-      for (let i = 0; i < 18; i++) {
-        const offset = wrap(lead - i * 0.007);
-        line([route(offset), route(min(1, offset + 0.003))], base, 1 - i / 18, hair * 6);
-      }
-    }
-    function rank() {
-      // Two vertical scales rush past, then settle on the highlighted rank.
-      const n = 64,
-        height = h / n;
-      const focusY = h * mix(0.06 * sin(t * 0.58) - 0.19, py, hover);
-      const speed = t * 3 + turn * 6;
-      for (const side of [-1, 1]) {
-        for (let i = -n; i < n; i++) {
-          const y = (i + wrap(speed)) * height;
-          const step = i - Math.floor(speed);
-          const lane = abs(y - focusY) / h;
-          const size = (step % 5 === 0 ? 0.175 : 0.07) + 0.033 * vol(step) + 0.085 * pulse(lane, 0.12);
-          const x = side * w * (0.48 + 0.06 * sin((y * 6) / h + t * 0.42));
-          const dy = -size * h * 0.44;
-          const width = height * (step % 5 === 0 ? 0.74 : 0.31);
-          mark(x, y, -side * size * w, dy, width, base, 0.32 + 0.6 * pulse(lane, 0.3));
-        }
-        const x = side * w * (mobile ? 0.382 : 0.358);
-        line(
-          [
-            [x, -0.54 * h],
-            [x, 0.54 * h],
-          ],
-          base,
-          0.2,
-        );
-        line(
-          [
-            [side * w * 0.55, focusY],
-            [x, focusY],
-            [x - side * unit * 0.09, focusY - unit * 0.06],
-          ],
-          base,
-          1,
-          hair * 2,
-        );
-        beacon([x, focusY], wrap(t * 0.6), accent, 1.35);
-      }
-    }
-    function recap() {
-      // A second winding closes the opening orbit around the recap table.
-      const N = 660;
-      const path = (a, off = 0) => {
-        const knot = 3 * a + t * 0.31;
-        const z = sin(knot);
-        const k = (1 + 0.124 * cos(knot)) / (1 - 0.075 * z);
-        const theta = 2 * a + turn * 0.5 + my * 0.54;
-        const rx = (mobile ? 0.575 : 0.487) * w;
-        const ry = h * (mobile ? 0.39 : 0.426);
-        return [
-          rx * k * cos(theta) + off * cos(theta + 0.72 * z),
-          ry * k * sin(theta) + off * sin(theta + 0.72 * z),
-          z,
-        ];
-      };
-      for (const off of [-0.019, 0, 0.103]) curve((u) => path(u * TAU, unit * off), 220, base, 0.2);
-      for (let i = 0; i < N; i++) {
-        const u = wrap(i / N + t * 0.009 + turn * 0.145 + mx * 0.12);
-        const [x, y, z] = path(u * TAU);
-        const near = hover * clamp(1 - 6 * Math.hypot(px - x / w, py - y / h));
-        const l = unit * (0.029 + vol(i) * 0.101) * (1 + near * 0.64 + impact * 0.41);
-        const [X, Y] = path(u * TAU, l);
-        const lit = pulse(u - 0.07 * t, 0.16) > 0.09 || pulse(u - 0.07 * t - 0.5, 0.09) > 0.12;
-        mark(
-          x,
-          y,
-          X - x,
-          Y - y,
-          (0.005 + z * 0.003) * unit,
-          lit || near > 0.3 ? accent : base,
-          0.52 + 0.29 * z,
-        );
-      }
-    }
-    const draw = {
-      intro,
-      winner,
-      ranking,
-      return: burst,
-      venues,
-      token,
-      volume: volumeField,
-      style,
-      crates,
-      stops,
-      rank,
-      recap,
+      ctx.restore();
     };
+  }
 
-    draw[kind]();
-    // Match the order along each ribbon, instead of connecting the end of
-    // one row to the start of the next. All permutations are stable over time.
-    if (progress) {
-      function weave(rows, cols) {
-        const initial = marks.slice();
-        for (let j = 0; j < rows; j++)
-          for (let i = 0; i < cols; i++) marks[i * rows + j] = initial[j * cols + i];
+  // Reframe the actual landing chart. Each shot retains the same daily candles,
+  // date ticks, volume track and price scale, including in the exported image.
+  const chartChapters = ['venues'];
+  function chartShots(report) {
+    const orbits = new Map();
+    const rotation = new window.FTThree.THREE.Euler();
+    const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+    const venues = report.venues.map(([name]) => report.ranked.find((trade) => trade.venue === name));
+    function get(symbol) {
+      const key = symbol;
+      if (!orbits.has(key)) {
+        const market = window.FTHighlights.market(symbol);
+        const months = market.candles.map((_, i) => {
+          const d = new Date(Date.UTC(2026, 0, 1 + i));
+          return d.getUTCDate() === 1 ? month.format(d) : '';
+        });
+        orbits.set(
+          key,
+          window.createMarketOrbit(market, [], months, '"ABC Schengen A",sans-serif', true, null),
+        );
       }
-      if (kind === 'return') weave(3, marks.length / 3);
-      if (kind === 'style') weave(report.lots.length, 72);
-      if (kind === 'volume' && pair === 'volume') {
-        const n = mobile ? 37 : 55;
-        for (let row = 0; row < 3; row++) {
-          const offset = row * 6 * n;
-          const field = marks.slice(offset, offset + 6 * n);
-          for (let i = 0; i < n; i++)
-            for (let j = 0; j < 6; j++) marks[offset + i * 6 + j] = field[j * n + i];
-        }
-      }
-      if (kind === 'stops' && pair === 'stops') weave(9, 84);
-      if (kind === 'winner' && pair === 'winner') {
-        const middle = marks.length / 2;
-        const upper = marks.splice(0, middle);
-        marks.reverse();
-        marks.push(...upper);
-      }
+      return orbits.get(key);
+    }
+    return (ctx, w, h, kind, t, focus, opacity = 1, landingArc = null) => {
+      const { turn, hover, px, py, hit, age } = focus.input;
+      const thin = w < h,
+        phi = t * 0.24;
+      const trade = venues[focus.venue];
+      const pitch = 1.31 + 0.12 * sin(phi),
+        roll = 0.2 * sin(phi * 0.86);
+      const yaw = 1.27 + focus.venue * 0.31,
+        radius = thin ? min(w * 1.05, h * 0.44) : min(w * 0.457, h * 0.72);
+      const cx = 0,
+        cy = 0.026;
+      const orbit = get(trade.symbol);
+      const mid = (-(trade.start + trade.end) * PI) / 365;
+      const endYaw = turn + yaw + sin(phi) * 0.36 + hover * px * 0.43;
+      const approach = landingArc?.tilt ?? 1;
+      const swivel = Math.atan2(sin(endYaw), cos(endYaw));
+      rotation.set(
+        mix(0.086, pitch + py * hover * 0.26, approach),
+        mid + swivel * approach + (landingArc?.fly ?? 0) * 0.93,
+        mix(-0.114, roll, approach) + (landingArc?.fly ?? 0) * 0.38,
+        'ZXY',
+      );
+      if (landingArc) landingArc.yaw = rotation.y;
+      orbit.view.setFromEuler(rotation);
+      ctx.save();
+      ctx.translate(-w / 2, -h / 2);
+      orbit.draw(ctx, w, h, {
+        landingArc,
+        zoom:
+          (radius / orbit.lens(w, h)) *
+          (landingArc?.size ?? 1) *
+          (1 + 0.044 * sin(t * 0.38) + 0.1 * hit * Math.exp(-age * 2.3)),
+        from: trade.start,
+        to: trade.end,
+        head: trade.end,
+        over: -1,
+        flat: 0,
+        panX: cx,
+        panY: cy - (landingArc ? (w < h ? 0.068 : 0.081) * (1 - approach) : 0),
+        story: true,
+        opacity,
+      });
+      ctx.restore();
+    };
+  }
+
+  function scene(ctx, w, h, kind, time, report, focus, alpha) {
+    if (chartChapters.includes(kind)) focus.shots(ctx, w, h, kind, time, focus, alpha);
+    else if (focus.studio) focus.studio.draw(ctx, w, h, kind, time, focus);
+    else {
+      const charts = window.FTPlates;
+      if (kind === 'rank') charts.standings(ctx, w, h, report.season, focus.input, time, 10, true, true);
+      if (kind === 'return') charts.inside(ctx, w, h, charts.data(report), focus.input, time, 10, true, true);
+      if (kind === 'volume') charts.volume(ctx, w, h, charts.data(report), focus.input, time, 10, true, true);
       if (kind === 'ranking') {
-        const rows = marks.slice();
-        for (let i = 0; i < 5; i++) {
-          for (let side = 0; side < 2; side++) {
-            for (let j = 0; j < 64; j++) marks[side * 320 + j * 5 + i] = rows[i * 128 + side * 64 + j];
-          }
-        }
+        ctx.save();
+        ctx.translate(278, -406);
+        charts.ledger(ctx, 412, 356, charts.data(report), focus.input, time, 10, focus.lanes, [], true);
+        ctx.restore();
       }
     }
-    paintTape(ctx, marks, w, h, progress, pair, phase, t, palette, alpha, hair);
+  }
+
+  const glide = (a, b, t) => smooth(clamp((t - a) / (b - a)));
+  // The backdrop and both pieces of chrome sample exactly the same exposure.
+  // The text and button ink switch independently, retaining full contrast.
+  function toolbarColors(stage) {
+    return (a, b, exposure, paper = null) => {
+      const theme = exposure < 0.5 ? a : b;
+      if (stage.hasAttribute('data-plate') !== (paper !== null))
+        stage.toggleAttribute('data-plate', paper !== null);
+      if (stage.dataset.top !== theme) stage.dataset.top = theme;
+      if (stage.dataset.bottom !== theme) stage.dataset.bottom = theme;
+      const tint =
+        paper ??
+        (a !== b && exposure > 0 && exposure < 1
+          ? 'color-mix(in srgb, ' +
+            tones[a].paper +
+            ', ' +
+            tones[b].paper +
+            ' ' +
+            (exposure * 100).toFixed(2) +
+            '%)'
+          : '');
+      if (stage.style.getPropertyValue('--transition-paper') !== tint)
+        stage.style.setProperty('--transition-paper', tint);
+    };
+  }
+
+  // Grow the lime paper outward from the actual silhouette of the ruler.
+  // Invert only the part outside the annulus in one pass. No second chart,
+  // full-frame texture, or per-candle gradient needs to be composited.
+  function drawRank(ctx, w, h, toolbars, amount, fold, paint) {
+    const dark = amount === 0;
+    toolbars('night', 'lime', glide(0.21, 0.45, amount));
+    ctx.fillStyle = dark ? tones.night.paper : tones.lime.paper;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    fold.ink = dark ? '#a3e427' : '#10120e';
+    paint();
+    if (dark || amount === 1) return;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'difference';
+    ctx.fillStyle = '#b3f635';
+    ctx.beginPath();
+    ctx.rect(-w / 2, -h / 2, w, h);
+    const outer = 1 + amount * max(3, (2.5 * w) / h, (2.5 * h) / w);
+    for (const scale of [outer, 1 - amount]) {
+      for (let k = 0; k < 120; k++) {
+        const [x, y] = fold.outline((k * TAU) / 120);
+        if (k) ctx.lineTo(x * scale, y * scale);
+        else ctx.moveTo(x * scale, y * scale);
+      }
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
+
+  function drawStage(ctx, w, h, t, toolbars, report, focus, camera, from, to, phase, opening, inputs, i, j) {
+    const first = tone(from),
+      second = tone(to);
+    const marketKind = (kind) => kind === 'intro' || kind === 'winner' || kind === 'recap';
+    const charts = window.FTPlates,
+      studio = focus.studio,
+      book = studio.book;
+    const paper = (key) => {
+      toolbars(key, key, 0);
+      ctx.fillStyle = tones[key].paper;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+    };
+    const multiplier = (amount = 1) => {
+      const sheet = charts.leverage(ctx, w, h, report.peakLeverage, focus.counter, amount);
+      toolbars('night', 'grey', amount > 0.47 ? 1 : 0, sheet);
+    };
+    const shot = (kind, index) => {
+      if (kind === 'leverage') return multiplier();
+      focus.input = inputs[index];
+      if (marketKind(kind))
+        camera(ctx, w, h, t, focus, Number(kind === 'winner'), Number(kind === 'recap'), opening, 1);
+      else scene(ctx, w, h, kind, t, report, focus, 1);
+    };
+    if (phase === 0 || phase === 1) {
+      if ((phase ? to : from) !== 'leverage') paper(phase ? second : first);
+      if (phase) shot(to, j);
+      else shot(from, i);
+      return;
+    }
+    if (first === second && !(from === 'rhythm' && to === 'leverage' && phase >= 0.37)) paper(first);
+    if (marketKind(from) && marketKind(to)) {
+      const q = smooth(phase);
+      const level = (kind) => mix(Number(from === kind), Number(to === kind), q);
+      const model = {};
+      for (const key of Object.keys(inputs[i])) model[key] = mix(inputs[i][key], inputs[j][key], q);
+      focus.input = model;
+      camera(ctx, w, h, t, focus, level('winner'), level('recap'), opening, 1);
+      return;
+    }
+    if (from === 'winner' && to === 'ranking') {
+      // Pull the unselected days back to the ends of the winning trade.
+      // The exact same 41 closes become the top band of the comparison.
+      const source = { crop: glide(0.017, 0.41, phase), split: phase >= 0.26 };
+      focus.input = inputs[i];
+      camera(
+        ctx,
+        w,
+        h,
+        t,
+        focus,
+        1 - 0.28 * glide(0, 0.51, phase),
+        0,
+        opening,
+        source.crop < 1 ? 1 : 0,
+        source,
+      );
+      if (!source.split) return;
+      const flight = { source, amount: 1 - glide(0.26, 0.73, phase), unfold: glide(0.29, 0.964, phase) };
+      charts.ledger(ctx, w, h, book, inputs[j], t, 10, focus.lanes, studio.tradeAreas, false, flight);
+      return;
+    }
+    if (from === 'ranking' && to === 'return' && book.bestBand >= 0) {
+      // Drive the entire zoom from the highlighted trade's original coordinates.
+      const flight = {
+        focus: glide(0.01, 0.195, phase),
+        push: glide(0.075, 0.69, phase),
+        amount: 1 - glide(0.195, 0.92, phase),
+        wallInput: inputs[j],
+        mute: phase < 0.78,
+      };
+      charts.ledger(ctx, w, h, book, inputs[i], t, 10, focus.lanes, studio.tradeAreas, false, flight);
+      return;
+    }
+    if (from === 'return' && to === 'venues') {
+      // Bend the price wall down to the selected venue arc. Only then
+      // unroll its neighboring days and turn the whole calendar overhead.
+      const flight = {
+        tilt: glide(0.34, 0.98, phase),
+        size: mix(w < h ? 0.705 : 1.025, 1, glide(0.67, 0.976, phase)),
+        amount: glide(0.035, 0.575, phase),
+        crop: 1 - glide(0.422, 0.953, phase),
+        split: phase < 0.575,
+        toVenue: true,
+        mute: phase > 0.135,
+      };
+      focus.input = inputs[j];
+      focus.shots(ctx, w, h, to, t, focus, flight.crop < 1 ? 1 : 0, flight);
+      if (flight.split) charts.inside(ctx, w, h, book, inputs[i], t, 10, false, false, flight);
+      return;
+    }
+    // Carry the camera through the ring. The metal mark stays in one piece.
+    if (
+      ((from === 'venues' && to === 'token') || (from === 'token' && to === 'volume')) &&
+      studio.canDrawToken()
+    ) {
+      const reverse = from === 'token';
+      const q = reverse ? 1 - phase : phase;
+      const bridge = { q, reverse };
+      const exposure = glide(0.422, 0.713, q);
+      toolbars('night', 'grey', exposure);
+      const l = Math.round(8 + 212 * exposure);
+      ctx.fillStyle =
+        'rgb(' + l + ',' + Math.round(9 + 211 * exposure) + ',' + Math.round(8 + 213 * exposure) + ')';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      // Hold the market rim in the frame until the emblem has passed it.
+      const dive = glide(0.113, 0.735, q);
+      if (q < 0.735) {
+        if (reverse) {
+          charts.volume(ctx, w, h, book, { ...inputs[j], bridge: { dive } }, t, 10, false);
+        } else {
+          focus.input = inputs[i];
+          focus.shots(ctx, w, h, from, t, focus, 1 - glide(0.43, 0.735, q), {
+            size: 1 + dive * 1.23,
+            fly: dive,
+          });
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (q > 0.125)
+        studio.draw(ctx, w, h, 'token', t, { ...focus, input: { ...inputs[reverse ? i : j], bridge } });
+      return;
+    }
+    if (
+      from === 'volume' &&
+      to === 'style' &&
+      studio.portraitScan(ctx, w, h, t, focus, phase, inputs[i], inputs[j])
+    )
+      return;
+    if (from === 'style' && to === 'crates' && studio.passage(ctx, w, h, t, focus, phase, inputs[i], inputs[j]))
+      return;
+    if (from === 'crates' && to === 'rhythm') {
+      studio.unspool(ctx, w, h, t, focus, phase, inputs[i], inputs[j]);
+      return;
+    }
+    if (from === 'rhythm' && to === 'leverage') {
+      if (phase < 0.37) {
+        focus.input = { ...inputs[i], flatten: glide(0.015, 0.37, phase) };
+        scene(ctx, w, h, from, t, report, focus, 1);
+      } else multiplier(glide(0.37, 0.97, phase));
+      return;
+    }
+    if (from === 'leverage' && to === 'rank') {
+      // Keep the plate in view. Its outer edge becomes the lower rim of the
+      // ranking, with the two metrics on opposite sides of the same move.
+      const exit = { phase, season: report.season, input: inputs[j], t };
+      const paperColor = charts.leverage(ctx, w, h, report.peakLeverage, focus.counter, 1, false, exit);
+      toolbars('lime', 'lime', 1, phase < 0.942 ? paperColor : null);
+      return;
+    }
+    if (from === 'rank' && to === 'recap') {
+      if (phase >= 0.55) paper('night');
+      const market = { band: glide(0.55, 0.944, phase) };
+      focus.input = inputs[j];
+      camera(ctx, w, h, t, focus, 0, 1, opening, phase < 0.55 ? 0 : 1, market);
+      if (phase < 0.55) {
+        const fold = {
+          market,
+          travel: glide(0.055, 0.55, phase),
+          band: 1 - glide(0.128, 0.55, phase),
+          mute: phase > 0.18,
+        };
+        drawRank(ctx, w, h, toolbars, 1 - glide(0.16, 0.463, phase), fold, () => {
+          charts.standings(ctx, w, h, report.season, { ...inputs[i], fold }, t, 10, false);
+        });
+      }
+      return;
+    }
+    // Non-adjacent highlight jumps and still-image fallback.
+    const travel = glide(0.056, 0.944, phase);
+    toolbars(first, second, travel);
+    for (const next of [false, true]) {
+      ctx.save();
+      ctx.translate(0, h * ((next ? 1 : 0) - travel));
+      ctx.beginPath();
+      ctx.rect(-w / 2, -h / 2, w, h + 1);
+      ctx.clip();
+      ctx.fillStyle = tones[next ? second : first].paper;
+      ctx.fillRect(-w / 2, -h / 2, w, h + 1);
+      shot(next ? to : from, next ? j : i);
+      ctx.restore();
+    }
+    if (from === 'leverage' || to === 'leverage') {
+      // Each control changes ink as the boundary moves underneath it.
+      const before = from === 'leverage' ? 'grey' : first;
+      const after = to === 'leverage' ? 'grey' : second;
+      const stage = ctx.canvas.parentElement;
+      stage.dataset.top = travel < 0.95 ? before : after;
+      stage.dataset.bottom = travel < 0.065 ? before : after;
+    }
   }
 
   const inputState = () => ({ turn: 0, hover: 0, px: 0, py: 0, hit: 0, age: 0, velocity: 0 });
   function winningSeries({ symbol, start, end }) {
     const rows = pools[symbol].candles.slice(start, end + 1);
     const low = min(...rows.map((row) => row[2]));
-    return { rows, low, range: max(...rows.map((row) => row[1])) - low || 1 };
+    return { rows, low, symbol, start, range: max(...rows.map((row) => row[1])) - low || 1 };
   }
   const initialFocus = (report) => ({
-    alignment: null,
+    shots: chartShots(report),
     series: winningSeries(report.top),
     day: null,
     venue: 0,
-    crate: 0,
-    lids: [0, 0],
     lanes: [1, 0, 0, 0, 0],
     input: inputState(),
   });
 
-  // Scroll carries a single edge between paper colours. Header and controls
-  // pick up the colour at their own edges of the viewport.
-  function paper(ctx, w, h, from, to, phase, t, stage) {
-    const first = tone(from),
-      second = tone(to);
-    const a = tones[first],
-      b = tones[second];
-    const top = phase > 0.93 ? second : first;
-    const bottom = phase > 0.07 ? second : first;
-    if (stage.dataset.top !== top) stage.dataset.top = top;
-    if (stage.dataset.bottom !== bottom) stage.dataset.bottom = bottom;
-    ctx.fillStyle = a.paper;
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    if (first === second || phase <= 0) return () => a;
-    const edge = (x) =>
-      h * (0.5 - phase + sin(PI * phase) * (0.072 * sin((4 * x) / w + t * 0.39) + (0.067 * x) / w));
-    ctx.fillStyle = b.paper;
-    ctx.beginPath();
-    ctx.moveTo(-w / 2, h / 2);
-    for (let i = 0; i <= 56; i++) {
-      const x = w * (i / 56 - 0.5);
-      ctx.lineTo(x, edge(x));
-    }
-    ctx.lineTo(w / 2, h / 2);
-    ctx.fill();
-    return (y, x) => (y > edge(x) ? b : a);
-  }
-
-  function start(canvas, reel, sections, reduced, report, onChapter) {
-    // paper() fills the entire viewport each frame.
+  function start(canvas, reel, sections, reduced, report, onChapter, studio, scanLine) {
+    const camera = marketCamera(
+      report,
+      document.getElementById('ft-market-replay').dataset.geometry !== 'helix',
+    );
     const ctx = canvas.getContext('2d', { alpha: false });
-    const stage = reel.parentElement;
+    const toolbars = toolbarColors(reel.parentElement);
     const focus = initialFocus(report);
+    focus.studio = studio;
+    focus.scanWidth = scanLine.width;
+    focus.scanY = scanLine.top + scanLine.height / 2;
     const plot = pricePlot(reel.querySelector('.trade-trace'), focus.series.rows);
     const controller = new AbortController();
     const { signal } = controller;
@@ -892,6 +498,7 @@ window.FTStoryArt = (() => {
           return;
         }
         target = point(e);
+        if (!drag && e.pointerType === 'mouse') studio.pick(target);
         if (drag && drag.id === e.pointerId) {
           const dx = e.clientX - drag.x,
             dy = e.clientY - drag.y;
@@ -921,12 +528,9 @@ window.FTStoryArt = (() => {
         if (!drag || drag.id !== e.pointerId) return;
         const input = inputs[active];
         if (!drag.turned && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) {
+          studio.pick(point(e), true);
           input.age = 0;
           input.hit = reduced.matches ? 0 : 1;
-          if (stops[active].kind === 'crates') {
-            const side = input.px < 0 ? -1 : 1;
-            focus.crate = focus.crate === side ? 0 : side;
-          }
         }
         if (e.timeStamp - drag.time > 90) input.velocity = 0;
         clearPointer();
@@ -943,12 +547,12 @@ window.FTStoryArt = (() => {
       { signal },
     );
     window.addEventListener('blur', clearPointer, { signal });
-    function advance(input, dt) {
+    function advance(input, dt, pointer) {
       const easing = reduced.matches ? 1 : 1 - Math.exp(-dt * 13);
-      input.hover = mix(input.hover, target ? 1 : 0, easing);
-      if (target) {
-        input.px = mix(input.px, target.px, easing);
-        input.py = mix(input.py, target.py, easing);
+      input.hover = mix(input.hover, pointer ? 1 : 0, easing);
+      if (pointer) {
+        input.px = mix(input.px, pointer.px, easing);
+        input.py = mix(input.py, pointer.py, easing);
       }
       if (reduced.matches) {
         input.velocity = 0;
@@ -960,36 +564,130 @@ window.FTStoryArt = (() => {
       }
       input.age += dt;
     }
-    // Track normal scrolling exactly. A large wheel delta can jump an entire
-    // chapter in a single frame. In that case only, interpolate the missing
-    // frames for the first two titles and their shared graphic together.
-    const openingCopy = sections.slice(0, 2).map((section) => section.firstElementChild);
+    const copy = sections.map((s) => s.firstElementChild);
     let previousScroll = -1,
-      jump = null;
+      travel = null;
+    const jumpDuration = 835;
+    const leverageEnd = window.FTPlates.leverageDuration;
+    focus.counter = 0;
+
+    function interrupt() {
+      if (travel) reel.classList.remove('travelling');
+      travel = null;
+      shortcut = null;
+    }
+
+    // A small deliberate wheel gesture starts one continuous move. The
+    // decaying tail of a trackpad flick must not retrigger it (or stop it).
+    let lastWheel = -Infinity,
+      distance = 0,
+      fired = false,
+      lastDelta = 0;
+    function wheel(e) {
+      if (e.ctrlKey || e.metaKey || !e.deltaY || abs(e.deltaX) > abs(e.deltaY) || !e.cancelable) return;
+      e.preventDefault();
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1);
+      const step = Math.sign(dy);
+      const elapsed = e.timeStamp - lastWheel;
+      // A physical wheel can keep sending constant notches past the landing.
+      const notch = abs(dy) >= 32 && abs(dy - lastDelta) < 0.1;
+      const fresh =
+        elapsed > 105 || dy * lastDelta < 0 || (!travel && (notch || abs(dy) > max(9, abs(lastDelta) * 1.65)));
+      if (fresh) {
+        distance = 0;
+        fired = false;
+      }
+      lastWheel = e.timeStamp;
+      lastDelta = dy;
+      distance += abs(dy);
+      if (distance < 22 || fired) return;
+      fired = true;
+      const current = travel?.to ?? active;
+      if (travel && (travel.dest - travel.origin) * dy > 0) return;
+      const next = max(0, min(stops.length - 1, current + step));
+      if (next !== current) go(current, next);
+    }
+    reel.addEventListener('wheel', wheel, { signal, passive: false });
+    reel.addEventListener('pointerdown', interrupt, { signal, passive: true });
+    // Keep native panning under the finger. A short swipe can commit before
+    // the browser's half-screen snap threshold. No delayed correction.
+    let swipe = null;
+    const passive = { signal, passive: true };
+    reel.addEventListener(
+      'touchstart',
+      (e) => {
+        swipe = e.touches.length === 1 ? { from: active, y: reel.scrollTop } : null;
+      },
+      passive,
+    );
+    reel.addEventListener(
+      'touchcancel',
+      () => {
+        swipe = null;
+      },
+      passive,
+    );
+    reel.addEventListener(
+      'touchend',
+      () => {
+        if (!swipe) return;
+        const { from, y } = swipe;
+        swipe = null;
+        const delta = reel.scrollTop - y;
+        if (abs(delta) < min(76, h * 0.11)) return;
+        const to = from + Math.sign(delta);
+        // A long drag may have already moved past the adjacent stop.
+        if (!stops[to] || (stops[to].top - reel.scrollTop) * delta <= 0) return;
+        go(from, to);
+      },
+      passive,
+    );
     function visualScroll(now) {
-      const raw = reel.scrollTop;
-      const limit = stops[1].top + 0.14 * h;
-      if (reduced.matches || shortcut || previousScroll < 0 || raw > limit || previousScroll > limit)
-        jump = null;
-      else if (!jump && abs(raw - previousScroll) > 0.16 * h) {
-        jump = {
-          from: previousScroll,
-          start: now,
-          duration: min(360, (420 * abs(raw - previousScroll)) / h),
-        };
+      if (travel) {
+        const { origin, dest, start, duration } = travel;
+        const u = reduced.matches ? 1 : clamp((now - start) / duration);
+        // Integrate two short ramps and a long constant-speed dolly. Scene
+        // geometry has its own easing, so avoid doubling the mid-shot speed.
+        const ramp = 0.24,
+          entry = 0.48;
+        const area = 1 - ramp * (1 - entry / 2);
+        const pace =
+          (u -
+            ((1 - entry) * (ramp * ramp - max(0, ramp - u) ** 2)) / (2 * ramp) -
+            max(0, u - 1 + ramp) ** 2 / (2 * ramp)) /
+          area;
+        reel.scrollTop = u === 1 ? dest : mix(origin, dest, pace);
+        if (u === 1) interrupt();
       }
-      let y = raw;
-      if (jump) {
-        const f = clamp((now - jump.start) / jump.duration);
-        y = mix(jump.from, raw, smooth(f));
-        if (f === 1 || abs(raw - y) < 0.5) {
-          jump = null;
-          y = raw;
+      return max(0, reel.scrollTop);
+    }
+    function positionCopy(i, j, phase) {
+      for (let k = 0; k < copy.length; k++) {
+        const visible = k === i || k === j;
+        const node = copy[k];
+        if (!visible) {
+          if (node.style.transform) node.style.transform = '';
+          if (node.style.opacity !== '0') node.style.opacity = '0';
+          continue;
         }
+        const distance = i === j ? 0 : k === i ? phase : 1 - phase;
+        const isRank = stops[k].kind === 'rank';
+        if (!reduced.matches && isRank && stops[i].kind === 'leverage') {
+          // Bring the rank through the cutout once it clears the digits.
+          const reveal = glide(0.549, 0.833, phase);
+          node.style.opacity = String(reveal);
+          node.style.transform = reveal > 0 && reveal < 1 ? 'scale(' + mix(0.78, 1, reveal) + ')' : '';
+          continue;
+        }
+        const reach = stops[i].kind === 'style' && stops[j].kind === 'crates';
+        const opacity = reduced.matches
+          ? Number(distance <= 0.5)
+          : 1 -
+            glide(reach ? 0.018 : 0.075, reach ? (k === i ? 0.201 : 0.277) : isRank ? 0.32 : 0.46, distance);
+        const offset = (k === i ? -1 : 1) * distance * min(114, h * 0.13);
+        node.style.transform = offset && opacity ? 'translate3d(0,' + offset + 'px,0)' : '';
+        node.style.opacity = String(opacity);
       }
-      const shift = jump ? 'translate3d(0,' + (raw - y) + 'px,0)' : '';
-      for (const node of openingCopy) if (node.style.transform !== shift) node.style.transform = shift;
-      return y;
     }
 
     function render(now) {
@@ -1002,30 +700,31 @@ window.FTStoryArt = (() => {
         const goal = Number(i === selected);
         focus.lanes[i] = goal + (focus.lanes[i] - goal) * (reduced.matches ? 0 : Math.exp(-dt * 7));
       }
-      for (let k = 0; k < 2; k++) {
-        const goal = Number(focus.crate === (k === 0 ? -1 : 1));
-        focus.lids[k] = mix(focus.lids[k], goal, reduced.matches ? 1 : 1 - Math.exp(-dt * 9));
-      }
+
       const y = visualScroll(now);
       let i = max(
           0,
           stops.findLastIndex((s) => s.top <= y),
         ),
         j = min(i + 1, stops.length - 1);
-      let phase = i === j ? 0 : clamp((y - stops[j].top + h) / h);
+      // Brief holds for reading, with no changes to scrollTop on release.
+      const fraction = i === j ? 0 : (y - stops[i].top) / max(1, stops[j].top - stops[i].top);
+      let phase = clamp((fraction - 0.014) / 0.972);
+      // Decelerate briefly at contact on the same timeline for a scrub,
+      // a button press, or a reversal. The pose still follows every frame.
+      if (stops[i].kind === 'style' && stops[j].kind === 'crates' && phase > 0 && phase < 1) {
+        const d = phase - 0.575;
+        phase -= 0.46 * d * Math.exp(-((d / 0.104) ** 2));
+      }
+      // Keep chapter inputs, animations and UI on the same side of the midpoint.
+      const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
       if (y !== previousScroll) {
-        onChapter(phase < 0.5 ? i : j);
-        // Leave the middle of the viewport to the moving chart as each title departs.
-        for (const k of [i, j]) {
-          const distance = i === j ? 0 : k === i ? phase : 1 - phase;
-          const visible = reduced.matches ? 1 : 1 - smooth(clamp((distance - 0.12) / 0.32));
-          sections[k].firstElementChild.style.opacity = String(visible);
-        }
+        positionCopy(i, j, phase);
+        onChapter(chapter);
         previousScroll = y;
       }
       if (stops[i].kind === 'winner' || stops[j].kind === 'winner') {
-        const reveal =
-          stops[i].kind === 'winner' || reduced.matches ? 1 : smooth(clamp((phase - 0.59) / 0.41));
+        const reveal = stops[i].kind === 'winner' || reduced.matches ? 1 : smooth(clamp((phase - 0.59) / 0.41));
         plot.draw(reveal, focus.day);
       }
       if (shortcut) {
@@ -1033,72 +732,128 @@ window.FTStoryArt = (() => {
         else {
           i = shortcut.from;
           j = shortcut.to;
-          phase = smooth(clamp((now - shortcut.start) / 850));
+          phase = clamp((now - shortcut.start) / jumpDuration);
           if (phase === 1) shortcut = null;
         }
       }
       if (reduced.matches) phase = Math.round(phase);
-      const index = phase < 0.5 ? i : j;
+      const index = shortcut ? (phase < 0.5 ? i : j) : chapter;
+      // Begin counting once the ruler has settled. A reverse trip from
+      // the ranking opens at the final value and can be replayed on tap.
+      if (reduced.matches) focus.counter = leverageEnd;
+      else if (stops[index].kind === 'leverage') {
+        if (index !== active) focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
+        if (!shortcut && (i === index || phase > 0.86)) focus.counter = min(leverageEnd, focus.counter + dt);
+      } else if (stops[index].kind === 'rhythm') focus.counter = 0;
       if (index !== active) {
         clearPointer();
-        const old = inputs[active];
-        old.hover = old.hit = old.velocity = 0;
         active = index;
       }
       focus.input = inputs[index];
-      advance(focus.input, dt);
+      // Let the outgoing hover and inertia settle while it is still visible.
+      advance(focus.input, dt, target);
+      if (i !== j) advance(inputs[index === i ? j : i], dt, null);
       const from = stops[i].kind,
         to = stops[j].kind;
-      const opening = 0.22 + 0.78 * (1 - pow(1 - (reduced.matches ? 1 : min(1, elapsed / 1.1)), 3));
-      const progress = 2 * min(phase, 1 - phase);
+      const opening = reduced.matches || i !== 0 || j === i ? 1 : glide(0, 1, elapsed / 0.98 + phase * 2.4);
       ctx.save();
       ctx.translate(w / 2, h / 2);
-      const palette = paper(ctx, w, h, from, to, phase, elapsed, stage);
-      scene(ctx, w, h, stops[index].kind, elapsed, report, focus, opening, 1, {
-        palette,
-        progress,
-        pair: shortcut ? 'recap' : to,
-        phase,
-      });
+      drawStage(ctx, w, h, elapsed, toolbars, report, focus, camera, from, to, phase, opening, inputs, i, j);
       ctx.restore();
       if (!reduced.matches) invalidate();
     }
     function resize() {
-      previousScroll = -1;
-      const dpr = min(devicePixelRatio || 1, 2);
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      if (!w || !h) return;
+      const width = canvas.clientWidth,
+        height = canvas.clientHeight;
+      if (!width || !height) return;
+      const dpr = min(devicePixelRatio || 1, 2, max(1, sqrt(2016000 / (width * height))));
+      const lastPosition = previousScroll;
+      if (width !== w || height !== h) {
+        interrupt();
+        previousScroll = -1;
+      }
+      w = width;
+      h = height;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       plot.resize(dpr);
+      const old = stops;
       stops = sections.map((el) => ({ kind: el.dataset.kind, top: el.offsetTop }));
+      if (old.length && old.some((s, i) => s.top !== stops[i].top)) {
+        // A browser toolbar or a rotation can change the viewport height.
+        // Keep the fraction inside the current scene, including mid-transition.
+        // Layout may already have clamped scrollTop on a shrinking viewport.
+        const y = lastPosition < 0 ? reel.scrollTop : lastPosition;
+        const i = max(
+          0,
+          old.findLastIndex((s) => s.top <= y),
+        );
+        const fraction = old[i + 1] ? (y - old[i].top) / max(1, old[i + 1].top - old[i].top) : 0;
+        reel.scrollTop = stops[i].top + fraction * ((stops[i + 1]?.top ?? stops[i].top) - stops[i].top);
+      }
       invalidate();
     }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     sections.forEach((el) => observer.observe(el));
+    window.addEventListener('resize', resize, { signal });
     reduced.addEventListener('change', resize, { signal });
     document.addEventListener('visibilitychange', invalidate, { signal });
     reel.addEventListener('scroll', invalidate, { signal });
     resize();
-    return {
-      invalidate,
-      jump(from, to) {
-        shortcut = reduced.matches ? null : { from, to, start: performance.now() };
-        if (shortcut) {
+    cancelAnimationFrame(frame);
+    render(performance.now());
+    function go(from, to) {
+      shortcut = null;
+      const dest = stops[to].top;
+      const origin = reel.scrollTop;
+      if (reduced.matches || abs(to - from) > 1) {
+        interrupt();
+        if (!reduced.matches) {
+          shortcut = { from, to, start: performance.now() };
           sections[to].firstElementChild.animate(
             [
               { opacity: 0, transform: 'translateY(12px)' },
               { opacity: 0, offset: 0.46 },
               { opacity: 1, transform: 'translateY(0)' },
             ],
-            { duration: 850, easing: 'linear' },
+            { duration: jumpDuration, easing: 'linear' },
           );
         }
+        reel.scrollTo({ top: dest, behavior: 'instant' });
+      } else {
+        // Keep enough time to read the moving cut when navigating by button.
+        const pair = [stops[to].kind, stops[from].kind];
+        const duration =
+          pair.includes('style') && pair.includes('crates')
+            ? 2760
+            : pair.includes('leverage') && pair.includes('rank')
+              ? 1390
+              : pair.includes('style') || pair.includes('token') || pair.includes('leverage')
+                ? 1170
+                : pair.includes('return') || pair.includes('ranking') || pair.includes('rhythm')
+                  ? 1080
+                  : 950;
+        const span = abs(stops[to].top - stops[from].top) || h;
+        reel.classList.add('travelling');
+        travel = {
+          to,
+          origin,
+          dest,
+          start: performance.now(),
+          duration: max(260, duration * min(1, abs(dest - origin) / span)),
+        };
+      }
+      invalidate();
+    }
+    return {
+      invalidate,
+      go,
+      replayLeverage() {
+        focus.counter = reduced.matches ? leverageEnd : 0;
         invalidate();
       },
       select(index) {
@@ -1140,10 +895,7 @@ window.FTStoryArt = (() => {
         canvas.height = height;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      points = prices.map((price, i) => [
-        6 + ((w - 12) * i) / last,
-        h - 8 - ((h - 16) * (price - low)) / span,
-      ]);
+      points = prices.map((price, i) => [6 + ((w - 12) * i) / last, h - 8 - ((h - 16) * (price - low)) / span]);
       lastFraction = null;
     }
     function draw(fraction, day) {
@@ -1189,11 +941,18 @@ window.FTStoryArt = (() => {
   function print(ctx, w, h, kind, report) {
     ctx.save();
     ctx.translate(w / 2, h / 2);
-    scene(ctx, w, h, kind, 1.4, report, initialFocus(report), 1, 0.29, {
-      palette: () => tones.night,
-      progress: 0,
-    });
+    const focus = initialFocus(report);
+    if (['intro', 'recap', 'winner'].includes(kind))
+      marketCamera(report, true)(ctx, w, h, 1.4, focus, 0, 0, 1, 0.29);
+    else {
+      scene(ctx, w, h, kind, 1.4, report, focus, 0.29);
+      if (kind === 'rank' || kind === 'return' || kind === 'volume') {
+        ctx.fillStyle = '#101010';
+        ctx.globalAlpha = 0.68;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+      }
+    }
     ctx.restore();
   }
-  return { start, print };
+  return { start, print, winningSeries };
 })();

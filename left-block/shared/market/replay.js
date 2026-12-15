@@ -1,4 +1,4 @@
-// Solana market ring and helix. The time ruler and both projections share one UTC range.
+// Solana market ring. The time ruler and both projections share one UTC range.
 (() => {
   'use strict';
   let root = document.getElementById('ft-market-replay');
@@ -8,8 +8,7 @@
   // Swap just the chart. The review URL, wallet fields and scroll position survive.
   ui.nav.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-variant]');
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (link.dataset.variant === root.dataset.variant) return;
     stop();
@@ -34,8 +33,8 @@ function mountMarketReplay(root, panel) {
   'use strict';
   const $ = (s) => root.querySelector(s);
   const key = root.dataset.variant;
-  const light = key === 'v11-market-ring' || key === 'v12-market-helix';
-  const ring = key === 'v9-market-replay' || key === 'v11-market-ring';
+  const light = key === 'v11-market-ring';
+  const ring = true;
   root.dataset.appearance = light ? 'light' : 'dark';
   root.dataset.geometry = ring ? 'ring' : 'helix';
   panel.classList.toggle('art-light', light);
@@ -53,14 +52,7 @@ function mountMarketReplay(root, panel) {
     <div class="ft-art">
       <div class="ft-readout"></div>
       <div class="ft-actions">
-        <button
-          type="button"
-          class="ft-unroll"
-          aria-label="Unwrap into a flat chart"
-          aria-pressed="false"
-        >
-          <img src="../../assets/chosen/unwrap.svg" alt=""><span>Unwrap</span>
-        </button>
+        ${window.FTComponents.action('ui-unwrap', 'Unwrap', 'ft-unroll', 'aria-label="Unwrap into a flat chart" aria-pressed="false"')}
       </div>
       <canvas
         class="ft-scene"
@@ -713,6 +705,7 @@ function mountMarketReplay(root, panel) {
   scene.addEventListener(
     'wheel',
     (e) => {
+      if (!e.ctrlKey && document.documentElement.scrollHeight > innerHeight) return;
       if (rangeDrag || unwrapped || (!e.ctrlKey && e.deltaY > 0 && targetZoom <= 0.64)) return;
       e.preventDefault();
       const { x, y } = position(e);
@@ -820,8 +813,7 @@ function mountMarketReplay(root, panel) {
     over = -1;
     refresh();
   }
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    scene.addEventListener(name, finish);
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) scene.addEventListener(name, finish);
   scene.addEventListener('pointerleave', () => {
     hover = null;
     over = -1;

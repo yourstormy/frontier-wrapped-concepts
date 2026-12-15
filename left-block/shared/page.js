@@ -77,7 +77,7 @@ function mount({ key, gl = false, wrapped = false } = {}) {
         <div class="row"><span class="yr">2026</span><span class="lbl">Your best trades across <br><span>Solana, played back</span>.</span></div>
       </div>
     </section>
-    <section class="half form-side">
+    <section class="half form-side">${wrapped ? window.FTComponents.walletForm() : `
       <img class="lockup" src="${A}ft-lockup.svg" alt="Frontier Traders" width="146" height="24">
       <div class="form-wrap">
         <div class="grp">
@@ -98,7 +98,7 @@ function mount({ key, gl = false, wrapped = false } = {}) {
           <p class="note">Read-only. No transaction signatures.</p>
         </div>
       </div>
-      <p class="privacy">Your Wrapped stays private until you share it.</p>
+      <p class="privacy">Your Wrapped stays private until you share it.</p>`}
     </section>
   </div>`;
 
@@ -150,14 +150,12 @@ function mount({ key, gl = false, wrapped = false } = {}) {
     ['v7-candles', 'V7', 'Candles'],
     ['v8-liquidity', 'V8', 'Liquidity'],
     ['v9-market-replay', 'V9', 'Market Replay'],
-    ['v10-market-helix', 'V10', 'Market Helix'],
     ['v11-market-ring', 'V11', 'Market Ring on light'],
-    ['v12-market-helix', 'V12', 'Market Helix on light'],
   ];
   const nav = document.createElement('nav');
   nav.className = 'vnav';
   nav.setAttribute('aria-label', 'Graphic variants');
-  nav.innerHTML = (wrapped ? V.slice(-4) : V).map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" data-variant="${k}" title="${name}">${n}</a>`).join('');
+  nav.innerHTML = (wrapped ? V.slice(-2) : V).map(([k, n, name]) => `<a class="${k === key ? 'on' : ''}" href="../${k}/index.html" data-variant="${k}" title="${name}">${n}</a>`).join('');
   document.body.appendChild(nav);
   nav.querySelector('.on')?.setAttribute('aria-current', 'page');
 

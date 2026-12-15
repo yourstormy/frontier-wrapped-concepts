@@ -76,8 +76,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   // The animated offset is expressed in the same units as manual pan, so grabbing
   // the chart mid-flight doesn't jump to a different orbit centre.
   function framing(w, h, day, price, time, rotation, userZoom) {
-    const z =
-      userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
+    const z = userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
     const angle = (day * TAU) / daysPerTurn,
       radius = priceR(price);
     if (ring) {
@@ -126,7 +125,24 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     c,
     w,
     h,
-    { zoom, panX, panY, flat, from, to, head, over, fade = 1, reveal = 1, titleInset = 0, fixedLabels },
+    {
+      zoom,
+      panX,
+      panY,
+      flat,
+      from,
+      to,
+      head,
+      over,
+      fade = 1,
+      reveal = 1,
+      titleInset = 0,
+      fixedLabels,
+      story = false,
+      launch = null,
+      landingArc = null,
+      opacity = 1,
+    },
   ) {
     const small = w < 475,
       normal = 1 - flat;
@@ -152,7 +168,37 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       labelFloor = h - titleInset;
     const priceY = (p) => chartTop + (chartH * (155 - p)) / 108;
 
-    const floor = ring ? 0.735 : 0.545;
+    const floor = ring ? 0.735 : story ? 0.694 : 0.545;
+    // Sample the exact same camera without building a second display list.
+    // Chapters can carry a single run of candles off this ring and back.
+    const band = landingArc?.band ?? 1;
+    const crop = landingArc?.crop ?? 0;
+    const mid = (from + to) / 2;
+    const half = (to - from) / 2;
+    const arc = half + (daysPerTurn / 2 + 8 - half) * (1 - crop);
+    const wrap = (day) => Math.abs(day - mid - daysPerTurn * Math.round((day - mid) / daysPerTurn));
+    if (landingArc) {
+      landingArc.rows = data;
+      landingArc.start = from;
+      landingArc.end = to;
+      landingArc.level = (value) => (priceR(value) - 0.735) / 0.755;
+      landingArc.rim = (a, v, z = 0) => {
+        const x = Math.sin(a) * (1 + z),
+          y = (0.735 + 0.755 * v - 1.065) * 0.93,
+          Z = Math.cos(a) * (1 + z);
+        const k = focal / (distance - x * m[2] - y * m[6] - Z * m[10]);
+        return [
+          originX - w / 2 + (x * m[0] + y * m[4] + Z * m[8]) * k,
+          originY - h / 2 - (x * m[1] + y * m[5] + Z * m[9]) * k,
+        ];
+      };
+      landingArc.project = (u, v, z) => landingArc.rim((mix(from, to, u) * TAU) / daysPerTurn, v, z);
+      if (!opacity) return;
+    }
+    // The meter at the end of the scan is the unwrapped time axis.
+    // Its samples bend onto the very same positions the year ring uses.
+    const winding = launch ? launch.progress : 1;
+    const lift = clamp(0, 1, (winding - 0.14) / 0.86);
     const strip = ref.map((d) => {
       const { i, s, c: cos, level } = d,
         y = level * pitch;
@@ -165,10 +211,22 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         vz = cos * m[2] - s * m[10];
       const fx = flatLeft + (flatWidth * i) / last;
       function point(rad, tan = 0, z = 0, fy = priceY(45 + (rad - 0.72) / 0.0069)) {
-        const radius = ring ? 1 + z : rad,
-          height = ring ? (rad - 1.065) * 0.93 : y + z;
+        const radius = ring ? 1 + z * band : rad,
+          height = ring ? (rad - 1.065) * 0.93 * band : y + z;
         const depth = uz * radius + vz * tan + m[6] * height,
           scale = focal / (distance - depth);
+        if (launch) {
+          const px = originX + (ux * radius + vx * tan + m[4] * height) * scale;
+          const py = originY - (uy * radius + vy * tan + m[5] * height) * scale;
+          const cx = originX + (ux * focal) / (distance - uz);
+          const cy = originY - (uy * focal) / (distance - uz);
+          return {
+            x: mix(w / 2 + launch.span * (i / last - 0.5), cx, winding) + (px - cx) * lift,
+            y: mix(launch.y, cy, winding) + (py - cy) * lift,
+            z: depth,
+            scale,
+          };
+        }
         return {
           x: mix(
             originX + (ux * radius + vx * tan + m[4] * height) * scale,
@@ -195,10 +253,25 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         uz: ring ? m[6] : uz,
         vz,
         normalZ: ring ? uz : m[6],
+        growth: crop && (i < from || i > to) ? clamp(0, 1, (arc - wrap(i)) / 7) : 1,
         focus: i >= from && i <= to,
         lit: i >= from && i <= head,
       };
     });
+    if (launch) {
+      c.save();
+      c.globalAlpha = 1 - lift * lift;
+      c.strokeStyle = '#bbff3d';
+      c.lineWidth = 2 - winding;
+      c.beginPath();
+      for (const item of strip) {
+        const axis = item.point(1.065);
+        c.lineTo(axis.x, axis.y);
+      }
+      c.stroke();
+      c.restore();
+      opacity *= Math.sqrt(lift);
+    }
     // Sample between adjacent projected candles, including the final UTC day.
     function at(day, radius) {
       const i = Math.floor(day),
@@ -209,12 +282,28 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       return { x: mix(a.x, b.x, day - i), y: mix(a.y, b.y, day - i) };
     }
     const live = at(head);
-    const sorted = strip.slice().sort((a, b) => a.p.z - b.p.z);
+    const visible = crop ? strip.filter((q) => q.growth > 0) : strip;
+    if (band < 0.32) {
+      c.save();
+      c.globalAlpha = opacity * (1 - clamp(0, 1, band / 0.32));
+      c.strokeStyle = '#a3e427';
+      c.lineWidth = 1.65;
+      c.beginPath();
+      for (let k = 0; k <= 180; k++) {
+        const [x, y] = landingArc.rim((k * TAU) / 180, 0.33 / 0.755);
+        if (k) c.lineTo(x + w / 2, y + h / 2);
+        else c.moveTo(x + w / 2, y + h / 2);
+      }
+      c.stroke();
+      c.restore();
+      if (band < 0.015) return;
+    }
+    const sorted = visible.slice().sort((a, b) => a.p.z - b.p.z);
     targets = sorted;
-    c.clearRect(0, 0, w, h);
+    if (!story) c.clearRect(0, 0, w, h);
     c.save();
     c.beginPath();
-    c.rect(0, 0, w, h - (paper || ring ? 0 : 24));
+    c.rect(0, 0, w, h - (story || paper || ring ? 0 : 24));
     c.clip();
     if (paper) {
       c.fillStyle = paper;
@@ -222,7 +311,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     }
     function line(a, b, color, width, alpha = 1) {
       if (alpha <= 0.002) return;
-      c.globalAlpha = alpha;
+      c.globalAlpha = opacity * alpha;
       c.strokeStyle = color;
       c.lineWidth = width;
       c.beginPath();
@@ -231,14 +320,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       c.stroke();
     }
     function dot(p, radius, color, alpha = 1) {
-      c.globalAlpha = alpha;
+      c.globalAlpha = opacity * alpha;
       c.fillStyle = color;
       c.beginPath();
       c.arc(p.x, p.y, radius, 0, TAU);
       c.fill();
     }
     function face(points, color, alpha) {
-      c.globalAlpha = alpha;
+      c.globalAlpha = opacity * alpha;
       c.fillStyle = color;
       c.beginPath();
       c.moveTo(points[0].x, points[0].y);
@@ -247,21 +336,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       c.fill();
     }
     function label(p, text, color, alpha = 1, align = 'center') {
-      c.globalAlpha = alpha;
+      c.globalAlpha = opacity * alpha;
       c.font = (small ? '10.5' : '11.5') + 'px ' + typeface;
       c.textAlign = align;
       c.textBaseline = 'middle';
-      if (!paper) {
-        c.lineWidth = 3;
-        c.strokeStyle = '#0d0d0d';
-        c.lineJoin = 'round';
-        c.strokeText(text, p.x, p.y);
-      }
-      // Difference on the real canvas pixels matches the DOM text overlays.
-      if (paper) c.globalCompositeOperation = 'difference';
+      c.globalCompositeOperation = 'difference';
       c.fillStyle = paper ? '#fff' : color;
       c.fillText(text, p.x, p.y);
-      if (paper) c.globalCompositeOperation = 'source-over';
+      c.globalCompositeOperation = 'source-over';
     }
     // A constant-dollar ruler travels through the same transform as the OHLC geometry.
     if (flat > 0) {
@@ -271,29 +353,19 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         label({ x: flatLeft + flatWidth + 6, y }, String(v), '#aaa', flat, 'left');
       }
     }
-    for (const { i, point, depth, focus, lit } of strip) {
-      const intensity = ring ? 0.08 + 0.92 * depth ** 1.6 : 0.2 + 0.8 * depth;
+    for (const { i, point, depth, focus, lit, growth } of visible) {
+      if (crop === 1) break;
+      const intensity =
+        (ring ? 0.08 + 0.92 * depth ** 1.6 : 0.2 + 0.8 * depth) * growth * band * (1 - crop * crop);
       if (i < last && normal > 0.001) {
         const next = strip[i + 1].point;
         for (const radius of ring ? [floor, 1.49] : [floor, 0.7, 1.49]) {
-          line(
-            point(radius),
-            next(radius),
-            rule,
-            0.75,
-            normal * intensity * (radius === floor ? 0.32 : 0.17),
-          );
+          line(point(radius), next(radius), rule, 0.75, normal * intensity * (radius === floor ? 0.32 : 0.17));
         }
         if (ring || magnify > 1.18)
           for (const price of ticks) {
             const radius = priceR(price);
-            line(
-              point(radius),
-              next(radius),
-              axis,
-              0.7,
-              (ring ? 0.29 : density * 0.34) * intensity * normal,
-            );
+            line(point(radius), next(radius), axis, 0.7, (ring ? 0.29 : density * 0.34) * intensity * normal);
           }
       }
       const month = !!months[i],
@@ -312,12 +384,13 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       if (month) dot(point(1.55), 1.7, color, normal * 0.75);
     }
     // Connect only the selected closes, leaving the rest of the year as candles.
-    for (let i = from; i < Math.floor(head); i++)
-      line(strip[i].p, strip[i + 1].p, litInk, 1.08, 0.4 * normal);
+    if (!landingArc?.split)
+      for (let i = from; i < Math.floor(head); i++)
+        line(strip[i].p, strip[i + 1].p, litInk, 1.08, 0.4 * normal * band);
     // The dark ring masks its far wall. The light ring uses candle depth alone
     // so its background stays uniform as the camera rotates.
     const veil =
-      ring && !paper
+      ring && !paper && !story
         ? normal *
           clamp(0, 1, (Math.abs(m[6]) - 0.14) / 0.26) *
           clamp(0, 1, (strip[from].p.z + strip[to].p.z) / 0.95)
@@ -327,14 +400,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       if (fadeBack && q.p.z >= 0) {
         fadeBack = false;
         // Keep the far side of the cylinder behind the return readout.
-        const fog = c.createRadialGradient(
-          originX,
-          originY,
-          0,
-          originX,
-          originY,
-          Math.min(w * 0.29, h * 0.39),
-        );
+        const fog = c.createRadialGradient(originX, originY, 0, originX, originY, Math.min(w * 0.29, h * 0.39));
         fog.addColorStop(0, '#0d0d0d');
         fog.addColorStop(0.54, 'rgba(13,13,13,.97)');
         fog.addColorStop(1, 'rgba(13,13,13,0)');
@@ -344,6 +410,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       }
 
       const { d, i, point, p, depth, hi, lo, uz, vz, lit, focus } = q;
+      if (landingArc?.split && focus) continue;
       const inspect = i === over,
         up = d.up;
       const ink = paper
@@ -365,13 +432,16 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
               : up
                 ? '#fafafa'
                 : '#b4b6b7';
-      const power = inspect
-        ? 1
-        : focus
-          ? 0.88 + depth * 0.12
-          : ring
-            ? 0.13 + 0.87 * clamp(0, 1, (p.z + 1) * 0.56 + flat)
-            : 0.24 + 0.76 * Math.sqrt(depth);
+      const power =
+        q.growth *
+        clamp(0, 1, band * 3.4) *
+        (inspect
+          ? 1
+          : focus
+            ? 0.88 + depth * 0.12
+            : ring
+              ? mix(story ? 0.44 : 0.13, 1, clamp(0, 1, (p.z + 1) * 0.56 + flat))
+              : 0.24 + 0.76 * Math.sqrt(depth));
       const scale = p.scale,
         volBase = priceY(47) + 8;
       line(
@@ -379,7 +449,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         point(floor + d.volume * (ring ? 0.104 : 0.12), 0, 0, volBase + 22 * d.volume),
         ink,
         mix(Math.max(0.8, (ring ? 0.008 : 0.0105) * scale), Math.max(0.7, (flatWidth / last) * 0.68), flat),
-        power * (lit ? 0.73 : 0.42),
+        power * (lit ? 0.73 : 0.42) * (story ? (ring ? 0.62 : 0.32) : 1) * (1 - crop),
       );
       if (p.x < -scale * 0.45 || p.x > w + scale * 0.45 || p.y < -scale * 0.45 || p.y > h + scale * 0.45)
         continue;
@@ -404,15 +474,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
           : paper
             ? '#7d7d81'
             : '#fff';
-      const shade = lit
-        ? paper
-          ? '#55751b'
-          : '#76a52b'
-        : focus
-          ? '#4d6d31'
-          : paper
-            ? '#353538'
-            : '#777d81';
+      const shade = lit ? (paper ? '#55751b' : '#76a52b') : focus ? '#4d6d31' : paper ? '#353538' : '#777d81';
       face([point(r0, -t, z), point(r0, t, z), point(r1, t, z), point(r1, -t, z)], ink, power);
       if (normal > 0.01) {
         face([point(r0, t, z), point(r1, t, z), point(r1, t, -z), point(r0, t, -z)], shade, power * normal);
@@ -504,7 +566,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       });
       return labels;
     }
-    const labels = projectLabels();
+    // Recap chapters supply their own type, but share the projected price and volume geometry.
+    const labels = story ? null : projectLabels();
     function place(p, text, color, alpha) {
       const pad = text.length * 3.65 + 5;
       if (
@@ -529,12 +592,12 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         }
     } else {
       for (const q of sorted.slice().reverse()) {
-        if (!months[q.i] || q.depth < 0.2) continue;
+        if (!months[q.i] || q.depth < 0.2 || q.growth < 0.98 || (crop && q.focus)) continue;
         if (ring && q.p.z < 0.48) continue;
         const p = q.point(ring ? 0.679 : 1.65);
-        place(p, months[q.i], q.focus ? lime : '#ddd', normal * (0.46 + 0.54 * q.depth));
+        place(p, months[q.i], q.focus ? lime : '#ddd', normal * band * (1 - crop) * (0.46 + 0.54 * q.depth));
       }
-      if (!ring && density > 0.08)
+      if (!story && !ring && density > 0.08)
         for (const q of sorted.slice().reverse()) {
           if (q.depth < 0.55) continue;
           if (q.i % 7 === 0 && !months[q.i])
@@ -555,8 +618,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       dot(p, paper ? 5 : 4, paper && index !== over ? lime : color, alpha);
       dot(p, 2, '#0d0d0d', alpha);
     }
-    marker(from, litInk, 1);
-    if (to !== from) marker(to, litInk, to === head ? 1 : 0.58);
+    if (!landingArc?.split) marker(from, litInk, band);
+    if (!landingArc?.split && to !== from) marker(to, litInk, band * (to === head ? 1 : 0.58));
     if (head < to) {
       line(strip[Math.floor(head)].p, live, litInk, 1.08, 0.4 * normal);
       line(at(head, floor), at(head, 1.51), litInk, 1.3, 0.83);
@@ -572,5 +635,5 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     c.restore();
     return labels;
   }
-  return { view, autoPose, rotate, nearest, draw, framing };
+  return { view, autoPose, rotate, nearest, draw, framing, lens };
 };

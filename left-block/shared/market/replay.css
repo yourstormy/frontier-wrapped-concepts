@@ -184,9 +184,6 @@
   font-size: clamp(25px, 6.55cqw, 47px);
 }
 
-#ft-market-replay[data-variant='v10-market-helix'] .ft-scene {
-  mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
-}
 
 /* Light variants put the title and live readouts over the same full-frame plot. */
 .art.art-light {
