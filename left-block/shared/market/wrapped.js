@@ -928,7 +928,7 @@ window.FTWrapped = (() => {
     window.addEventListener('popstate', close, { signal });
     q('.story-back').onclick = back;
     q('.story-opening').focus({ preventScroll: true });
-    next.onclick = () => go(current === items.length - 1 ? 0 : current + 1);
+    next.onclick = () => (current === gallery ? go(0) : art.stepBy(1));
     end.onclick = () => (current === gallery ? back() : go(gallery));
     share.onclick = () => shareBox(items[current]);
     document.addEventListener(
@@ -948,7 +948,8 @@ window.FTWrapped = (() => {
         }[e.key];
         if (step != null) {
           e.preventDefault();
-          go(current + step);
+          if (e.key === 'Home' || e.key === 'End') go(current + step);
+          else if (!e.repeat) art.stepBy(step);
         }
       },
       { signal },
@@ -1051,7 +1052,7 @@ window.FTWrapped = (() => {
       const rows = item.kind === 'recap' && hide ? item.safeList : item.list;
       const main = hide || !item.big || item.kind === 'intro' ? item.public : item.big.replace('<br>', ' ');
       const copy = ['Frontier Wrapped 2026 · Demo', item.share];
-      ctx.fillStyle = '#101010';
+      ctx.fillStyle = ui.background;
       ctx.fillRect(0, 0, 1080, 1350);
       const leverage = item.kind === 'leverage';
       if (leverage) {
@@ -1080,7 +1081,7 @@ window.FTWrapped = (() => {
         if (leverage) ctx.filter = 'brightness(0)';
         ctx.drawImage(lockup, 64, 64, 292, 48);
         ctx.restore();
-      } else write('Frontier Traders', 64, 105, 42, leverage ? '#080908' : '#fff');
+      } else write('Frontier Traders', 64, 105, 42, leverage ? ui.background : '#fff');
       function write(text, x, y, size, color = '#fff', width = 952, right = false) {
         ctx.fillStyle = color;
         ctx.textAlign = right ? 'right' : 'left';
@@ -1089,7 +1090,7 @@ window.FTWrapped = (() => {
         ctx.font = '450 ' + Math.floor(size * fit) + 'px "ABC Schengen A", sans-serif';
         ctx.fillText(text, x, y);
       }
-      write('Demo', 1016, 105, 36, leverage ? '#080908' : '#ccc', 280, true);
+      write('Demo', 1016, 105, 36, leverage ? ui.background : '#ccc', 280, true);
       if (!leverage) write(item.share, 64, illustrated ? 982 : rows ? 430 : 550, rows ? 92 : 60);
       if (leverage) copy.push(main);
       else if (rows) {
@@ -1114,7 +1115,7 @@ window.FTWrapped = (() => {
         studio.poster(ctx, item.kind);
         ctx.restore();
       }
-      write('frontiertraders.com/wrapped', 64, 1280, 36, leverage ? '#080908' : '#fff');
+      write('frontiertraders.com/wrapped', 64, 1280, 36, leverage ? ui.background : '#fff');
       const intent = new URL('https://twitter.com/intent/tweet');
       intent.searchParams.set('text', copy.join('\n') + '\n@joinfrontier');
       intent.searchParams.set('url', 'https://www.frontiertraders.com/wrapped');

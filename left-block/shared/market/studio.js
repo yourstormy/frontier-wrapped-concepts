@@ -954,10 +954,10 @@ window.FTStudio = (() => {
       ctx.translate(540, 515);
       if (kind === 'style' || kind === 'crates') {
         const rect = ctx.createLinearGradient(0, -416, 0, 406);
-        rect.addColorStop(0, '#101010');
-        rect.addColorStop(0.18, '#10101000');
-        rect.addColorStop(0.75, '#10101000');
-        rect.addColorStop(1, '#101010');
+        rect.addColorStop(0, window.FTComponents.background);
+        rect.addColorStop(0.18, 'transparent');
+        rect.addColorStop(0.75, 'transparent');
+        rect.addColorStop(1, window.FTComponents.background);
         ctx.beginPath();
         ctx.rect(-540, -418, 1080, 836);
         ctx.clip();

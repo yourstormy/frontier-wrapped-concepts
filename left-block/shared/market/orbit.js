@@ -286,7 +286,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     if (band < 0.32) {
       c.save();
       c.globalAlpha = opacity * (1 - clamp(0, 1, band / 0.32));
-      c.strokeStyle = '#a3e427';
+      c.strokeStyle = '#abed2f';
       c.lineWidth = 1.65;
       c.beginPath();
       for (let k = 0; k <= 180; k++) {
@@ -608,15 +608,16 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
             }
         }
     }
+    const markerBase = story ? window.FTComponents.background : '#0d0d0d';
     function marker(index, color, alpha) {
       const q = strip[index],
         p = q.p;
       c.setLineDash([2, 3]);
       line(q.point(floor), p, color, 1, alpha);
       c.setLineDash([]);
-      dot(p, paper ? 6.5 : 5.2, '#0d0d0d', alpha);
+      dot(p, paper ? 6.5 : 5.2, markerBase, alpha);
       dot(p, paper ? 5 : 4, paper && index !== over ? lime : color, alpha);
-      dot(p, 2, '#0d0d0d', alpha);
+      dot(p, 2, markerBase, alpha);
     }
     if (!landingArc?.split) marker(from, litInk, band);
     if (!landingArc?.split && to !== from) marker(to, litInk, band * (to === head ? 1 : 0.58));
@@ -624,7 +625,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       line(strip[Math.floor(head)].p, live, litInk, 1.08, 0.4 * normal);
       line(at(head, floor), at(head, 1.51), litInk, 1.3, 0.83);
       dot(live, 8, lime, 0.22);
-      dot(live, 4.2, '#0d0d0d');
+      dot(live, 4.2, markerBase);
       dot(live, 3, '#fff');
     }
     if (over >= 0) {

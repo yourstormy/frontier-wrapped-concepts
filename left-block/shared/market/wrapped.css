@@ -362,7 +362,7 @@ body.show-story {
   visibility: hidden;
 }
 .wrapped-stage {
-  --paper: #080908;
+  --paper: var(--ft-bg);
   --type: #fff;
   --accent: #bbff3d;
   --secondary: #c2c3c1;
@@ -384,7 +384,7 @@ body.show-story {
 .wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top,
 .wrapped-stage:is([data-bottom='lime'], [data-bottom='grey']) :is(.story-bottom, .story-progress) {
   --paper: #dcdcdd;
-  --type: #111;
+  --type: var(--ft-bg);
   --contrast: #fff;
   --accent: #111;
   color: var(--type);
@@ -519,7 +519,7 @@ body.show-story {
 }
 .wrapped-stage .story-share {
   background: var(--type);
-  color: var(--contrast, #090909);
+  color: var(--contrast, var(--ft-bg));
   padding: 16px 24px;
   border-radius: 999px;
   font-weight: 450;
@@ -585,7 +585,7 @@ body.show-story {
   }
 }
 .wrapped-stage .story-opening {
-  background: black;
+  background: var(--ft-bg);
   width: auto;
   padding: 0;
   outline: none;
@@ -1211,7 +1211,7 @@ body.show-story {
 .wrapped-stage .highlight {
   container-type: size;
   --ink: var(--ft-brand);
-  --tile: #171817;
+  --tile: #141514;
   color: white;
   background: var(--tile);
   padding: 0;
@@ -1312,7 +1312,7 @@ body.show-story {
 .wrapped-stage .highlight[data-chapter='leverage'] {
   grid-area: leverage;
   --tile: #f22d45;
-  color: #080908;
+  color: var(--ft-bg);
 }
 .highlight[data-chapter='leverage'] .highlight-value {
   font-size: min(31cqw, 42cqh);
@@ -1364,8 +1364,8 @@ body.show-story {
   mask-image: linear-gradient(transparent 12%, #000 28%);
   transform-origin: 64% 52%;
 }
-.wrapped-stage .highlight[data-chapter='style'] {
-  --tile: #0e0f0e;
+.wrapped-stage .highlight:is([data-chapter='style'], [data-chapter='crates']) {
+  --tile: #0c0d0c;
 }
 .highlight[data-chapter='style'] .highlight-art {
   height: 127%;
@@ -1435,9 +1435,6 @@ body.show-story {
 }
 .highlight[data-chapter='rhythm'] .highlight-value {
   font-size: min(7.5cqw, 22cqh);
-}
-.wrapped-stage .highlight[data-chapter='crates'] {
-  --tile: #0e0f0e;
 }
 .highlight[data-chapter='crates'] .highlight-art {
   height: 87%;

@@ -151,7 +151,7 @@ window.FTPlates = (() => {
     line(c, point, end, tone, 0.69, 0.86);
     // Shield both rows from candles and volume bars, including lime on white.
     c.globalAlpha = 0.96;
-    c.fillStyle = light ? lime : '#080908';
+    c.fillStyle = light ? lime : window.FTComponents.background;
     c.beginPath();
     c.roundRect(X - half, y - H, half * 2, H * 2, 5);
     c.fill();
@@ -819,7 +819,7 @@ window.FTPlates = (() => {
           edge = w / 2 - half - 4;
         const tx = max(-edge, min(edge, x)),
           ty = h <= 520 ? -h * 0.052 : min(h * 0.069, 66);
-        c.fillStyle = '#080908';
+        c.fillStyle = window.FTComponents.background;
         c.fillRect(tx - half, ty - size, half * 2, size * 2);
         txt(c, text, [tx, ty], size, ink);
         circle(c, [x, y], 4.5, ink);
@@ -903,7 +903,7 @@ window.FTPlates = (() => {
     const turn = exit?.phase ?? 0;
     const liftInk = ease(0.069, 0.335, turn);
     const red = 'rgb(' + tint.map((v) => round(mix(v, 255, liftInk))).join(',') + ')';
-    const black = '#040404';
+    const plateColor = window.FTComponents.background;
     const width = print ? w * 0.9 : min(w * (w < h ? 0.91 : 0.8), h * 1.44);
     const height = print ? h * 0.78 : min(w < h ? w * 1.05 : w * 0.48, h * 0.695, h - max(146, h * 0.23));
     const H = max(100, height),
@@ -917,7 +917,7 @@ window.FTPlates = (() => {
     const rankRGB = [187, 255, 61];
     const outer =
       'rgb(' +
-      tint.map((v, i) => round(mix(mix(mix(4, v, paper), 255, liftInk), rankRGB[i], rankInk))).join(',') +
+      tint.map((v, i) => round(mix(mix(v * paper, 255, liftInk), rankRGB[i], rankInk))).join(',') +
       ')';
     const sheetW = mix(w, width, r),
       sheetH = mix(h, H, lift);
@@ -951,7 +951,7 @@ window.FTPlates = (() => {
       c.rotate(roll * q);
       c.beginPath();
       c.roundRect(-W / 2, -D / 2, W, D, { x: mix(radius, W / 2, q), y: mix(radius, D / 2, q) });
-      c.fillStyle = 'rgb(' + [16, 18, 14].map((v) => round(mix(4, v, q))).join(',') + ')';
+      c.fillStyle = 'rgb(' + [16, 18, 14].map((v) => round(v * q)).join(',') + ')';
       c.fill();
       c.clip();
       // Start engraving before the numbers have left the surface. Intersect
@@ -977,7 +977,7 @@ window.FTPlates = (() => {
     } else {
       c.beginPath();
       c.roundRect(-sheetW / 2, panelT - sheetH / 2, sheetW, sheetH, radius);
-      c.fillStyle = black;
+      c.fillStyle = plateColor;
       c.fill();
     }
     const barY = mix(h * (h <= 520 ? 0.032 : 0.058), center - H * 0.304, lift);

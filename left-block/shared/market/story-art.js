@@ -9,7 +9,7 @@ window.FTStoryArt = (() => {
   const pools = window.FTSolanaPools;
   const mix = (a, b, f) => a + (b - a) * f;
   const tones = {
-    night: { paper: '#080908', base: '#e1e2df', accent: '#bbff3d' },
+    night: { paper: window.FTComponents.background, base: '#e1e2df', accent: '#bbff3d' },
     grey: { paper: '#dcdcdd', base: '#171817', accent: '#547e06' },
     lime: { paper: '#bbff3d', base: '#171817', accent: '#0b0d08' },
   };
@@ -200,13 +200,14 @@ window.FTStoryArt = (() => {
     toolbars('night', 'lime', glide(0.21, 0.45, amount));
     ctx.fillStyle = dark ? tones.night.paper : tones.lime.paper;
     ctx.fillRect(-w / 2, -h / 2, w, h);
-    fold.ink = dark ? '#a3e427' : '#10120e';
+    fold.ink = dark ? '#abed2f' : '#10120e';
     paint();
     if (dark || amount === 1) return;
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'difference';
-    ctx.fillStyle = '#b3f635';
+    // Subtract the exact lime from itself so the revealed area is pure black.
+    ctx.fillStyle = tones.lime.paper;
     ctx.beginPath();
     ctx.rect(-w / 2, -h / 2, w, h);
     const outer = 1 + amount * max(3, (2.5 * w) / h, (2.5 * h) / w);
@@ -322,9 +323,8 @@ window.FTStoryArt = (() => {
       const bridge = { q, reverse };
       const exposure = glide(0.422, 0.713, q);
       toolbars('night', 'grey', exposure);
-      const l = Math.round(8 + 212 * exposure);
-      ctx.fillStyle =
-        'rgb(' + l + ',' + Math.round(9 + 211 * exposure) + ',' + Math.round(8 + 213 * exposure) + ')';
+      const l = Math.round(220 * exposure);
+      ctx.fillStyle = 'rgb(' + l + ',' + l + ',' + Math.round(221 * exposure) + ')';
       ctx.fillRect(-w / 2, -h / 2, w, h);
       // Hold the market rim in the frame until the emblem has passed it.
       const dive = glide(0.113, 0.735, q);
@@ -577,38 +577,62 @@ window.FTStoryArt = (() => {
       shortcut = null;
     }
 
-    // A small deliberate wheel gesture starts one continuous move. The
-    // decaying tail of a trackpad flick must not retrigger it (or stop it).
+    // A new gesture can extend or reverse a move at any point. Advance from
+    // the visible interval on reversal, not from a previously requested stop.
+    function stepBy(direction, pending = travel?.to) {
+      if (!stops.length) return;
+      const y = max(0, min(stops[stops.length - 1].top, reel.scrollTop));
+      const forward = direction > 0;
+      const ahead = forward
+        ? stops.findIndex((stop) => stop.top > y + 0.5)
+        : stops.findLastIndex((stop) => stop.top < y - 0.5);
+      const continuing = pending != null && (stops[pending].top - y) * direction > 0;
+      // Limit the lead to the next interval. A long flick shouldn't build
+      // up a queue that keeps playing after the user has stopped scrolling.
+      if (ahead < 0) {
+        if (travel && !continuing) interrupt();
+        return;
+      }
+      const extend = continuing && ahead === pending && stops[ahead + direction];
+      const to = extend ? ahead + direction : continuing ? pending : ahead;
+      if (to !== travel?.to) go(to - direction, to, true);
+    }
+
     let lastWheel = -Infinity,
+      lastStep = -Infinity,
       distance = 0,
       fired = false,
       lastDelta = 0;
     function wheel(e) {
-      if (e.ctrlKey || e.metaKey || !e.deltaY || abs(e.deltaX) > abs(e.deltaY) || !e.cancelable) return;
-      e.preventDefault();
+      if (e.ctrlKey || e.metaKey || !e.deltaY || abs(e.deltaX) > abs(e.deltaY)) return;
+      if (e.cancelable) e.preventDefault();
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1);
-      const step = Math.sign(dy);
-      const elapsed = e.timeStamp - lastWheel;
-      // A physical wheel can keep sending constant notches past the landing.
-      const notch = abs(dy) >= 32 && abs(dy - lastDelta) < 0.1;
-      const fresh =
-        elapsed > 105 || dy * lastDelta < 0 || (!travel && (notch || abs(dy) > max(9, abs(lastDelta) * 1.65)));
-      if (fresh) {
+      const size = abs(dy);
+      const gap = e.timeStamp - lastWheel;
+      const since = e.timeStamp - lastStep;
+      // Trackpad inertia decays over many events. A pause, re-acceleration
+      // or a change of direction marks fresh intent even during a transition.
+      const push = since > 145 && size >= 5 && size > abs(lastDelta) * 1.55;
+      const rolling = since > 365 && size >= 12 && abs(dy - lastDelta) < 0.1;
+      if (gap > 90 || dy * lastDelta < 0 || (fired && (push || rolling))) {
         distance = 0;
         fired = false;
       }
       lastWheel = e.timeStamp;
       lastDelta = dy;
-      distance += abs(dy);
-      if (distance < 22 || fired) return;
+      distance += size;
+      if (fired || distance < 5) return;
       fired = true;
-      const current = travel?.to ?? active;
-      if (travel && (travel.dest - travel.origin) * dy > 0) return;
-      const next = max(0, min(stops.length - 1, current + step));
-      if (next !== current) go(current, next);
+      lastStep = lastWheel;
+      stepBy(Math.sign(dy));
     }
-    reel.addEventListener('wheel', wheel, { signal, passive: false });
-    reel.addEventListener('pointerdown', interrupt, { signal, passive: true });
+    reel.parentElement.addEventListener(
+      'wheel',
+      (event) => {
+        if (!event.target.closest('dialog')) wheel(event);
+      },
+      { signal, passive: false },
+    );
     // Keep native panning under the finger. A short swipe can commit before
     // the browser's half-screen snap threshold. No delayed correction.
     let swipe = null;
@@ -616,7 +640,23 @@ window.FTStoryArt = (() => {
     reel.addEventListener(
       'touchstart',
       (e) => {
-        swipe = e.touches.length === 1 ? { from: active, y: reel.scrollTop } : null;
+        const touch = e.touches[0];
+        if (!travel) reel.classList.remove('travelling');
+        swipe = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+      },
+      passive,
+    );
+    reel.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!swipe || !travel) return;
+        const finger = e.touches[0];
+        const dy = swipe.y - finger.clientY;
+        if (abs(dy) <= max(6, abs(finger.clientX - swipe.x))) return;
+        // Hand over only on a vertical drag. A tap or horizontal spin should
+        // never snap a half-finished transition to the closest chapter.
+        swipe.pending = travel.to;
+        travel = null;
       },
       passive,
     );
@@ -624,41 +664,43 @@ window.FTStoryArt = (() => {
       'touchcancel',
       () => {
         swipe = null;
+        if (!travel) reel.classList.remove('travelling');
       },
       passive,
     );
     reel.addEventListener(
       'touchend',
-      () => {
+      (e) => {
         if (!swipe) return;
-        const { from, y } = swipe;
+        const { y, x, pending } = swipe;
         swipe = null;
-        const delta = reel.scrollTop - y;
-        if (abs(delta) < min(76, h * 0.11)) return;
-        const to = from + Math.sign(delta);
-        // A long drag may have already moved past the adjacent stop.
-        if (!stops[to] || (stops[to].top - reel.scrollTop) * delta <= 0) return;
-        go(from, to);
+        const finger = e.changedTouches[0];
+        const delta = y - finger.clientY;
+        const moved = abs(delta) >= max(min(42, h * 0.06), abs(x - finger.clientX));
+        if (moved) stepBy(Math.sign(delta), pending);
+        else if (pending != null) {
+          const dir = Math.sign(stops[pending].top - reel.scrollTop);
+          if (dir && stops[pending - dir]) go(pending - dir, pending, true);
+        }
+        if (!travel) reel.classList.remove('travelling');
       },
       passive,
     );
     function visualScroll(now) {
-      if (travel) {
-        const { origin, dest, start, duration } = travel;
-        const u = reduced.matches ? 1 : clamp((now - start) / duration);
-        // Integrate two short ramps and a long constant-speed dolly. Scene
-        // geometry has its own easing, so avoid doubling the mid-shot speed.
-        const ramp = 0.24,
-          entry = 0.48;
-        const area = 1 - ramp * (1 - entry / 2);
-        const pace =
-          (u -
-            ((1 - entry) * (ramp * ramp - max(0, ramp - u) ** 2)) / (2 * ramp) -
-            max(0, u - 1 + ramp) ** 2 / (2 * ramp)) /
-          area;
-        reel.scrollTop = u === 1 ? dest : mix(origin, dest, pace);
-        if (u === 1) interrupt();
-      }
+      if (!travel) return max(0, reel.scrollTop);
+      const { origin, dest, duration, start, entry } = travel;
+      const u = reduced.matches ? 1 : clamp((now - start) / duration);
+      // Ease at the edges, keeping a steady speed through the morph. Match
+      // the current velocity on a second push instead of restarting the ease.
+      const ramp = 0.27;
+      const speed = ((dest - origin) / duration - (entry * ramp) / 2) / (1 - ramp);
+      const rise = min(u, ramp);
+      const fall = max(0, u - 1 + ramp);
+      const offset =
+        entry * rise + ((speed - entry) * rise ** 2) / (2 * ramp) + speed * (u - rise - fall ** 2 / (2 * ramp));
+      travel.velocity = mix(entry, speed, rise / ramp) - (speed * fall) / ramp;
+      reel.scrollTop = u === 1 ? dest : origin + duration * offset;
+      if (u === 1) interrupt();
       return max(0, reel.scrollTop);
     }
     function positionCopy(i, j, phase) {
@@ -806,7 +848,7 @@ window.FTStoryArt = (() => {
     resize();
     cancelAnimationFrame(frame);
     render(performance.now());
-    function go(from, to) {
+    function go(from, to, direct = false) {
       shortcut = null;
       const dest = stops[to].top;
       const origin = reel.scrollTop;
@@ -827,31 +869,37 @@ window.FTStoryArt = (() => {
       } else {
         // Keep enough time to read the moving cut when navigating by button.
         const pair = [stops[to].kind, stops[from].kind];
-        const duration =
-          pair.includes('style') && pair.includes('crates')
-            ? 2760
-            : pair.includes('leverage') && pair.includes('rank')
-              ? 1390
-              : pair.includes('style') || pair.includes('token') || pair.includes('leverage')
-                ? 1170
-                : pair.includes('return') || pair.includes('ranking') || pair.includes('rhythm')
-                  ? 1080
-                  : 950;
+        const reach = pair.includes('style') && pair.includes('crates');
+        const duration = reach
+          ? 2760
+          : pair.includes('leverage') && pair.includes('rank')
+            ? 1390
+            : pair.includes('style') || pair.includes('token') || pair.includes('leverage')
+              ? 1170
+              : pair.includes('return') || pair.includes('ranking') || pair.includes('rhythm')
+                ? 1080
+                : 950;
         const span = abs(stops[to].top - stops[from].top) || h;
+        const delta = dest - origin;
+        const amount = abs(delta) / span;
+        // Direct input follows a lighter curve. Give the hand and the lids
+        // a little more space when the user lets the transition play out.
+        const time = direct
+          ? min(duration, reach ? 1550 : 1000) * (0.2 + 0.72 * amount)
+          : duration * min(1, amount);
+        const ms = max(260, time);
+        const entry = travel
+          ? Math.sign(delta) * min(max(0, Math.sign(delta) * travel.velocity), (2 * abs(delta)) / ms)
+          : ((direct ? 0.52 : 0.4) * delta) / ms;
         reel.classList.add('travelling');
-        travel = {
-          to,
-          origin,
-          dest,
-          start: performance.now(),
-          duration: max(260, duration * min(1, abs(dest - origin) / span)),
-        };
+        travel = { to, origin, dest, start: performance.now(), duration: ms, entry, velocity: entry };
       }
       invalidate();
     }
     return {
       invalidate,
       go,
+      stepBy,
       replayLeverage() {
         focus.counter = reduced.matches ? leverageEnd : 0;
         invalidate();
@@ -927,7 +975,7 @@ window.FTStoryArt = (() => {
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(x, y, 7, 0, TAU);
-        ctx.fillStyle = '#080908';
+        ctx.fillStyle = tones.night.paper;
         ctx.fill();
       }
       ctx.fillStyle = '#bbff3d';
@@ -947,7 +995,7 @@ window.FTStoryArt = (() => {
     else {
       scene(ctx, w, h, kind, 1.4, report, focus, 0.29);
       if (kind === 'rank' || kind === 'return' || kind === 'volume') {
-        ctx.fillStyle = '#101010';
+        ctx.fillStyle = tones.night.paper;
         ctx.globalAlpha = 0.68;
         ctx.fillRect(-w / 2, -h / 2, w, h);
       }

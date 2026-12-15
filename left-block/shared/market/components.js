@@ -2,6 +2,8 @@
 // User-entered addresses and handles are only ever assigned via value/textContent.
 window.FTComponents = (() => {
   'use strict';
+  // Use the page background for recap canvases and downloads. The hero has its own surface.
+  const background = getComputedStyle(document.documentElement).getPropertyValue('--ft-bg').trim() || '#000000';
   const chosen = '../../assets/chosen/';
   function icon(name, width = 16, height = 16, className = '') {
     return `<img class="${className}" src="${chosen}${name}.svg" width="${width}" height="${height}" alt="">`;
@@ -76,5 +78,5 @@ window.FTComponents = (() => {
       </div>
     </section>`;
   }
-  return { action, button, dropdown, wallet, walletForm, loader };
+  return { background, action, button, dropdown, wallet, walletForm, loader };
 })();
