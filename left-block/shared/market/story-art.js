@@ -627,12 +627,15 @@ window.FTStoryArt = (() => {
         return;
       }
 
-      // A new push can start inside the previous flick's stream of tiny
-      // ticks. Neither the end of that stream nor a pointer move is needed.
-      if (peak >= 16 && size <= 2) return;
       const now = performance.now();
       if (!scrub && !fresh && size < peak * 0.5) return;
-      if (!scrub || pause || reverse || (renewed && now - scrub.last >= gestureGap)) {
+      // Only ignore the tail of a fast flick already headed to its stop.
+      // Small deltas during a slow drag still count, even after a faster push.
+      if (scrub && peak >= max(32, h * 0.05) && size <= 2) {
+        const stop = stops[nearestStop(scrub.target)].top;
+        if ((stop - scrub.target) * dy >= 0) return;
+      }
+      if (!scrub || pause || (fresh && now - scrub.last >= gestureGap)) {
         const position = scrub?.position ?? reel.scrollTop;
         const anchor = nearestStop(position);
         const velocity = scrub?.velocity ?? (travel?.velocity ?? 0) * 1000;
@@ -641,20 +644,25 @@ window.FTStoryArt = (() => {
         reel.classList.add('travelling');
         scrub = {
           position,
-          velocity: velocity * dy > 0 ? velocity : 0,
+          velocity,
           target: position,
           low: stops[max(0, anchor - 1)].top,
           high: stops[min(stops.length - 1, anchor + 1)].top,
           last: now,
           interval: 12,
         };
+      } else if (reverse) {
+        // Brake through zero with the existing spring. Keep fine adjustments
+        // cumulative, but trim any large outstanding travel from a flick.
+        const lead = 0.035 * h;
+        scrub.target = max(scrub.position - lead, min(scrub.position + lead, scrub.target));
       }
       const target = max(scrub.low, min(scrub.high, scrub.target + dy));
       if (target === scrub.target) return;
       scrub.target = target;
       // Keep the cadence of recent sparse samples across a few faster ones.
       // A single short interval doesn't mean the next gap is a release.
-      scrub.interval = min(64, max(12, now - scrub.last, scrub.interval * 0.88));
+      scrub.interval = min(64, max(size <= 3 ? 44 : 12, now - scrub.last, scrub.interval * 0.88));
       scrub.last = now;
       invalidate();
     }
@@ -671,11 +679,12 @@ window.FTStoryArt = (() => {
       let goal = mix(s.target, dest, returning ? smooth(release) : release * (2 - release));
       // When another sample arrives during a forward snap, the visible
       // position can lead the raw target. Never chase that target backwards.
-      if (!returning && (goal - s.position) * (dest - s.position) < 0) goal = s.position;
+      if (!returning && s.velocity * previousDelta >= 0 && (goal - s.position) * (dest - s.position) < 0)
+        goal = s.position;
 
       // Critically damped motion in CSS pixels. Limit the distance driving
       // the spring so a large or coalesced wheel event cannot jump a screen.
-      const rate = 32;
+      const rate = 28;
       const limit = (2 * 1.8 * h) / rate;
       const error = max(-limit, min(limit, goal - s.position));
       const decay = Math.exp(-rate * dt);
