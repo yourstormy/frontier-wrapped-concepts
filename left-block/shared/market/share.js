@@ -781,12 +781,18 @@ window.FTShare = (() => {
       <div class="share-box">
         <div class="share-panel">
           <div class="share-head">
-            <h2 id="share-title">Share preview</h2>
+            <h2 id="share-title" tabindex="-1" autofocus>Share preview</h2>
+            <button type="button" class="share-zoom" aria-controls="share-image" aria-expanded="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <circle cx="6.75" cy="6.75" r="5.25"/><path d="m10.5 10.5 4 4M4 6.75h5.5"/><path d="M6.75 4v5.5"/>
+              </svg>
+              <span>Zoom</span>
+            </button>
             <button type="button" class="ft-close" aria-label="Close preview">
               <img src="../../assets/chosen/share-close.svg" alt="">
             </button>
           </div>
-          <div class="share-placeholder">
+          <div class="share-placeholder" id="share-image">
             <canvas width="${W}" height="${H}" role="img"></canvas>
             <span role="status">Preparing card…</span>
           </div>
@@ -803,7 +809,6 @@ window.FTShare = (() => {
             ${Object.keys(presets)
               .map((key) => `<button type="button" data-preset="${key}">${key}</button>`)
               .join('')}
-            <button type="button" class="edit-summary" aria-controls="share-fields" aria-expanded="false">Edit</button>
           </div>
           <div id="share-fields" role="group" aria-label="Choose highlights">
             ${Object.entries(labels)
@@ -833,7 +838,37 @@ window.FTShare = (() => {
     let current = null;
 
     const picker = q('.share-picker');
-    const edit = q('.edit-summary');
+    const zoom = q('.share-zoom');
+    const viewport = q('.share-placeholder');
+
+    // Inspect the very same canvas that is downloaded. Only its CSS size
+    // changes. Keep the tapped tile in view when opening a wide card.
+    function inspect(open, x = 0, y = 0) {
+      dialog.classList.toggle('inspecting', open);
+      zoom.setAttribute('aria-expanded', open);
+      zoom.querySelector('span').textContent = open ? 'Fit' : 'Zoom';
+      viewport.tabIndex = open ? 0 : -1;
+      if (open) {
+        viewport.scrollLeft = x * canvas.clientWidth - viewport.clientWidth / 2;
+        viewport.scrollTop = y * canvas.clientHeight - viewport.clientHeight / 2;
+      }
+    }
+    zoom.onclick = () => inspect(!dialog.classList.contains('inspecting'));
+    canvas.onclick = (event) => {
+      if (!zoom.offsetWidth) return;
+      const bounds = canvas.getBoundingClientRect();
+      inspect(
+        !dialog.classList.contains('inspecting'),
+        (event.clientX - bounds.left) / bounds.width,
+        (event.clientY - bounds.top) / bounds.height,
+      );
+    };
+    dialog.oncancel = (event) => {
+      if (!dialog.classList.contains('inspecting')) return;
+      event.preventDefault();
+      inspect(false);
+      zoom.focus({ preventScroll: true });
+    };
     const keys = new Set(presets.All);
     let preset = 'All';
     function updatePicker() {
@@ -852,12 +887,6 @@ window.FTShare = (() => {
     picker.onclick = (e) => {
       const button = e.target.closest('button');
       if (!button || button.getAttribute('aria-disabled') === 'true') return;
-      if (button === edit) {
-        const open = picker.classList.toggle('expanded');
-        edit.setAttribute('aria-expanded', open);
-        edit.textContent = open ? 'Done' : 'Edit';
-        return;
-      }
       const { block, preset } = button.dataset;
       if (preset) {
         keys.clear();
@@ -895,6 +924,7 @@ window.FTShare = (() => {
       link.href = intent.href;
       status.hidden = true;
       canvas.hidden = false;
+      zoom.disabled = false;
       download.disabled = false;
       link.removeAttribute('aria-disabled');
     }
@@ -905,6 +935,7 @@ window.FTShare = (() => {
     };
     dialog.onclose = () => {
       if (dialog.open) return;
+      inspect(false);
       current = null;
       link.removeAttribute('href');
       canvas.removeAttribute('aria-label');
@@ -930,6 +961,7 @@ window.FTShare = (() => {
       canvas.hidden = true;
       canvas.removeAttribute('aria-label');
       status.hidden = false;
+      zoom.disabled = true;
       download.disabled = true;
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');

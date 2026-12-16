@@ -598,7 +598,12 @@ window.FTPlates = (() => {
       const caption = (isStart ? 'Start · ' : isEnd ? 'End · ' : '') + date.format(dayIndex(d.day));
       let y = p[1] + (p[1] > h * 0.19 ? -1 : 1) * max(36, h * 0.083);
       if (!isStart && !isEnd) y = h * (p[1] > h * 0.21 ? 0.09 : 0.293);
-      const bound = h * 0.5 - max(95, h * 0.129);
+      const bound = h * 0.5 - (h <= 430 ? (input.calloutInset ?? 66) : max(95, h * 0.129));
+      // In portrait the copy sits above the entire chart. On a short
+      // landscape phone only the start of the curve shares its column.
+      if (input.copyBottom != null && (thin || (h <= 540 && i < n / 2))) {
+        y = max(y, input.copyBottom + fs + 14);
+      }
       y = min(bound, max(-bound, y));
       quote(
         c,
@@ -645,22 +650,27 @@ window.FTPlates = (() => {
       n = days.length;
     const a = smooth(age / 1.33),
       burst = hit * exp(-delay * 3);
-    const radius =
-      min(w * (thin ? 0.524 : 0.416), h * (print ? 0.55 : 0.73)) * (1 + 0.117 * (1 - a) + 0.028 * burst);
+    const portrait = !print && thin;
+    const compact = !print && h <= 540;
+    const span = portrait ? 0.63 : thin ? 0.524 : 0.416;
+    const radius = min(w * span, h * (print ? 0.55 : 0.73)) * (1 + 0.117 * (1 - a) + 0.028 * burst);
     const bridge = input.bridge,
       q = bridge?.q || 0;
     const dive = bridge?.dive ?? 0;
     const detail = (1 - ease(0.086, 0.38, q)) * (1 - ease(0.55, 1, dive));
-    const track = unit * (thin ? 0.305 : 0.224) * (1 + 0.74 * dive);
+    const track = unit * (thin ? 0.305 : compact ? 0.18 : 0.224) * (1 + 0.74 * dive);
+    // Leave the centre of the ribbon clear for the heading and spot value.
+    const rise = compact ? 0.315 : 0.258;
     const pitch =
-      Math.asin(min(0.82, thin ? 0.74 : (0.258 * h) / radius)) + 0.037 * cos(t * 0.35) + 0.107 * hover * py;
-    const roll = (thin ? -0.24 : -0.145) + 0.066 * sin(t * 0.33) - 0.17 * hover * px;
+      Math.asin(min(0.82, thin ? 0.74 : (rise * h) / radius)) + 0.037 * cos(t * 0.35) + 0.107 * hover * py;
+    const tilt = thin ? -0.24 : -0.145;
+    const roll = (tilt + 0.066 * sin(t * 0.33) - 0.17 * hover * px) * (portrait ? 0.7 : compact ? 0.48 : 1);
     const yaw = turn + 0.27 * sin(t * 0.21) - 0.12 * hover * px + 0.55 * (1 - a);
     const point = cylinder(
       radius * (1 + 1.28 * dive),
       mix(pitch, 1.35, dive),
       roll - 0.51 * dive,
-      -unit * 0.036,
+      -unit * (compact || portrait ? 0.01 : 0.036),
     );
     if (bridge) {
       bridge.rim = (angle, v) => point(angle, v * track);
@@ -769,9 +779,11 @@ window.FTPlates = (() => {
     // Keep the month callout on its own side of the readout.
     const sign = anchor[1] < 0 ? -1 : 1;
     const tx = anchor[0] * 0.78;
+    const clearance = sign > 0 ? (input.copyBottom ?? 0) : -(input.copyTop ?? 0);
+    const bound = h * 0.5 - (h <= 430 ? (input.calloutInset ?? 66) : max(101, h * 0.125));
     const ty =
       sign *
-      min(h * 0.5 - max(101, h * 0.125), max(min(h * 0.297, unit * 0.36), abs(anchor[1]) + font * 2.54));
+      min(bound, max(clearance + font + 14, min(h * 0.297, unit * 0.36), abs(anchor[1]) + font * 2.54));
     quote(c, picked.name + ' · Volume', fmt.format(picked.total), anchor, tx, ty, font, -w * 0.47, w * 0.47);
   }
   function venueLinks(report) {
@@ -822,17 +834,17 @@ window.FTPlates = (() => {
 
   // Area is proportional to volume. Fit the entire triplet between the
   // title and the action, with the smaller two circles tangent to the first.
-  function bubbleLayout(w, h, rows, tile = false) {
+  function bubbleLayout(w, h, rows, tile = false, insets) {
     const portrait = w <= h;
     const edge = h <= 540 ? 10 : min(32, max(16, h * 0.0356));
     const top = tile
       ? 0
-      : edge +
+      : max(edge, insets?.top || 0) +
         (portrait ? 96 : h <= 540 ? 36 : 54) +
         min(28, w * 0.057, h * 0.052) +
         20 +
         max(12, min(16, h * 0.0185));
-    const bottom = tile ? h : h - edge - (h <= 540 ? 39 : 55);
+    const bottom = tile ? h : h - max(edge, insets?.bottom || 0) - (h <= 540 ? 39 : 55);
     const length = portrait ? bottom - top : w;
     const breadth = portrait ? w : bottom - top;
     const unit = rows.map((row) => sqrt(row.share / rows[0].share));
@@ -887,7 +899,7 @@ window.FTPlates = (() => {
   }
 
   function bubbles(c, w, h, rows, focus, reveal, flight = null, tile = false) {
-    const disks = bubbleLayout(w, h, rows, tile);
+    const disks = bubbleLayout(w, h, rows, tile, focus.insets);
     let shareEnd = 0,
       first = 0;
     c.save();

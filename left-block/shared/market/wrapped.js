@@ -154,12 +154,23 @@ window.FTWrapped = (() => {
         .map((input) => input.value.trim())
         .filter(Boolean);
     const getHandle = () => handle.value.trim().replace(/^@/, '');
-    const compact = matchMedia('(max-width: 410px)');
+    // On a rotated phone the wallet column can be narrower than in portrait.
+    // Keep both ends of the address visible even for wide base58 characters.
+    const measure = document.createElement('canvas').getContext('2d');
+    let fieldWidth = 0;
+    function shortAddress(value) {
+      let n = fieldWidth < 275 ? 8 : 12;
+      while (n > 0) {
+        const label = value.slice(0, n) + '...' + value.slice(-n);
+        if (!fieldWidth || measure.measureText(label).width <= fieldWidth - 2) return label;
+        n--;
+      }
+      return '...';
+    }
     function validate(force = false) {
       const seen = new Set();
       let invalid = false,
         message = '';
-      const size = compact.matches ? 8 : 12;
       for (const input of inputs()) {
         const value = input.value.trim();
         let error = '';
@@ -172,9 +183,7 @@ window.FTWrapped = (() => {
         input.setAttribute('aria-invalid', String(show));
         const shortened = !!value && !error;
         input.toggleAttribute('data-compact', shortened);
-        input.nextElementSibling.textContent = shortened
-          ? value.slice(0, size) + '...' + value.slice(-size)
-          : '';
+        input.nextElementSibling.textContent = shortened ? shortAddress(value) : '';
       }
       q('[data-msg]').textContent = message;
       const badHandle = !!handle.value.trim() && !/^[A-Za-z0-9_]{1,15}$/.test(getHandle());
@@ -184,8 +193,14 @@ window.FTWrapped = (() => {
       cta.setAttribute('aria-disabled', String(cta.disabled));
       return !cta.disabled;
     }
-    const fit = () => validate();
-    compact.addEventListener('change', fit);
+    const fit = () => {
+      const style = getComputedStyle(first);
+      fieldWidth = first.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      measure.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+      validate();
+    };
+    new ResizeObserver(fit).observe(first);
+    document.fonts.ready.then(fit);
     form.addEventListener('input', (e) => validate(e.inputType === 'insertFromPaste'));
     form.addEventListener('focusout', () => validate(true));
     q('.wallet-help').onclick = () => first.focus();

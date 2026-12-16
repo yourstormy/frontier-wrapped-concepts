@@ -63,6 +63,7 @@ window.FTStoryArt = (() => {
         head: end,
         over,
         story: true,
+        titleInset: focus.footerInset,
         preview: focus.preview,
         opacity: opacity * (thin ? 0.9 : 1),
       });
@@ -108,7 +109,7 @@ window.FTStoryArt = (() => {
     const links = focus.links ?? focus.studio?.book.links ?? window.FTPlates.venueLinks(report);
     const detail = glide(0.5, 0.97, bridge.amount ?? 1) * (1 - glide(0, 0.55, morph));
     const clock = focus.time ?? 0;
-    const disks = morph ? window.FTPlates.bubbleLayout(w, h, links) : null;
+    const disks = morph ? window.FTPlates.bubbleLayout(w, h, links, false, focus.insets) : null;
     if (focus.studio && !winding && !bridge.size && !morph) {
       focus.studio.venueAt = (x, y) => {
         const dx = (w * x - cx) / r,
@@ -676,6 +677,10 @@ window.FTStoryArt = (() => {
     const inputs = sections.map(inputState);
     const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
     const rankingList = sections[ranking].querySelector('.story-content');
+    const readouts = ['return', 'volume'].map((kind) => {
+      const index = sections.findIndex((s) => s.dataset.kind === kind);
+      return { input: inputs[index], content: sections[index].querySelector('.story-content') };
+    });
     const header = reel.parentElement.querySelector('.story-top');
     const followInputs = inputs.map(pointerMotion);
     const laneMotion = focus.lanes.map(follower);
@@ -1259,6 +1264,19 @@ window.FTStoryArt = (() => {
       }
       ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       plot.resize(dpr);
+      // Reserve the actual copy and controls for canvas callouts. Read layout
+      // on resize only, independently of scroll transforms on the rails.
+      const footer = shareButton.parentElement;
+      focus.insets = { top: header.offsetTop, bottom: h - footer.offsetTop - footer.offsetHeight };
+      // The button grows on Highlights. A rotation there must not change
+      // the room reserved for labels when returning to earlier chapters.
+      const buttonHeight = parseFloat(getComputedStyle(shareButton).getPropertyValue('--start-height'));
+      focus.footerInset = focus.insets.bottom + buttonHeight;
+      for (const { input, content } of readouts) {
+        input.calloutInset = focus.footerInset + 26;
+        input.copyTop = content.offsetTop - h / 2;
+        input.copyBottom = input.copyTop + content.offsetHeight;
+      }
       if (w <= h) {
         const top = header.offsetTop + header.querySelector('.story-back').offsetHeight + 12;
         const bottom = rankingList.offsetTop - max(14, h * 0.027);
@@ -1299,6 +1317,7 @@ window.FTStoryArt = (() => {
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     observer.observe(rankingList);
+    for (const { content } of readouts) observer.observe(content);
     sections.forEach((el) => observer.observe(el));
     window.addEventListener('resize', resize, { signal });
     reduced.addEventListener('change', resize, { signal });
