@@ -4,16 +4,16 @@ window.FTIdentity = (() => {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   // The portrait blends between poses at the selected pace.
   const types = [
-    ['The Anchor', 'You give a position room to play out. A week is just the beginning.', 0.87],
-    ['The Sprinter', 'You move in short bursts, often in and out on the same day.', 2.12],
-    ['The Scout', 'You keep finding new tokens to explore, rarely taking the same route twice.', 1.31],
-    ['The Loyalist', 'One token keeps pulling you back. You know its moves by heart.', 0.78],
-    ['The Builder', 'You build a position in layers, adding to a token while you still hold it.', 1.04],
-    ['The Voyager', 'You follow the market across venues, changing your route from trade to trade.', 1.45],
-    ['The Keeper', 'You measure time in months. You let the market come to you.', 0.59],
-    ['The Switch', 'A quick trade here, a long hold there. You change pace with the market.', 1.62],
-    ['The Regular', 'You keep a steady cadence, returning to the market at familiar intervals.', 1.16],
-    ['The Drifter', 'You dip in when a setup catches your eye, leaving space between trades.', 0.73],
+    ['The Anchor', 'You hold most positions for at least a week, giving each trade time to settle.', 0.87],
+    ['The Sprinter', 'You close most trades the same day or the next.', 2.12],
+    ['The Scout', 'You explore new tokens. Almost every trade adds a new name to your list.', 1.31],
+    ['The Loyalist', 'One token accounts for at least seven in ten of your trades.', 0.78],
+    ['The Builder', 'You add to open positions, building your stake one trade at a time.', 1.04],
+    ['The Voyager', 'You change venues on most trades, moving between exchanges.', 1.45],
+    ['The Keeper', 'You hold most positions for 45 days or more, riding out whole months.', 0.59],
+    ['The Switch', 'You mix quick flips of up to three days with holds of three weeks or more.', 1.62],
+    ['The Regular', 'The gap between your trades stays remarkably consistent.', 1.16],
+    ['The Drifter', 'You trade on your own schedule, leaving different gaps between entries.', 0.73],
   ].map(([name, copy, pace]) => ({ name, copy, pace }));
 
   function describe(lots) {
@@ -58,6 +58,20 @@ window.FTIdentity = (() => {
       [9, true],
     ];
     const match = rules.find(([, ok]) => ok)[0];
+    // Echo the habit behind the matched portrait in the Highlights hover.
+    const trades = (count) => count + ' of ' + n + ' trades';
+    const evidence = [
+      ['Held for a week or more', trades(Math.round(n * share((d) => d >= 7)))],
+      ['Closed within a day', trades(Math.round(n * share((d) => d <= 1)))],
+      ['Different tokens', String(tokens.size)],
+      ['Most traded token', trades(Math.max(...tokens.values()))],
+      ['Added to open positions', trades(overlaps)],
+      ['Venue changes', switches + ' in ' + n + ' trades'],
+      ['Held for 45 days or more', trades(Math.round(n * share((d) => d >= 45)))],
+      ['Held for 3 weeks or more', trades(Math.round(n * share((d) => d >= 21)))],
+      ['Average time between entries', avg.toFixed(1) + ' days'],
+      ['Active trading days', String(new Set(entries.map((t) => t.start)).size)],
+    ][match];
     const peak = week.indexOf(Math.max(...week));
     const tie = week.filter((v) => v === week[peak]).length > 1;
     const title = tie
@@ -66,15 +80,15 @@ window.FTIdentity = (() => {
           'Monday kick',
           'Early groove',
           'Midweek pulse',
-          'Late groove',
+          'Thursday surge',
           'Friday rush',
           'Weekend wave',
-          'Weekend wave',
+          'Sunday drift',
         ][peak];
     const phrase = tie
       ? 'Your busiest days were ' + days.filter((_, i) => week[i] === week[peak]).join(' / ') + '.'
       : 'You opened more positions on ' + days[peak] + 's than on any other day.';
-    return { match, week, pulses, peak, title, phrase };
+    return { match, evidence, week, pulses, peak, title, phrase };
   }
   return { days, types, describe };
 })();

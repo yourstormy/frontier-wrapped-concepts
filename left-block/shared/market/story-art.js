@@ -346,15 +346,22 @@ window.FTStoryArt = (() => {
       camera(ctx, w, h, t, focus, level('winner'), opening, 1);
       return;
     }
-    if (from === 'winner' && to === 'ranking') {
-      // Pull the unselected days back to the ends of the winning trade.
-      // The exact same 41 closes become the top band of the comparison.
-      const source = { crop: glide(0.017, 0.41, phase), split: phase >= 0.26 };
+    if (from === 'winner' && to === 'style' && studio.canDrawPortrait()) {
+      // Use the current yaw of the price cylinder to trace the portrait.
+      const source = { band: 1 - glide(0.045, 0.4, phase) };
       focus.input = inputs[i];
-      camera(ctx, w, h, t, focus, 1 - 0.28 * glide(0, 0.51, phase), opening, source.crop < 1 ? 1 : 0, source);
-      if (!source.split) return;
-      const flight = { source, amount: 1 - glide(0.26, 0.73, phase), unfold: glide(0.29, 0.964, phase) };
-      charts.ledger(ctx, w, h, book, inputs[j], t, 10, focus.lanes, studio.tradeAreas, false, flight);
+      camera(
+        ctx,
+        w,
+        h,
+        t,
+        focus,
+        1 - 0.42 * glide(0, 0.56, phase),
+        opening,
+        1 - glide(0.18, 0.52, phase),
+        source,
+      );
+      studio.portraitScan(ctx, w, h, t, focus, phase, source, inputs[j]);
       return;
     }
     if (from === 'ranking' && to === 'return' && book.bestBand >= 0) {
@@ -414,19 +421,26 @@ window.FTStoryArt = (() => {
         studio.draw(ctx, w, h, 'token', t, { ...focus, input: { ...inputs[reverse ? i : j], bridge } });
       return;
     }
-    if (
-      from === 'volume' &&
-      to === 'style' &&
-      studio.portraitScan(ctx, w, h, t, focus, phase, inputs[i], inputs[j])
-    )
+    if (from === 'volume' && to === 'rhythm') {
+      const bridge = { q: phase };
+      charts.volume(ctx, w, h, book, { ...inputs[i], bridge }, t, 10, false);
+      const rows = [0.697, 0.35, 0.2, -0.05, -0.3, -0.55, -0.65];
+      const unspool = {
+        amount: glide(0.08, 0.7, phase),
+        sweep: glide(0.51, 0.94, phase),
+        opacity: glide(0.03, 0.24, phase),
+        point: (i, a) => bridge.rim(a, rows[i]),
+      };
+      studio.draw(ctx, w, h, 'rhythm', t, { ...focus, input: { ...inputs[j], unspool } });
       return;
+    }
     if (
       from === 'style' &&
       to === 'crates' &&
       studio.passage(ctx, w, h, t, focus, phase, inputs[i], inputs[j])
     )
       return;
-    if (from === 'crates' && to === 'rhythm') {
+    if (from === 'crates' && to === 'ranking') {
       studio.unspool(ctx, w, h, t, focus, phase, inputs[i], inputs[j]);
       return;
     }
@@ -894,7 +908,7 @@ window.FTStoryArt = (() => {
             reveal > 0 && reveal < 1 ? 'translateY(' + (1 - reveal) * 0.026 * h + 'px)' : '';
           continue;
         }
-        const reach = stops[i].kind === 'style' && stops[j].kind === 'crates';
+        const reach = stops[i].kind === 'crates' || (stops[i].kind === 'style' && stops[j].kind === 'crates');
         const opacity = reduced.matches
           ? Number(distance <= 0.5)
           : 1 -

@@ -1,4 +1,4 @@
-// Shared solid models for the trader portraits and the reward reveal.
+// Shared geometry and lighting for the trader portraits and crate interaction.
 window.FTSculptures = (() => {
   'use strict';
   const T = window.FTThree.THREE;
@@ -15,69 +15,8 @@ window.FTSculptures = (() => {
   const group = (r, ...p) => attach(r, new T.Group(), ...p);
   const mesh = (r, g, m, ...p) => attach(r, new T.Mesh(g, m), ...p);
   const basic = (color) => new T.MeshBasicMaterial({ color });
-  const color = (hex) => new T.Color(hex).convertLinearToSRGB();
   const orbit = (root, r, width, mat) => mesh(root, new T.TorusGeometry(r, width, 6, 180), mat);
 
-  // A single turned edge shader handles engraved side fluting, grooves between
-  // medals, the brushed circular face and the little timing marks on the rim.
-  function minted(tint, discs = 1) {
-    return new T.ShaderMaterial({
-      uniforms: {
-        alloy: { value: color(tint) },
-        discs: { value: discs },
-        clock: { value: 0 },
-        on: { value: 0 },
-        rise: { value: 1 },
-      },
-      vertexShader: `varying vec3 N,V,P; varying vec2 U;
- void main(){P=position;U=uv;vec4 eye=modelViewMatrix*vec4(P,1.);V=-eye.xyz;
- N=normalMatrix*normal;gl_Position=projectionMatrix*eye;}`,
-      fragmentShader: `varying vec3 N,V,P;varying vec2 U;uniform vec3 alloy;uniform float on,discs,clock,rise;
- float spec(float d,float f){return exp(-d*d*f);}
- void main(){
- vec3 n=normalize(N);vec3 r=reflect(-normalize(V),n);
- vec3 base=mix(alloy,vec3(.69,1.,.12),on);
- float ang=atan(P.z,P.x),a=ang+clock*.3;
- float edge=fract(U.y*discs);float rib=sin(ang*158.);
- float key=.25+.25*sin(ang*3.+clock)+.39*pow(abs(sin(ang*4.+clock*.7)),12.);
- float x=r.x-.38*sin(clock);
- float l=.17+key+.53*spec(x+.63,27.)+.62*spec(x-.34,145.)+.62*spec(x-.18,7.);
- float fres=1.-abs(dot(normalize(V),n));
- l+=.81*max(0.,fres);
- l*=.84+.14*rib;
- l*=smoothstep(.005,.09,edge)*smoothstep(.0,.09,1.-edge);
- l+=.52*spec(edge-.79,450.);
- if(abs(n.y)>.999||abs(P.y)>.4999){
-   float d=length(P.xz);
-   l=.26+.38*pow(abs(cos(a-.34)),4.)+.64*pow(abs(sin(a+.71)),24.)+.12*cos(13.*a)+.065*sin(374.*d);
-   l+=.29*on;
-   if(d>.76 && d<.9)l*=.4+step(.32,cos(ang*84.))*.54;
-   if(d>.91)l=1.+.51*sin(ang*3.);
-   if(abs(d-.705)<.015)l=.08;
-   if(abs(d-.735)<.012)l=1.23;
- }
- vec3 col=base*l+vec3(.46)*max(l-1.,0.);
- gl_FragColor=vec4(col*rise,1.);}`,
-    });
-  }
-  function seal(parent, tint) {
-    const body = group(parent);
-    const mat = minted(tint),
-      coin = mesh(body, new T.CylinderGeometry(1, 1, 1, 144), mat);
-    coin.scale.y = 0.14;
-    const mark = group(body, 0, 0.075, 0);
-    const stamp = basic('#101110');
-    for (const [l, b, r, t] of window.FTPage.FT_BARS)
-      mesh(
-        mark,
-        new T.BoxGeometry((r - l) / 66, 0.02, (t - b) / 66),
-        stamp,
-        ((l + r) / 2 - 40) / 66,
-        0,
-        ((b + t) / 2 - 40) / 66,
-      );
-    return { body, mat };
-  }
   // Cross sections for a faceless portrait. Radii and centres follow the skull,
   // cheekbones, jaw, neck and shoulder girdle. The face points towards +Z.
   function skin(rows, face = false) {
@@ -404,6 +343,7 @@ window.FTSculptures = (() => {
         source: { value: target.texture },
         develop: { value: new T.Vector2(-1, 2) },
         caseMix: { value: 0 },
+        diffusion: { value: new T.Vector3() },
         pull: { value: 0 },
         drift: { value: 1 },
         dir: { value: new T.Vector2() },
@@ -415,7 +355,7 @@ window.FTSculptures = (() => {
       vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
  varying vec2 st;
- uniform sampler2D source;uniform float caseMix,pull,drift;uniform vec2 develop;uniform vec2 dir,texel;uniform float time,gain,opening;
+ uniform sampler2D source; uniform vec3 diffusion;uniform float caseMix,pull,drift;uniform vec2 develop;uniform vec2 dir,texel;uniform float time,gain,opening;
  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  void main(){
   vec2 uv=st;
@@ -424,12 +364,21 @@ window.FTSculptures = (() => {
   vec3 base=sampleColor.rgb;
   vec2 d=texel*(2.5+opening*5.);
   vec3 local=(base*2.+texture2D(source,uv+d).rgb+texture2D(source,uv-d).rgb+texture2D(source,uv+vec2(-d.x,d.y)).rgb+texture2D(source,uv+vec2(d.x,-d.y)).rgb)/6.;
-  vec3 trail=vec3(0.);
+  // Diffuse the solid figure before the halftone pass. The opposing
+  // profiles share a bed of light only at the shoulder intersection.
+  float seam=diffusion.z*(1.-smoothstep(.075,.49,uv.y));
+  float sprint=diffusion.y;
+  vec2 spread=texel*min(1./texel.y,1152.)*vec2(
+    .0055*diffusion.x+(.030+.004*sin(4.*time))*sprint+.053*seam,
+    .0046*diffusion.x+.004*sprint+.028*seam);
+  vec3 mist=vec3(0.),trail=vec3(0.);
   vec2 delta=dir*(1.+opening*1.65);
   for(int i=0;i<14;i++){
    float k=(float(i)+seed)/14.;
    vec2 q=uv+(k-.13)*delta;
-   vec2 shift=d*(1.+k*4.)*vec2(cos(35.*k),sin(35.*k));
+   vec2 spiral=vec2(cos(35.*k),sin(35.*k));
+   vec2 shift=d*(1.+k*4.)*spiral;
+   if(caseMix<1.) mist+=texture2D(source, uv+spread*sqrt(k)*spiral).rgb;
    vec3 a=texture2D(source,q+shift).rgb;
    trail+=(a*a)*(.143-.13*k);
   }
@@ -441,6 +390,8 @@ window.FTSculptures = (() => {
     float silver=dot(sourceLight,vec3(.26,.59,.15));
     light=mix(light,mix(vec3(silver),sourceLight,.76),caseMix);
   }
+  float scatter=(1.-caseMix)*min(.97,.39*diffusion.x+.38*sprint+.8*seam);
+  light=mix(light,mist*(gain/14.),scatter)*(1.-.42*seam*(1.-caseMix));
   // Rack focus follows the hand. Gather on both sides of its moving
   // silhouette, then converge on the fingertip at the moment of contact.
   float softness=min(1.,pull)*(1.-smoothstep(.46,.78,uv.x));
@@ -473,14 +424,17 @@ window.FTSculptures = (() => {
   float scan=uv.y+.027*(uv.x-.5)+.008*(seed-.5);
   float edge=min(scan-develop.x,develop.y-scan);
   coverage*=smoothstep(-.1,.1,edge);
+  // Feather the base of each exposure where the shoulder mesh ends.
+  coverage*=mix(smoothstep(.035,.285,uv.y),1.,caseMix);
   v+=vec3(.56,.89,.13)*(.24*exp(-abs(edge)*48.)+.16*exp(-abs(edge)*183.));
-  gl_FragColor=vec4((vec3(.032,.035,.032)+(v+grain)*falloff)*coverage,coverage);
+  gl_FragColor=vec4((vec3(.032,.035,.032)*caseMix+(v+grain)*falloff)*coverage,coverage);
  }`,
     });
     const quad = mesh(post, new T.PlaneGeometry(2, 2), shader);
     return {
       render(gl, scene, camera, width, height, time, style, stroke, develop, metal = style === 10 ? 1 : 0) {
         shader.uniforms.caseMix.value = metal;
+        shader.uniforms.diffusion.value.set(...(scene.userData.diffusion || [0, 0, 0]));
         shader.uniforms.pull.value = scene.userData.focusPull || 0;
         shader.uniforms.drift.value = scene.userData.direction ?? 1;
         shader.uniforms.develop.value.set(develop?.low ?? -1, develop?.high ?? 2);
@@ -749,6 +703,7 @@ window.FTSculptures = (() => {
     let animation = 1.32,
       lastTick = null;
     const offsets = [0, -0.13, -0.26, 0.07, 0, 0.08, 0, -0.12, 0, 0.18];
+    const softness = [0.89, 1.23, 1, 0.98, 0.92, 1.23, 1.16, 1.12, 0.86, 1.38];
     const tempos = window.FTIdentity.types.map((item) => item.pace);
     return ({ w, h, t, turn, mx, my, hit, age, print, weights, stroke, still, ensemble = 1 }) => {
       const weighted = (values) => weights.reduce((n, a, i) => n + a * values[i], 0);
@@ -771,11 +726,12 @@ window.FTSculptures = (() => {
       const sprint = weights[1] * ensemble,
         swap = weights[7] * ensemble,
         regular = weights[8] * ensemble;
+      scene.userData.diffusion = [weighted(softness), sprint, swap];
       const spread = min(1, (w / h) * 1.22);
       body.scale.setScalar(size * (1 - (1 - spread) * (0.32 * swap + 0.21 * sprint + 0.19 * regular)));
       body.position.y = y;
       body.position.x = size * (weighted(offsets) * min(1, w / h) - 0.046 * sin(cfg[0]) + 0.57 * cfg[2]);
-      body.position.x -= size * spread * (0.69 * sprint + 0.52 * swap);
+      body.position.x -= size * spread * (0.69 * sprint + 0.62 * swap);
       body.rotation.set(
         my * 0.19,
         cfg[0] * 0.65 + 0.089 * sin(t1 * 0.66) + turn + mx * 0.49,
@@ -801,7 +757,7 @@ window.FTSculptures = (() => {
           depth = i + 1;
         const shift =
           spread *
-          (1.28 * paired + sprint * depth * (0.78 + 0.045 * sin(t1 * 2 - depth)) + regular * side * 1.41);
+          (1.43 * paired + sprint * depth * (0.78 + 0.045 * sin(t1 * 2 - depth)) + regular * side * 1.41);
         figure.position.copy(body.position);
         figure.position.x += size * shift;
         figure.position.z -= 0.48 + depth * sprint * 0.72 + regular * 0.36;
@@ -969,58 +925,5 @@ window.FTSculptures = (() => {
     };
   }
 
-  // A stamped medal comes out along the normal of the selected enclosure.
-  // Particles leave the slot at different speeds under a common acceleration.
-  function reward(root, index) {
-    const color = index ? '#ffcd72' : '#dce6ff';
-    const token = seal(root, color);
-    const flare = group(root, 0, 0.1, 0.725);
-    const shards = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), basic(color), 112);
-    const dummy = new T.Object3D();
-    shards.frustumCulled = false;
-    flare.add(shards);
-    const rings = [0, 1, 2].map((i) => {
-      const m = basic(i === 0 ? '#bbff3d' : color);
-      m.transparent = true;
-      m.depthWrite = false;
-      return orbit(flare, 1, 0.0022, m);
-    });
-    return (v, t) => {
-      const u = smooth((v - 0.38) / 0.62);
-      token.body.visible = flare.visible = u > 0.001;
-      if (!token.body.visible) return;
-      token.body.position.set(0.064 * sin(t * 1.5) * u, 0.144 + 0.048 * sin(t * 1.88) * u, 0.36 + u * 1.02);
-      token.body.rotation.set(
-        1.34 + 0.18 * u + 0.092 * cos(t),
-        0.16 + u * PI * 2 + 0.19 * sin(t * 0.98),
-        -0.067 + 0.13 * sin(t * 1.13),
-        'YXZ',
-      );
-      token.body.scale.setScalar(0.115 + u * 0.214);
-      token.mat.uniforms.clock.value = t;
-      rings.forEach((ring, j) => {
-        const k = (t * 0.34 + j / 3) % 1;
-        ring.position.z = 0.49 * u;
-        ring.scale.setScalar((0.34 + k * 0.54) * u);
-        ring.material.opacity = 0.67 * (1 - k) ** 2 * u;
-      });
-      for (let i = 0; i < shards.count; i++) {
-        const angle = i * 2.39996 + index;
-        const phase = (i * 0.21873 + 0.37 * t) % 1;
-        const dist = u * (0.52 + phase * (0.64 + 0.59 * abs(sin(i * 4))));
-        const size = (0.008 + 0.018 * abs(cos(i))) * u * (1 - phase ** 2);
-        dummy.scale.set(size * 1.95, size * 0.44, size * 0.42);
-        dummy.position.set(
-          cos(angle) * dist * 1.14,
-          sin(angle) * dist * 0.49 - 0.19 * phase * phase,
-          phase * 0.71 + 0.03,
-        );
-        dummy.rotation.set(i + t * 2, phase * 2, angle + sin(t * 0.81) * 0.24);
-        dummy.updateMatrix();
-        shards.setMatrixAt(i, dummy.matrix);
-      }
-      shards.instanceMatrix.needsUpdate = true;
-    };
-  }
-  return { portrait, reward, exposure, shapeField, gesture };
+  return { portrait, exposure, shapeField, gesture };
 })();

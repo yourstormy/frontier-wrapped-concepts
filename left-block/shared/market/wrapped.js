@@ -89,7 +89,7 @@ window.FTWrapped = (() => {
   // Swap the fixture for the risk summary when that feed is available.
   const demoPerps = { highestLeverage: 500 };
   const season = {
-    crates: ['Silver', 'Gold'],
+    crates: ['Silver', 'Gold', 'Sapphire', 'Obsidian'],
     rank: 83,
     field: 3760,
   };
@@ -300,7 +300,8 @@ window.FTWrapped = (() => {
       </button>
       <button type="button" aria-label="Next archetype">${ui.icon('ui-chevron', 14, 14)}</button></div>`;
     const week = `<div class="week" role="group" aria-label="Entries by weekday in UTC">${days.map((day, i) => `<button type="button" aria-label="${day}, ${identity.week[i]} entries" aria-pressed="${i === identity.peak}">${day.slice(0, 3)}</button>`).join('')}</div><div class="week-readout" aria-live="polite"></div>`;
-    const tiers = `<div class="tiers">${season.crates
+    const firstPair = season.crates.slice(0, 2).join(' & ');
+    const tiers = `<div class="tiers" role="group" aria-label="Replay crate openings">${season.crates
       .map(
         (name, i) =>
           `<button type="button" data-tier="${i}" aria-pressed="${i === 0}" aria-label="Replay ${name} crate opening">${name}</button>`,
@@ -326,6 +327,24 @@ window.FTWrapped = (() => {
         share: 'Biggest win',
         public: top.pair,
         detail: line(top),
+      },
+      {
+        kind: 'style',
+        heading: 'What Frontier trader are you?',
+        big: archetype.name,
+        sub: archetype.copy,
+        extra: stepper,
+        share: 'My Frontier archetype',
+        public: archetype.name,
+      },
+      {
+        kind: 'crates',
+        heading: 'Your Frontier crates',
+        big: firstPair,
+        sub: season.crates.length + ' opened in Season 1',
+        extra: tiers,
+        share: 'My Frontier crates',
+        public: firstPair,
       },
       {
         kind: 'ranking',
@@ -377,24 +396,6 @@ window.FTWrapped = (() => {
         sub: 'Across ' + venues.length + ' venues on Solana',
         share: 'Trading volume',
         public: venues.length + ' venues',
-      },
-      {
-        kind: 'style',
-        heading: 'What Frontier trader are you?',
-        big: archetype.name,
-        sub: archetype.copy,
-        extra: stepper,
-        share: 'My Frontier archetype',
-        public: archetype.name,
-      },
-      {
-        kind: 'crates',
-        heading: 'Your Frontier crates',
-        big: season.crates.join(' & '),
-        sub: '2 opened in Season 1',
-        extra: tiers,
-        share: 'My Frontier crates',
-        public: season.crates.join(' & '),
       },
       {
         kind: 'rhythm',
@@ -455,22 +456,16 @@ window.FTWrapped = (() => {
     const five = ranked.slice(0, 5);
     const buys = lots.reduce((sum, t) => sum + t.entry * t.units, 0);
     const weekday = window.FTIdentity.days[identity.peak];
-    const buyShare = Math.round((100 * buys) / volume);
-    const summary = {
-      return: `<span class="tile-quotes">
-        <span>${date(best.start)}<b>${formatPrice(best.entry, best.symbol)}</b></span>
-        <span>${date(best.end)}<b>${formatPrice(best.exit, best.symbol)}</b></span>
-      </span>`,
-      ranking: `<span class="tile-leaders">${five
-        .slice(0, 3)
-        .map(
-          (t, i) => `
-        <span><b>0${i + 1}</b>${t.pair}</span>`,
-        )
-        .join('')}</span>`,
-      volume: `<span class="tile-split" style="--buys:${buyShare}%">
-        <span>Buys<b>${buyShare}%</b></span><span>Sells<b>${100 - buyShare}%</b></span>
-      </span>`,
+    const captions = {
+      winner: [top.pair, formatPrice(top.entry, top.symbol) + ' → ' + formatPrice(top.exit, top.symbol)],
+      style: identity.evidence,
+      token: [favorite[0], Math.round((100 * favorite[1]) / lots.length) + '% of trades'],
+      rhythm: [
+        weekday + 's',
+        Math.round((100 * identity.week[identity.peak]) / lots.length) + '% of entries',
+      ],
+      venues: [venues[0][0], usd.format(venues[0][1])],
+      crates: ['Season 1', season.crates.join(' · ')],
     };
     const cards = [
       ['winner', 'Biggest win', profit(top), top.pair + ' · ' + date(top.start) + ' – ' + date(top.end)],
@@ -504,7 +499,7 @@ window.FTWrapped = (() => {
         ],
       ],
       ['style', 'Trader type', window.FTIdentity.types[identity.match].name],
-      ['crates', 'Crates', season.crates.join(' & ')],
+      ['crates', 'Crates', season.crates.length + ' opened'],
       [
         'rhythm',
         'Trading rhythm',
@@ -514,14 +509,14 @@ window.FTWrapped = (() => {
       [
         'leverage',
         'Leverage',
-        report.peakLeverage + '<sup>x</sup>',
+        report.peakLeverage + 'x',
         '',
         [['Perpetuals', report.peakLeverage + 'x peak']],
       ],
       [
         'rank',
         'Frontier rank',
-        '#' + season.rank + '<small> / ' + integer.format(season.field) + '</small>',
+        '#' + season.rank,
         'Top ' + Math.ceil((season.rank / season.field) * 100) + '%',
         [['Season 1', integer.format(season.field) + ' traders']],
       ],
@@ -533,7 +528,6 @@ window.FTWrapped = (() => {
           <span class="highlight-label">${label}${ui.icon(['winner', 'rank', 'leverage'].includes(key) ? 'ui-primary' : 'ui-open')}</span>
           <span class="highlight-value">${value}</span>
           ${pair ? `<span class="highlight-pair">${pair}</span>` : ''}
-          ${summary[key] ? `<span class="highlight-facts">${summary[key]}</span>` : ''}
           ${
             key === 'venues'
               ? '<canvas class="highlight-art" aria-hidden="true"></canvas>'
@@ -541,6 +535,8 @@ window.FTWrapped = (() => {
                 ? `<span class="highlight-more">${detail.map(([label, number]) => `<span>${label}<b>${number}</b></span>`).join('')}</span>`
                 : `<img class="highlight-art" src="../../assets/chosen/bento/${key}.png" alt="" decoding="async" fetchpriority="low">`
           }
+          ${key === 'crates' ? '<img class="highlight-art rare-case" src="../../assets/chosen/case-obsidian.webp" alt="" decoding="async" fetchpriority="low">' : ''}
+          ${captions[key] ? '<span class="highlight-more"><span>' + captions[key][0] + '<b>' + captions[key][1] + '</b></span></span>' : ''}
         </button>`,
       )
       .join('')}</div>`;
@@ -562,7 +558,7 @@ window.FTWrapped = (() => {
       <div class="story-scroll" aria-label="Year in review" tabindex="0" hidden></div>
       <footer class="story-bottom" hidden>
         <button type="button" class="story-share" aria-label="Share this moment">
-          <span aria-hidden="true" class="share-label">Share <span class="share-choice"><span>this moment</span><span>my Wrapped</span></span></span>
+          <span aria-hidden="true" class="share-label">Share <span class="share-choice"><span>this moment</span><span>my highlights</span></span></span>
         </button>
       </footer>`;
     const q = (selector) => stage.querySelector(selector);
@@ -588,7 +584,7 @@ window.FTWrapped = (() => {
         ${item.caption ? '<p class="story-caption">' + item.caption + '</p>' : ''}${item.big ? '<div class="story-big">' + item.big + '</div>' : ''}
         ${item.sub ? '<p class="story-sub">' + item.sub + '</p>' : ''}${item.extra || ''}`;
       let content = copy;
-      if (item.kind === 'recap') content = `<div class="highlight-title">${copy}</div>${highlights(report)}`;
+      if (item.kind === 'recap') content = highlights(report);
       if (item.kind === 'rank')
         content = `<div class="rank-ends" aria-hidden="true"><span>#1</span><span>#${integer.format(report.season.field)}</span></div><div class="rank-summary">${copy}</div>${item.table}`;
       const block = `<div class="story-content">${content}</div>`;
@@ -627,9 +623,9 @@ window.FTWrapped = (() => {
       controls.day = i;
       const amount = report.identity.week[i];
       const day = window.FTIdentity.days[i];
-      q('.rhythm .story-big').textContent = amount + (amount === 1 ? ' entry' : ' entries');
       const pct = Math.round((amount * 100) / report.lots.length);
-      q('.week-readout').textContent = 'You opened ' + pct + '% of your trades on ' + day + 's';
+      q('.week-readout').textContent =
+        day + 's · ' + amount + (amount === 1 ? ' entry' : ' entries') + ' · ' + pct + '% of trades';
       q('.week').setAttribute(
         'aria-label',
         'Entries by weekday in UTC. ' +
@@ -649,6 +645,23 @@ window.FTWrapped = (() => {
     const tiers = [...q('.tiers').children];
     controls.select = (i) => {
       controls.tier = i;
+      const start = i - (i % 2);
+      const pair = report.season.crates.slice(start, start + 2).join(' & ');
+      const crates = items.find((item) => item.kind === 'crates');
+      if (crates.big !== pair) {
+        crates.big = crates.public = pair;
+        q('.crates').dataset.pair = start / 2;
+        const title = q('.crates .story-big');
+        title.textContent = pair;
+        if (!reduced.matches)
+          title.animate(
+            [
+              { opacity: 0.05, transform: 'translateY(5px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 450, easing: 'cubic-bezier(.25,.66,.24,1)' },
+          );
+      }
       tiers.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
     };
     tiers.forEach((b, i) => (b.onclick = () => studio.play(i)));
@@ -657,6 +670,17 @@ window.FTWrapped = (() => {
     let revisit = null;
     q('.leverage-replay').onclick = () => art.replayLeverage();
     for (const tile of tiles) {
+      const image = tile.querySelector('.highlight-art');
+      if (image) {
+        tile.onpointermove = (event) => {
+          if (event.pointerType !== 'mouse' || reduced.matches) return;
+          const r = tile.getBoundingClientRect();
+          const x = (event.clientX - r.left) / r.width - 0.5;
+          const y = (event.clientY - r.top) / r.height - 0.5;
+          tile.style.setProperty('--shift-x', x * Math.min(32, r.width * 0.1) + 'px');
+          tile.style.setProperty('--shift-y', y * Math.min(18, r.height * 0.1) + 'px');
+        };
+      }
       tile.onclick = () => {
         revisit = tile;
         go(items.findIndex((item) => item.kind === tile.dataset.chapter));
@@ -762,7 +786,7 @@ window.FTWrapped = (() => {
         revisit.focus({ preventScroll: true });
         revisit = null;
       } else if (!last && document.activeElement?.closest('.highlights')) reel.focus({ preventScroll: true });
-      share.setAttribute('aria-label', last ? 'Share my Wrapped' : 'Share this moment');
+      share.setAttribute('aria-label', last ? 'Share my highlights' : 'Share this moment');
       if (item === winningChapter) inspectDay();
       art?.invalidate();
     }

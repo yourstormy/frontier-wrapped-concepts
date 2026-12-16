@@ -7,7 +7,7 @@ window.FTStudio = (() => {
   const sat = (v) => max(0, min(1, v)),
     smooth = (x) => ((x = sat(x)), x * x * (3 - 2 * x));
   const blend = (a, b, k) => a + (b - a) * k;
-  const { portrait, reward } = window.FTSculptures;
+  const { portrait } = window.FTSculptures;
   const lime = '#bbff3d';
   function random(seed) {
     return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -79,15 +79,27 @@ window.FTStudio = (() => {
     for (let i = 0; i < 3; i++) {
       const sign = i === 1 ? -1 : 1,
         shape = new T.Shape();
-      shape.moveTo(-1.17 * sign, -0.246);
-      shape.lineTo(0.69 * sign, -0.246);
-      shape.lineTo(1.17 * sign, 0.246);
-      shape.lineTo(-0.69 * sign, 0.246);
+      // A small tangent cut on both edges preserves the sharp end of each bar.
+      const corners = [
+        [-1.17, -0.246],
+        [0.69, -0.246],
+        [1.17, 0.246],
+        [-0.69, 0.246],
+      ].map(([x, y]) => new T.Vector2(x * sign, y));
+      corners.forEach((p, j) => {
+        const towards = (target) =>
+          p.clone().lerp(target, (j % 2 === 0 ? 0.094 : 0.032) / p.distanceTo(target));
+        const a = towards(corners[(j + 3) % 4]),
+          b = towards(corners[(j + 1) % 4]);
+        if (j === 0) shape.moveTo(a.x, a.y);
+        else shape.lineTo(a.x, a.y);
+        shape.quadraticCurveTo(p.x, p.y, b.x, b.y);
+      });
       shape.closePath();
       const geo = new T.ExtrudeGeometry(shape, {
         depth: 0.275,
         bevelThickness: 0.021,
-        bevelSize: 0.021,
+        bevelSize: 0.014,
         bevelSegments: 4,
       });
       geo.translate(0, 0, -0.1375);
@@ -97,7 +109,7 @@ window.FTStudio = (() => {
     // Loose pieces stay on independent orbits through the camera move.
     const rnd = random(737472);
     const signal = metal('#e5e4e4', 1.19, 0.116);
-    const rods = Array.from({ length: 21 }, (_, i) => {
+    const rods = Array.from({ length: 17 }, (_, i) => {
       const a = i * 2.39996 + 0.23 * rnd(),
         len = 0.75 + rnd() * 1.02;
       return {
@@ -209,12 +221,13 @@ window.FTStudio = (() => {
         open: { value: 0 },
         contact: { value: 0 },
         level: { value: 1 },
+        rare: { value: 0 },
       },
       vertexShader: `varying vec3 norm,eye,pos;
         void main(){ vec4 p=modelViewMatrix*vec4(position,1.);norm=normalMatrix*normal;
           pos=position;eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `
-      uniform vec3 tint;uniform float light,open,level,contact;varying vec3 norm,eye,pos;
+      uniform vec3 tint;uniform float light,open,level,contact,rare;varying vec3 norm,eye,pos;
       float rnd(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
       float lobe(float x,float k){return exp(-x*x*k);}
       void main(){
@@ -238,6 +251,22 @@ window.FTStudio = (() => {
         float key=smoothstep(.32,1.35,l);
         l=.056+.58*l*l+.24*key+.48*rim;
         vec3 col=tint*l+vec3(.28)*smoothstep(.98,1.58,l);
+        if(rare>0.){
+          // Cut facets and veins are locked to the metal as the lids rotate.
+          vec2 plane=vec2(pos.x+.56*pos.z, pos.y+.49*pos.z);
+          vec2 grid=mat2(1.,.23,-.42,1.)*plane*9.;
+          vec2 cell=floor(grid), local=fract(grid);
+          float seed=rnd(cell+step(1.,local.x+local.y)*.613);
+          float shine=lobe(px+seed*.98-.54-light*.53,87.);
+          vec3 sapphire=vec3(.021,.183,.97)*(.31+.79*l)*(.63+.68*seed)
+            + vec3(.23,.60,1.)*(shine*.87+rim*.6)+vec3(.72,.91,1.)*smoothstep(.82,1.72,l);
+          float wave=plane.y*1.4+plane.x*.43+.048*sin(11.*plane.x+3.*plane.y)+.015*sin(26.*plane.x);
+          float vein=lobe(sin(15.*wave),73.)*(.21+.14*cos(35.*wave));
+          float stripe=lobe(px-.52*light+.4*wave,120.);
+          vec3 obsidian=vec3(.086,.095,.136)*(.4+1.32*l)+vec3(.78,.83,.91)*
+            (.53*rim+vein*(.24+.52*l)+.56*stripe+.48*smoothstep(.87,1.5,l));
+          col=mix(col,mix(sapphire,obsidian,level),rare);
+        }
         col+=vec3(.41)*lobe(pos.y*76.+1.7*pos.x, .65)*.14;
         col+=.23*(noise+.46*brush)*sqrt(max(.02,l));
         col+=vec3(.45,.82,.032)*open*max(0.,-N.y)*smoothstep(.18,.65,pos.z);
@@ -324,7 +353,7 @@ window.FTStudio = (() => {
         0.08,
         0.693,
       );
-      return { root, panel, pivot, skin, gleam, reveal: reward(root, i) };
+      return { root, panel, pivot, skin, gleam };
     });
     scene.userData.stack = stack;
     scene.userData.racks = racks;
@@ -398,10 +427,10 @@ window.FTStudio = (() => {
         'YXZ',
       );
       hardware.uniforms.light.value = sin(t * 0.67);
-      racks.forEach(({ root, pivot, skin, gleam, reveal }, i) => {
+      racks.forEach(({ root, pivot, skin, gleam }, i) => {
         const v = cart.open[i],
           side = i ? 1 : -1;
-        reveal(v, t);
+        skin.uniforms.rare.value = cart.rare;
         const arrive = smooth((settle - 0.14 * i) / 0.89);
         root.position.set(
           side * 0.153 * (1 - v),
@@ -577,6 +606,7 @@ window.FTStudio = (() => {
         0.18 * ease(0.022, 0.149, p) * (1 - ease(0.149, 0.26, p)) +
         ease(0.277, 0.387, p) * (1 - ease(0.393, 0.531, p)) +
         0.57 * ease(0.623, 0.725, p) * (1 - ease(0.725, 0.912, p));
+      scene.userData.diffusion = portrait.userData.diffusion;
       scene.userData.light = portrait.userData.light.map((v, i) => blend(v, vault.userData.light[i], metal));
       scene.userData.light[0] = blend(scene.userData.light[0], 0.186, blur);
       scene.userData.blur = blur;
@@ -621,18 +651,30 @@ window.FTStudio = (() => {
     const originTrace = book.pulses[activeDay].slice();
     let aspect = 1,
       held = null; // Briefly retain a tap after touch release.
-    let cart = { open: [1, 0] },
-      action = null;
+    const cart = { open: [1, 0], rare: 0 };
+    let action = null;
     for (const key of ['crates', 'token', 'style']) {
       const img = (images[key] = new Image());
       img.onload = invalidate;
       img.src = '../../assets/chosen/' + key + '.webp';
     }
+    // Use the same open lid and material on WebGL loss or in a 2D-only browser.
+    const stillCases = ['crates.webp', 'bento/crates.png', 'case-sapphire.webp', 'case-obsidian.webp'];
+    function crateImage(i) {
+      const path = stillCases[i];
+      if (!i) return images.crates;
+      if (!images[path]) {
+        const img = (images[path] = new Image());
+        img.onload = invalidate;
+        img.src = '../../assets/chosen/' + path;
+      }
+      return images[path];
+    }
     function pick({ px, py }, tap = false) {
       // The two cases themselves are the replay targets. Keep horizontal
       // drags on the same surface available to the orbit controller.
       if (tap && active === 'crates' && Math.abs(px) * aspect < 0.26 && py > -0.18 && py < 0.25)
-        play(py < 0.03 ? 1 : 0);
+        play(controls.tier - (controls.tier % 2) + (py < 0.03 ? 1 : 0));
       if (active === 'venues') {
         const index = api.venueAt?.(px, py);
         if (index >= 0) controls.inspectPlate(active, index);
@@ -677,18 +719,20 @@ window.FTStudio = (() => {
         .catch(() => invalidate());
     }
     function play(i, auto = false) {
-      action = { i, auto, start: performance.now(), last: cart.open.slice() };
+      action = { i, auto, start: performance.now(), last: cart.open.slice(), rare: cart.rare };
       controls.select(i);
       invalidate();
     }
-    function moveLids(now) {
+    function moveLids(now, allowCycle) {
       if (!action) return;
       const { i, auto, start, last } = action;
       const t = reduced.matches ? 10 : max(0, (now - start) * 0.001);
+      cart.rare = blend(action.rare, Number(i >= 2), smooth((t - 0.24) / 0.58));
       for (let j = 0; j < 2; j++) {
-        cart.open[j] = last[j] * (1 - smooth(t / 0.62)) + (j === i ? smooth((t - 0.68) / 1.16) : 0);
+        cart.open[j] = last[j] * (1 - smooth(t / 0.62)) + (j === i % 2 ? smooth((t - 0.68) / 1.16) : 0);
       }
-      if (auto && !reduced.matches && t > 4.3) play(1 - i, true);
+      if (auto && allowCycle && !reduced.matches && t > 4.3)
+        play((i + 1) % report.season.crates.length, true);
     }
     function draw(ctx, w, h, kind, t, focus, print = false, thumb = false) {
       const still = print || reduced.matches;
@@ -729,9 +773,9 @@ window.FTStudio = (() => {
       if (kind === 'return') return charts.inside(ctx, w, h, book, probe, time, settle, still);
       if (kind === 'volume') return charts.volume(ctx, w, h, book, probe, time, settle, still);
       if (!gl || !scenes.has(kind) || gl.getContext().isContextLost()) {
-        const img = images[kind];
+        const img = kind === 'crates' ? crateImage(controls.tier) : images[kind];
         if (img?.naturalWidth) {
-          const size = min(w * 0.98, h * (kind === 'crates' ? 0.7 : 1.12));
+          const size = kind === 'crates' ? min(1.36 * w, h * 0.96) : min(w * 0.98, h * 1.12);
           const height = (size * img.naturalHeight) / img.naturalWidth;
           ctx.drawImage(img, -size / 2, -height / 2 + (kind === 'crates' ? h * 0.017 : 0), size, height);
         }
@@ -740,11 +784,11 @@ window.FTStudio = (() => {
       const { scene, update } = scenes.get(kind);
       const { turn, px, py, age, hover, hit } = input;
       if (kind === 'crates' && !print) {
-        if (active === 'crates' && !action && input.encounter == null) {
-          play(0, true);
+        if (active === 'crates' && !action && input.encounter == null && !input.unspool) {
+          play(controls.tier, true);
           action.start -= 1900;
         }
-        moveLids(now);
+        moveLids(now, active === 'crates' && input.encounter == null && !input.unspool);
       }
       const dpr = print
         ? 1
@@ -778,10 +822,11 @@ window.FTStudio = (() => {
         print,
         unspool: input.unspool,
         cart: print
-          ? { open: [0, 1] }
+          ? { open: controls.tier % 2 ? [0, 1] : [1, 0], rare: Number(controls.tier >= 2) }
           : input.encounter == null
             ? cart
             : {
+                rare: cart.rare,
                 open: cart.open.map((v, i) =>
                   blend(
                     smooth((input.encounter - 0.591 - i * 0.046) / 0.162),
@@ -829,15 +874,17 @@ window.FTStudio = (() => {
       } else gl.render(scene, camera);
       ctx.drawImage(buffer, -w / 2, -h / 2, w, h);
     }
-    // Gather the projected tori into one pulse. Keep the same orbit
+    // Carry the projected tori into the trading ledger. Keep the orbit
     // centres when a user spins the cases or opens the other tier.
-    function unspool(ctx, w, h, t, focus, phase, crateInput, weekInput) {
+    function unspool(ctx, w, h, t, focus, phase, crateInput, rankingInput) {
       const guide = {
         amount: smooth((phase - 0.04) / 0.78),
         lift: smooth((phase - 0.119) / 0.495),
         sweep: smooth((phase - 0.37) / 0.57),
         drawTracks() {
-          draw(ctx, w, h, 'rhythm', t, { ...focus, input: { ...weekInput, unspool: guide } });
+          charts.ledger(ctx, w, h, book, rankingInput, t, 10, focus.lanes, chartsToPick.ranking, false, {
+            wires: guide,
+          });
         },
       };
       if (!scenes.has('crates') || gl.getContext().isContextLost()) {
@@ -859,10 +906,7 @@ window.FTStudio = (() => {
     }
     // Unwind seven price rings into latitude lines of the live portrait.
     // Read the actual cross sections so this works for every pose and yaw.
-    function portraitScan(ctx, w, h, t, focus, q, marketInput, portraitInput) {
-      if (!scenes.has('style') || gl.getContext().isContextLost()) return false;
-      const bridge = { q, portrait: true };
-      charts.volume(ctx, w, h, book, { ...marketInput, bridge }, t, 10, false);
+    function portraitScan(ctx, w, h, t, focus, q, bridge, portraitInput) {
       ctx.globalAlpha = 1;
       if (q < 0.047) return true;
       const high = blend(-0.13, 1.13, smooth((q - 0.37) / 0.595));
@@ -876,7 +920,7 @@ window.FTStudio = (() => {
       const vp = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       const matrices = surfaces.map((m) => new T.Matrix4().multiplyMatrices(vp, m.matrixWorld));
       const p = new T.Vector3();
-      const rows = [-0.65, -0.55, -0.3, -0.05, 0.2, 0.35, 0.68];
+      const rows = [0.034, 0.098, 0.258, 0.418, 0.578, 0.674, 0.885];
       const strength = smooth((q - 0.047) / 0.244) * (1 - smooth((q - 0.76) / 0.187));
       const trace = 1 - smooth((q - 0.21) / 0.47);
       const column = q * 2.5 - 1.05;
@@ -998,6 +1042,7 @@ window.FTStudio = (() => {
       canDrawToken: () => scenes.has('token') && !gl.getContext().isContextLost(),
       passage,
       portraitScan,
+      canDrawPortrait: () => scenes.has('style') && !gl.getContext().isContextLost(),
       unspool,
       tradeAreas: chartsToPick.ranking,
       draw,

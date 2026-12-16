@@ -92,10 +92,6 @@ window.FTPlates = (() => {
   function data(report) {
     const bands = report.ranked.slice(0, 5).map((t) => normalise(t.symbol, t.start, t.end));
     const sol = normalise('SOL');
-    const first = report.top;
-    const active = window.FTHighlights.market(first.symbol).candles.slice(first.start, first.end + 1);
-    const minPrice = min(...active.map((r) => r[2]));
-    const factor = max(...active.map((r) => r[1])) / minPrice;
     const { symbol, start, end } = report.best;
     const candles = window.FTHighlights.market(symbol).candles.slice(start, end + 1);
     const base = min(...candles.map((row) => row[2]));
@@ -119,7 +115,6 @@ window.FTPlates = (() => {
     return {
       bands,
       links: venueLinks(report),
-      firstPrice: (p) => minPrice * pow(factor, p),
       leaders: report.ranked.slice(0, 5),
       bestBand: report.ranked.slice(0, 5).indexOf(report.best),
       toLedger: (p) => Math.log1p((max(0, p) * span) / base) / extent,
@@ -212,13 +207,34 @@ window.FTPlates = (() => {
       ];
     }
 
-    const source = flight?.source;
-    const unfold = source ? flight.unfold : 1;
-    const grid = source ? ease(0.19, 0.88, unfold) : 1 - ease(0.05, 0.63, push);
+    const wires = flight?.wires;
+    const unfold = wires?.sweep ?? 1;
+    const grid = wires ? ease(0.04, 0.85, unfold) : 1 - ease(0.05, 0.63, push);
+    // The actual seven case orbits move to the five row centres and two outer edges.
+    // Fan the candles out of these same centre lines without a second cylinder.
+    if (wires && wires.amount < 1) {
+      c.save();
+      for (let track = 0; track < 7; track++) {
+        const lane = track === 5 ? -2.5 : track === 6 ? 2.5 : track - 2;
+        const move = wires.amount;
+        c.beginPath();
+        for (let k = 0; k <= 112; k++) {
+          const a = (k * T) / 112;
+          const [x, y] = between(wires.point(track, a - PI / 2), pt(a, elevate(lane)), move);
+          if (k) c.lineTo(x, y);
+          else c.moveTo(x, y);
+        }
+        c.globalAlpha = (track === 0 ? 0.79 : 0.32) * (1 - ease(0.67, 1, move));
+        c.strokeStyle = track === 0 ? lime : ink;
+        c.lineWidth = track === 0 ? 1.4 : 0.84;
+        c.stroke();
+      }
+      c.restore();
+    }
     if (grid > 0) {
       // Rear meridians and section cuts remain visible between the open tracks.
       for (let k = 0; k <= 5; k++) {
-        const y = elevate(-2.5 + k * (source ? grid : 1));
+        const y = elevate(-2.5 + k);
         for (let i = 0; i < 104; i++) {
           const a = (i * T) / 104;
           line(c, pt(a, y), pt(a + T / 104, y), ink, grid * (0.105 + 0.16 * max(0, cos(a))), 0.74);
@@ -229,7 +245,7 @@ window.FTPlates = (() => {
         const major = j % 6 === 0,
           front = cos(a) > 0;
         const top = elevate(-2.5),
-          bottom = elevate((source ? grid : 1) * 5 - 2.5);
+          bottom = elevate(2.5);
         const P = pt(a, top),
           Q = pt(a, bottom);
         if (major) line(c, P, Q, ink, grid * (front ? 0.19 : 0.066), 0.78);
@@ -247,17 +263,13 @@ window.FTPlates = (() => {
     hitAreas.length = 0;
     let label;
     book.bands.forEach((rows, j) => {
-      // The winner is the first rail. Release the other four from it in order.
-      const leader = source && j === 0;
-      const visible = leader
-        ? 1
-        : source
-          ? ease(0.12 + j * 0.075, 0.62 + j * 0.095, unfold)
-          : j === book.bestBand
-            ? 1
-            : 1 - ease(0.15, 0.76, push);
+      const visible = wires
+        ? ease(0.055 * j, 0.59 + 0.085 * j, unfold)
+        : j === book.bestBand
+          ? 1
+          : 1 - ease(0.15, 0.76, push);
       if (!visible && j !== book.bestBand) return;
-      const weight = source
+      const weight = wires
           ? mix(Number(j === 0), lanes[j], ease(0.46, 1, unfold))
           : lanes[j] * (1 - focus) + (j === book.bestBand ? focus : 0),
         col =
@@ -272,7 +284,7 @@ window.FTPlates = (() => {
                 ',' +
                 round(mix(230, 61, weight)) +
                 ')';
-      const dy = elevate(j * (source ? grid : 1) - 2),
+      const dy = elevate(j - 2),
         n = rows.length;
       const r = smooth((age - 0.064 * j) / 0.83),
         swell = weight * (0.047 + spin) * R;
@@ -280,17 +292,14 @@ window.FTPlates = (() => {
       const a0 = -1.335 + yaw,
         da = 2.67 / n;
       const pos = (i, p, z = 0) => {
+        const a = a0 + (i + 0.5) * da;
         const dest = pt(
-          a0 + (i + 0.5) * da,
-          dy + (0.5 - p) * (band + lift * (thin ? 0.28 : 0.48)) * 0.799 * r * (source ? visible : 1),
+          a,
+          dy + (0.5 - p) * (band + lift * (thin ? 0.28 : 0.48)) * 0.799 * r * (wires ? visible : 1),
           swell + z,
         );
-        if (!leader || !flight.amount) return dest;
-        return between(
-          dest,
-          source.project(i / (n - 1), source.level(book.firstPrice(p)), (z / R) * 0.2),
-          flight.amount,
-        );
+        if (!wires || wires.amount === 1) return dest;
+        return between(wires.point(j, a - PI / 2), dest, wires.amount);
       };
       if (flight?.wallInput && j === book.bestBand && flight.focus === 1) {
         // The same projected positions drive candles, ticks and volume until
@@ -309,9 +318,9 @@ window.FTPlates = (() => {
       for (let i = 0; i < n; i++) {
         const d = rows[i],
           bright = exp(-abs(i / n - cursor) * 16);
-        const v = (0.53 + weight * 0.47) * visible * (leader ? 1 - flight.amount : 1);
+        const v = (0.53 + weight * 0.47) * visible;
         const lo = min(d.o, d.p),
-          hi = max(d.o, d.p, lo + (leader ? mix(0.074, 0.009, flight.amount) : 0.074));
+          hi = max(d.o, d.p, lo + 0.074);
         const a = pos(i - 0.325, hi),
           b = pos(i + 0.325, hi),
           D = pos(i + 0.325, lo),
@@ -346,7 +355,7 @@ window.FTPlates = (() => {
           if (weight > 0.01 && !print) circle(c, dot, thin ? 3.8 : 7, pin, visible * weight, thin ? 1 : 1.45);
         }
       }
-      if (weight > 0.45 && (!source || unfold > 0.75)) {
+      if (weight > 0.45 && (!wires || unfold > 0.75)) {
         const near = input.probe?.[2] === j;
         const index = near ? input.probe[3] : min(n - 1, round(cursor * (n - 1)));
         const mark = pos(index, rows[index].p);
@@ -949,7 +958,7 @@ window.FTPlates = (() => {
       disks.findIndex(({ x, y, r }) => Math.hypot((px + 0.5) * w - x, (py + 0.5) * h - y) <= r);
   }
 
-  // The seven case orbits converge into a twelve-month pulse trace.
+  // The seven volume tracks converge into a twelve-month pulse trace.
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
     const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
     const curve = flatten;
@@ -969,11 +978,11 @@ window.FTPlates = (() => {
         const hot = track === 0;
         c.strokeStyle = hot ? lime : ink;
         c.lineWidth = hot ? 1.35 : 0.8;
-        c.globalAlpha = (hot ? 0.87 : 0.4) * (1 - ease(0.68, 1, flat));
+        c.globalAlpha = (hot ? 0.87 : 0.4) * guide.opacity * (1 - ease(0.8, 1, flat));
         c.beginPath();
         for (let i = 0; i <= 112; i++) {
           const u = i / 112 - 0.5;
-          const source = guide.point(track, 1.5 * PI + u * T * (1 - flat * 0.5));
+          const source = guide.point(track, u * T * (1 - flat * 0.5));
           const x = mix(source[0], u * w, flat),
             y = mix(source[1], baseline, flat);
           if (i === 0) c.moveTo(x, y);
@@ -1003,6 +1012,15 @@ window.FTPlates = (() => {
           strengthY
         );
       };
+      // A small double impulse travels through the return stroke. Never
+      // displace a measured high, a zero month or the labels above it.
+      const phase = tau(t / 1.27);
+      const impulse =
+        still || guide || print
+          ? 0
+          : min(4, h * 0.0046) *
+            strengthY *
+            (exp(-pow((phase - 0.18) * 22, 2)) - 0.48 * exp(-pow((phase - 0.3) * 28, 2)));
       c.translate(0, baseline);
       if (!print && strengthY > 0.001) {
         for (let i = 0; i < 12; i++) {
@@ -1029,7 +1047,8 @@ window.FTPlates = (() => {
           const u = k / (2 * steps);
           const edge = 1 - 4 * u * u;
           const z = u / (width * (u > 0 ? 1.27 : 1));
-          c.lineTo(x + gap * u, (y * edge * edge) / (1 + z * z * 1.52));
+          const echo = y && u > 0 ? impulse * sin(5 * T * u) * sin(T * u) : 0;
+          c.lineTo(x + gap * u, (y * edge * edge) / (1 + z * z * 1.52) + echo);
         }
       }
       c.globalAlpha = strength;
