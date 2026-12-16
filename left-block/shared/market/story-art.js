@@ -675,6 +675,9 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
+    const handoff = sections.findIndex(
+      (s, i) => s.dataset.kind === 'style' && sections[i + 1]?.dataset.kind === 'crates',
+    );
     const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
     const rankingList = sections[ranking].querySelector('.story-content');
     const readouts = ['return', 'volume'].map((kind) => {
@@ -996,7 +999,17 @@ window.FTStoryArt = (() => {
       // Critically damped motion in CSS pixels. Limit the distance driving
       // the spring so a large or coalesced wheel event cannot jump a screen.
       const rate = 28;
-      const limit = (2 * 1.8 * h) / rate;
+      let speed = 1.8;
+      if (handoff >= 0) {
+        // The fingertip rests on the latch from 55% to 63% of the scroll.
+        // Anticipate the spring's braking distance in either direction.
+        // Only cap fast swipes, leaving the finger's target untouched.
+        const start = stops[handoff].top;
+        const span = stops[handoff + 1].top - start;
+        const progress = (s.position + s.velocity / (2 * rate) - start) / max(1, span);
+        speed = mix(0.76, speed, glide(0.032, 0.15, abs(progress - 0.59)));
+      }
+      const limit = (2 * speed * h) / rate;
       const error = max(-limit, min(limit, goal - s.position));
       const decay = Math.exp(-rate * dt);
       const drift = (s.velocity - rate * error) * dt;
@@ -1205,7 +1218,7 @@ window.FTStoryArt = (() => {
       // Give the approach and contact more of this chapter's scroll range.
       // Use the same curve under the finger and after release so a reversal
       // retraces the hand's path without a jump at the latch.
-      if (stops[i].kind === 'style' && stops[j].kind === 'crates' && phase > 0 && phase < 1) {
+      if (i === handoff && phase > 0 && phase < 1) {
         const d = phase - 0.575;
         phase += 0.019 * sin(TAU * phase) - 0.28 * d * Math.exp(-((d / 0.11) ** 2));
       }
