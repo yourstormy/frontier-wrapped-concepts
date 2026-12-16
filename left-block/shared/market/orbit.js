@@ -44,7 +44,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   function autoPose(day, time) {
     if (ring) {
       // Only yaw follows the trade. Manual camera offsets remain in screen space.
-      return tmp.setFromEuler(euler.set(0.505, (-day * TAU) / 365, 0.12, 'ZXY'));
+      return tmp.setFromEuler(euler.set(0.525, (-day * TAU) / 365, 0.205, 'ZXY'));
     }
     return tmp.setFromEuler(
       euler.set(
@@ -68,7 +68,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   function framing(w, h, day, price, time, rotation, userZoom) {
     // The origin belongs to the instrument, never the active candle. Only
     // explicit pan and pinch gestures can move it (see replay.panBy).
-    if (ring) return { zoom: userZoom ?? 1, x: 0, y: 0 };
+    if (ring) return { zoom: userZoom ?? (paper ? 1.075 : 1.135), x: 0, y: 0 };
     const z =
       userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
     const angle = (day * TAU) / daysPerTurn,

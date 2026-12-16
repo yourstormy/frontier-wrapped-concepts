@@ -41,11 +41,15 @@ The first two scenes highlight the biggest win on the daily candles of its pool.
 
 Biggest return looks across the inside of the price cylinder. It uses a linear price scale from entry to exit. The top and bottom rulers extend beyond the viewport. Point to a candle to see its date and close.
 
-Where you traded divides one turn among venues by their share of gross buy and sell volume. Select a sector or its row to inspect a venue.
+**Where you traded** has three views of the same gross buy and sell volume. Switch views within the chapter. Hover or tap to highlight a venue. The view and venue selection persist when you leave the chapter and scroll back.
+
+- [Ring](https://frontier-wrapped-flow-review.vercel.app/left-block/?demo=venues) shows venue shares as sectors. Drag to turn the ring or select a table row.
+- [Bubbles](https://frontier-wrapped-flow-review.vercel.app/left-block/?demo=venues&view=bubbles) packs the three sample venues into full-screen disks. Disk area tracks volume. The largest disk can extend past the viewport.
+- [Flow](https://frontier-wrapped-flow-review.vercel.app/left-block/?demo=venues&view=flow) connects pairs to venues. Each ribbon’s width represents the combined USD value of the buys and sells for one pair on that venue.
 
 Solana spot volume shows daily SOL market candles for context. The lower track marks gross wallet volume across all pairs, with bar heights on a square-root scale. The busiest month is selected initially. Drag the ring or point at a different month to inspect the total value of buys and sells in USD.
 
-Trading rhythm plots monthly entries for the selected weekday in UTC. Each pulse stays aligned with its calendar month. Its height represents the number of entries. Hover or tap a month to see the count. Reduced motion and share images show the full year at rest.
+Trading rhythm plots monthly entries for the selected weekday in UTC. Each pulse stays aligned with its calendar month. A travelling beat opens and narrows the trace, keeping the peak height tied to the number of entries. Hover or tap a month to see the count. Reduced motion and share images show the full year at rest.
 
 Peak leverage uses a separate demo perpetual position capped at 500×. It does not affect the 48 spot trades, volume or PnL. Click or tap the black panel to replay the count. Reduced motion and the share image show the final multiple.
 

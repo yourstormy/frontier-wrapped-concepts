@@ -229,10 +229,6 @@
     height: clamp(478px, min(140vw, 78svh), 840px);
     min-height: 0;
   }
-  .art-light .title {
-    pointer-events: auto;
-    touch-action: pan-y;
-  }
 }
 @media (max-width: 360px) {
   .art-light .title {

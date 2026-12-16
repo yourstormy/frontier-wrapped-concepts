@@ -118,6 +118,7 @@ window.FTPlates = (() => {
     const { pulses } = report.identity;
     return {
       bands,
+      links: venueLinks(report),
       firstPrice: (p) => minPrice * pow(factor, p),
       leaders: report.ranked.slice(0, 5),
       bestBand: report.ranked.slice(0, 5).indexOf(report.best),
@@ -737,6 +738,247 @@ window.FTPlates = (() => {
       min(h * 0.5 - max(101, h * 0.125), max(min(h * 0.297, unit * 0.36), abs(anchor[1]) + font * 2.54));
     quote(c, picked.name + ' · Volume', fmt.format(picked.total), anchor, tx, ty, font, -w * 0.47, w * 0.47);
   }
+  // The full-frame layouts use the same sorted venue indices as the ring.
+  // Derive the links once, before any animation or hit testing.
+  function venueLinks(report) {
+    return report.venues.map(([name, total]) => {
+      const pairs = new Map();
+      for (const trade of report.lots) {
+        if (trade.venue === name) pairs.set(trade.pair, (pairs.get(trade.pair) || 0) + trade.volume);
+      }
+      return {
+        name,
+        total,
+        share: total / report.volume,
+        pairs: [...pairs].sort((a, b) => b[1] - a[1]),
+      };
+    });
+  }
+  function venueColor(active, neutral) {
+    return 'rgb(' + [187, 255, 61].map((v) => round(mix(neutral, v, active))).join(',') + ')';
+  }
+
+  // Pack the three venue disks along the long axis of the viewport.
+  // Radii are proportional to sqrt(volume), so area carries the value.
+  function bubbles(c, w, h, rows, focus, reveal) {
+    const portrait = w <= h;
+    const length = max(w, h),
+      breadth = min(w, h);
+    const pad = max(5, breadth * 0.01);
+    const ratio = sqrt((rows[1]?.share ?? 0) / rows[0].share);
+    const reach = 1 + sqrt(1 + 2 * ratio) + ratio;
+    const radius = min(breadth * 0.636, max(breadth * 0.447, (length * 1.064) / reach));
+    const split = radius * ratio + pad / 2;
+    const distance = (r) => sqrt((radius + r + pad) ** 2 - split ** 2);
+    const start =
+      rows.length === 1 ? length / 2 : (length - distance(radius * ratio) + radius - radius * ratio) / 2;
+    const shift = portrait ? min(12, length * 0.014) : 0;
+    const disks = rows.map((row, i) => {
+      const r = radius * sqrt(row.share / rows[0].share);
+      const u = start + (i ? distance(r) : 0) + shift;
+      const v = breadth / 2 + (i === 0 ? 0 : i === 1 ? -split : split);
+      const x = portrait ? v : u,
+        y = portrait ? u : v;
+      return { x, y, r };
+    });
+    c.save();
+    c.translate(-w / 2, -h / 2);
+    disks.forEach(({ x, y, r }, i) => {
+      const local = ease(i * 0.082, 0.83 + i * 0.082, reveal);
+      if (!local) return;
+      const { name, total, share } = rows[i];
+      const active = focus.shares[i];
+      const size = min(r, breadth * 0.49);
+      const figure = min(size * (i ? 0.52 : 0.565), w * (i ? 0.128 : 0.36));
+      const nameSize = max(12, min(38, size * (i ? 0.135 : 0.095)));
+      const valueSize = max(11, min(25, size * (i ? 0.102 : 0.064)));
+      c.save();
+      c.translate(x, y);
+      c.scale(local, local);
+      // All three labels stay in place when the selection changes.
+      circle(c, [0, 0], r - (1 - active) * pad * 0.4, venueColor(active, i === 2 ? 150 : 220));
+      c.letterSpacing = '-0.5px';
+      if (!i) {
+        const heading = min(28, max(15, size * 0.079));
+        const labelY = portrait ? max(-size * 0.73, max(129, h * 0.148) - y) : -size * 0.73;
+        txt(c, 'Where you traded', [0, labelY], heading, '#000');
+        if (!portrait || h > 680)
+          txt(c, 'Buy and sell volume', [0, labelY + heading * 1.25], max(11, heading * 0.64), '#000', 0.65);
+      }
+      const top = i
+        ? portrait
+          ? min(0, h - max(70, h * 0.098) - y - figure * 0.52 - valueSize)
+          : i === 1
+            ? max(0, (h <= 540 ? 50 : 80) + figure * 0.51 + nameSize * 1.1 - y)
+            : 0
+        : size * (portrait ? 0.138 : 0.07);
+      txt(c, name, [0, top - figure * 0.51 - nameSize * 0.54], nameSize, '#000');
+      c.letterSpacing = -0.045 * figure + 'px';
+      txt(c, round(share * 100) + '%', [0, top], figure, '#000');
+      c.letterSpacing = '-0.3px';
+      txt(c, fmt.format(total), [0, top + figure * 0.51 + valueSize * 0.52], valueSize, '#000', 0.76);
+      c.restore();
+    });
+    c.restore();
+    return (px, py) =>
+      disks.findIndex(({ x, y, r }) => Math.hypot((px + 0.5) * w - x, (py + 0.5) * h - y) <= r);
+  }
+
+  // Linear USD scale on both sides. Pair ribbons meet at the venue
+  // in order, without crossings. The hairlines move along the same curves.
+  function flow(c, w, h, rows, focus, reveal, t) {
+    const portrait = w <= h;
+    const short = h <= 520;
+    const fs = min(28, max(11, w * 0.03), h * 0.043);
+    const amountSize = max(10, fs * 0.69);
+    const left = portrait ? max(100, w * 0.293) : min(w * 0.29, max(216, w * 0.235));
+    const right = w - (portrait ? w * 0.244 : min(w * 0.29, max(190, w * 0.224)));
+    const top = portrait ? max(163, h * 0.295) : h * (short ? 0.262 : 0.248);
+    const height = h - top - max(short ? 55 : 88, h * (short ? 0.176 : 0.163));
+    const scale = height * (short ? 0.39 : 0.46);
+    const pairCount = rows.reduce((n, row) => n + row.pairs.length, 0);
+    const slot = (height - scale) / pairCount;
+    const step = (height - scale) / rows.length;
+    const margin = min(28, w * 0.023);
+    const rail = max(2, min(5, w * 0.005));
+    const hits = [];
+    let source = top,
+      target = top,
+      core = top + (height - scale) / 2;
+    const easeX = (u) => (3 - 2 * u) * u * u;
+    c.save();
+    c.translate(-w / 2, -h / 2);
+    rows.forEach(({ name, share, pairs, total }, i) => {
+      const power = focus.shares[i];
+      const hue = venueColor(power, i === 1 ? 172 : 210);
+      const band = scale * share;
+      const middle = target + (band + step) * 0.5;
+      let cursor = target + step / 2;
+      const section = target;
+      target += step + band;
+      const cut = cursor;
+      hits.push({ i, side: 1, from: section, to: target });
+      pairs.forEach(([pair, amount]) => {
+        const thickness = (band * amount) / total;
+        const y1 = source + slot * 0.5,
+          y2 = cursor;
+        // Bundle the streams into a single volume column at the centre.
+        // Split it at the same USD scale into the three venue totals.
+        const mid = core;
+        core += thickness;
+        const path = (u) => (u < 0.5 ? mix(y1, mid, easeX(u * 2)) : mix(mid, y2, easeX(u * 2 - 1)));
+        hits.push({ i, side: 0, from: source, to: source + slot + thickness, path, thickness });
+        source += slot + thickness;
+        cursor += thickness;
+        const span = right - left;
+
+        const half = span / 2;
+        const center = left + half;
+        function ribbon(offset) {
+          c.moveTo(left, y1 + offset);
+          c.bezierCurveTo(
+            left + half / 3,
+            y1 + offset,
+            center - half / 3,
+            mid + offset,
+            center,
+            mid + offset,
+          );
+          c.bezierCurveTo(center + half / 3, mid + offset, right - half / 3, y2 + offset, right, y2 + offset);
+        }
+        c.save();
+        c.beginPath();
+        c.rect(left, top, span * reveal, height);
+        c.clip();
+        c.beginPath();
+        ribbon(0);
+        c.lineTo(right, y2 + thickness);
+        c.bezierCurveTo(
+          right - half / 3,
+          y2 + thickness,
+          center + half / 3,
+          mid + thickness,
+          center,
+          mid + thickness,
+        );
+        c.bezierCurveTo(
+          center - half / 3,
+          mid + thickness,
+          left + half / 3,
+          y1 + thickness,
+          left,
+          y1 + thickness,
+        );
+        c.closePath();
+        c.globalAlpha = reveal * (0.15 + 0.21 * power);
+        c.fillStyle = hue;
+        c.fill();
+        const count = max(2, round(thickness / (portrait ? 3.5 : 5)));
+        c.beginPath();
+        for (let k = 1; k < count; k++) ribbon((thickness * k) / count);
+        c.strokeStyle = hue;
+        c.globalAlpha = reveal * (0.28 + 0.32 * power);
+        c.lineWidth = 1;
+        c.stroke();
+        c.beginPath();
+        ribbon(0);
+        ribbon(thickness);
+        c.globalAlpha = reveal * 0.94;
+        c.stroke();
+        if (power > 0.01) {
+          for (let k = 0; k < max(1, floor(count / 3)); k++) {
+            const u = tau(t * 0.235 + k * 0.382 + y1 / height);
+            const d = ((k + 0.5) * thickness) / max(1, floor(count / 3));
+            const a = max(0, u - 0.039);
+            const opacity = power * ease(0, 0.06, u) * (1 - ease(reveal - 0.06, reveal, u));
+            line(c, [left + a * span, d + path(a)], [left + u * span, d + path(u)], lime, opacity, 1.5);
+          }
+        }
+        c.restore();
+        c.globalAlpha = reveal;
+        c.fillStyle = hue;
+        c.fillRect(left - rail, y1, rail, thickness);
+        const y = y1 + thickness / 2;
+        if (short) txt(c, pair, [left - margin, y], fs, hue, reveal, 'right');
+        else {
+          txt(c, pair, [left - margin, y - amountSize * 0.69], fs, hue, reveal, 'right');
+          txt(c, fmt.format(amount), [left - margin, y + fs * 0.69], amountSize, ink, reveal * 0.72, 'right');
+        }
+      });
+      const end = ease(0.64, 1, reveal);
+      c.globalAlpha = end;
+      c.fillStyle = hue;
+      c.fillRect(right, cut, rail, band);
+      const big = min(fs * 2.27, step * 0.44);
+      txt(c, name, [right + margin, middle - big * 0.625 - fs * 0.39], fs, hue, end, 'left');
+      txt(c, round(share * 100) + '%', [right + margin, middle], big, hue, end, 'left');
+      txt(
+        c,
+        fmt.format(total),
+        [right + margin, middle + big * 0.62 + amountSize * 0.47],
+        amountSize,
+        ink,
+        end * 0.72,
+        'left',
+      );
+    });
+    c.restore();
+    return (px, py) => {
+      const x = (px + 0.5) * w,
+        y = (py + 0.5) * h;
+      const u = clamp((x - left) / (right - left));
+      for (const hit of hits) {
+        if (x <= left || x >= right) {
+          if (hit.side === Number(x >= right) && y >= hit.from && y < hit.to) return hit.i;
+        } else if (!hit.side) {
+          const offset = y - hit.path(u);
+          if (offset >= 0 && offset <= hit.thickness) return hit.i;
+        }
+      }
+      return -1;
+    };
+  }
+
   // The seven case orbits converge into a twelve-month pulse trace.
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
     const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
@@ -780,8 +1022,17 @@ window.FTPlates = (() => {
       const fs = min(16, max(10, w / 76), h * 0.033);
       const X = (i) => (i - 5.5) * gap;
       const Y = (i) => (-height * strengthY * value(i)) / book.peakEntries;
-      const energy = (i) =>
-        still || inspecting ? 0 : exp(-pow((tau(t * 0.24 - i / 12 + 0.5) - 0.5) * 11, 2));
+      // A beat advances through the months. The narrow attack opens into
+      // a broad recovery, followed by a smaller echo on the same trace.
+      // The labelled apex is always the measured value, including zero.
+      const energy = (i) => {
+        if (still) return 0;
+        const phase = tau(t / 3.4 - i / 12 + 0.24) - 0.24;
+        return (
+          (exp(-pow(phase * (phase < 0 ? 21 : 11), 2)) + 0.48 * exp(-pow((phase - 0.168) * 18, 2))) *
+          strengthY
+        );
+      };
       c.translate(0, baseline);
       if (!print && strengthY > 0.001) {
         for (let i = 0; i < 12; i++) {
@@ -800,31 +1051,28 @@ window.FTPlates = (() => {
         const x = X(i),
           y = Y(i);
         const kick = energy(i);
-        const a = gap * (0.145 + kick * 0.127);
-        const b = gap * (0.32 - 0.08 * kick);
-        c.bezierCurveTo(x - b, 0, x - a, y * 0.06, x - gap * 0.115, y * (0.25 + 0.26 * kick));
-        c.bezierCurveTo(x - gap * 0.04, y * 0.54, x - gap * 0.03, y, x, y);
-        c.bezierCurveTo(x + gap * 0.044, y, x + a * 0.28, y * 0.42, x + gap * 0.16, y * 0.19);
-        c.bezierCurveTo(x + b, y * 0.06, x + b, 0, x + gap * 0.5, 0);
+        // Two smooth halves meet at the measured high. The flat ends join
+        // the next beat without a seam, even for a month with no trades.
+        const width = 0.073 + kick * 0.234;
+        const steps = 24;
+        for (let k = -steps + 1; k <= steps; k++) {
+          const u = k / (2 * steps);
+          const edge = 1 - 4 * u * u;
+          const z = u / (width * (u > 0 ? 1.27 : 1));
+          c.lineTo(x + gap * u, (y * edge * edge) / (1 + z * z * 1.52));
+        }
       }
       c.globalAlpha = strength;
-      c.lineWidth = print ? 4 : min(3, max(1.65, w / 540));
+      c.lineWidth = print ? 4 : min(3.2, max(1.85, w / 470));
       c.lineJoin = 'round';
       c.strokeStyle = lime;
       c.stroke();
-      const wash = c.createLinearGradient(0, -height, 0, 0);
-      wash.addColorStop(0, '#bbff3dfc');
-      wash.addColorStop(1, '#bbff3d20');
-      c.fillStyle = wash;
-      c.fill();
       if (!print && strengthY > 0.001) {
         for (let i = 0; i < 12; i++) {
           const p = [X(i), Y(i)];
           const glow = energy(i),
             focus = hot === i;
-          if (glow > 0.01 && value(i))
-            circle(c, p, (6 + 9 * glow) * strengthY, lime, 0.22 * glow * strengthY);
-          circle(c, p, (focus ? 5 : 2.5 + 1.5 * glow) * strengthY, focus ? ink : lime, strengthY);
+          circle(c, p, (focus ? 5 : 2.5 + 2.4 * glow) * strengthY, focus ? ink : lime, strengthY);
           const count = round(value(i));
           const label = focus && w > 820 ? count + (count === 1 ? ' entry' : ' entries') : String(count);
           txt(
@@ -1069,5 +1317,18 @@ window.FTPlates = (() => {
     if (reveal > 0) rankScale(c, W * 0.426, y - H * 0.382, H, season, 1, reveal);
     c.restore();
   }
-  return { data, ledger, inside, volume, week, standings, rankScale, plateSize, leverage, leverageDuration };
+  return {
+    data,
+    ledger,
+    inside,
+    volume,
+    bubbles,
+    flow,
+    week,
+    standings,
+    rankScale,
+    plateSize,
+    leverage,
+    leverageDuration,
+  };
 })();

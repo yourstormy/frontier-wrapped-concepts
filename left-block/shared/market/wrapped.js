@@ -258,6 +258,14 @@ window.FTWrapped = (() => {
       <span>${i + 1}</span><b>${t.pair}</b><span>${t.venue}</span><strong>${profit(t)}</strong></button>`,
       )
       .join('');
+    const chartModes = `<div class="venue-modes" role="group" aria-label="Venue chart">
+      <button type="button" data-view="ring" aria-pressed="true">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7.5 2a7 7 0 1 0 8.5 8.5h-4.5a3 3 0 1 1-4-4Z"/><path d="M10.5 2a7 7 0 0 1 5.5 5.5h-5.5Z"/></svg>Ring</button>
+      <button type="button" data-view="bubbles" aria-pressed="false">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="6" cy="9" r="4.8"/><circle cx="14" cy="5.5" r="2.6"/><circle cx="14" cy="12.5" r="2.6"/></svg>Bubbles</button>
+      <button type="button" data-view="flow" aria-pressed="false">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 2h3c4 0 5 5 10 5h3v3h-3C9 10 8 5 4 5H1ZM1 9h3c4 0 5 4 10 4h3v3h-3c-5 0-6-4-10-4H1Z"/></svg>Flow</button>
+    </div>`;
     const byVolume = venues
       .map(
         ([venue, amount], i) =>
@@ -350,6 +358,7 @@ window.FTWrapped = (() => {
         kind: 'venues',
         heading: 'Where you traded',
         sub: 'Buy and sell volume by venue',
+        switcher: chartModes,
         extra: '<div class="venue-list">' + byVolume + '</div>',
         share: 'Top venues',
         public: venues[0][0],
@@ -574,7 +583,7 @@ window.FTWrapped = (() => {
       section.innerHTML =
         item.kind === 'recap'
           ? block
-          : `<div class="story-rail"><div class="story-surface">${block}</div></div>`;
+          : `<div class="story-rail"><div class="story-surface">${item.switcher || ''}${block}</div></div>`;
       reel.append(section);
       return section;
     });
@@ -707,6 +716,22 @@ window.FTWrapped = (() => {
       if (kind === 'ranking' && tradeBtns[index]?.getAttribute('aria-pressed') === 'false')
         inspectTrade(index);
     };
+    const modes = [...q('.venue-modes').children];
+    const panel = q('.venues');
+    const subtitle = panel.querySelector('.story-sub');
+    function setView(mode) {
+      const view = mode.dataset.view;
+      for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
+      panel.dataset.view = view;
+      subtitle.textContent =
+        view === 'flow' ? 'Buy and sell volume by pair and venue' : 'Buy and sell volume by venue';
+      art?.venueView(view);
+    }
+    for (const mode of modes) mode.onclick = () => setView(mode);
+    if (previewChapter === 'venues') {
+      const view = new URLSearchParams(location.search).get('view');
+      setView(modes.find((tab) => tab.dataset.view === view) || modes[0]);
+    }
     const venues = [...q('.venue-list').children];
     venues.forEach((button, i) => {
       button.onclick = button.onfocus = () => {

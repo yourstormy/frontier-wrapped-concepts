@@ -811,6 +811,116 @@ h2 + .story-sub,
 .intro .story-big span,
 .style .story-big,
 .crates .story-big,
+/* Chart modes live on the sticky surface, not in the scrolling header. */
+.story-section.venues {
+  -webkit-tap-highlight-color: transparent;
+}
+.venue-modes {
+  position: absolute;
+  z-index: 1;
+  top: max(var(--edge), env(safe-area-inset-top));
+  right: var(--gutter);
+  display: flex;
+  padding: 4px;
+  background: #131313;
+  border-radius: var(--ft-control-radius);
+}
+.venue-modes button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  min-height: 32px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #bdbdbd;
+}
+.venue-modes svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.venue-modes button:hover {
+  color: white;
+}
+.venue-modes button[aria-pressed='true'] {
+  color: black;
+  background: white;
+  font-weight: 450;
+}
+.story-section.venues:is([data-view='bubbles'], [data-view='flow']) {
+  cursor: pointer;
+}
+/* The two edge-to-edge views label venues within the drawing. Keep the
+   same keyboard controls and accessible amounts regardless of layout. */
+.venues:is([data-view='bubbles'], [data-view='flow']) .venue-list,
+.venues[data-view='bubbles'] :is(h2, .story-sub) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: clip;
+  clip-path: inset(50%);
+}
+.venues:is([data-view='bubbles'], [data-view='flow']) .venue-list button {
+  height: 1px;
+  padding: 0;
+}
+.story-section.venues[data-view='flow'] .story-content {
+  margin: 0;
+  align-self: start;
+  margin-top: 12dvh;
+  justify-self: center;
+  width: calc(100% - 2 * var(--gutter));
+  align-items: center;
+}
+.venues[data-view='flow'] .story-sub {
+  margin-top: var(--small);
+}
+.wrapped-stage:has(.venues.current[data-view='bubbles']) .story-top {
+  mix-blend-mode: difference;
+  --muted: #fff;
+}
+.wrapped-stage:has(.venues.current[data-view='bubbles']) .story-share {
+  box-shadow: 0 0 0 1px #000;
+}
+@media (orientation: portrait) {
+  .venue-modes {
+    right: 50%;
+    transform: translateX(50%);
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 44px);
+  }
+  .venue-modes button {
+    font-size: 13px;
+    padding: 0 11px;
+  }
+  .story-section.venues[data-view='flow'] .story-content {
+    margin-top: max(121px, 18dvh);
+  }
+}
+@media (orientation: landscape) and (max-width: 810px) {
+  .venue-modes svg {
+    display: none;
+  }
+  .venue-modes button {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}
+@media (max-height: 520px) {
+  .venue-modes {
+    padding: 3px;
+  }
+  .venue-modes button {
+    min-height: 27px;
+  }
+  .story-section.venues[data-view='flow'] .story-content {
+    margin-top: max(46px, 13dvh);
+  }
+  .venues[data-view='flow'] .story-sub {
+    margin-top: 4px;
+  }
+}
 .token .story-big {
   color: #fff;
 }

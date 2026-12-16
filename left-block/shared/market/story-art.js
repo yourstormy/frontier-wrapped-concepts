@@ -76,10 +76,17 @@ window.FTStoryArt = (() => {
     const thumb = !!focus.preview,
       print = !focus.studio && !thumb;
     const cx = (print || thumb || compact ? 0 : 0.229 * w) * (1 - (bridge.dive || 0));
-    const cy = (thumb || print ? 0 : compact ? -0.192 * h : -0.014 * h) * (1 - (bridge.dive || 0));
+    // Leave room for the view switcher between the wordmark and the rim.
+    const room = compact ? h * 0.504 - max(105, h * 0.036 + 88) : 0;
+    const cy =
+      (thumb || print ? 0 : compact ? -0.192 * h + max(0, h * 0.38 - room) * 0.5 : -0.014 * h) *
+      (1 - (bridge.dive || 0));
     const r =
-      (thumb || print ? min(w, h) * 0.445 : compact ? min(w * 0.411, h * 0.214) : min(w * 0.221, h * 0.401)) *
-      (bridge.size ?? 1);
+      (thumb || print
+        ? min(w, h) * 0.445
+        : compact
+          ? min(w * 0.411, room * 0.547)
+          : min(w * 0.221, h * 0.401)) * (bridge.size ?? 1);
     const squash = compact ? 0.756 : 0.79;
     const axis = focus.input.turn - PI * 0.72;
     const at = (u, d, y = 0) => {
@@ -181,8 +188,24 @@ window.FTStoryArt = (() => {
     ctx.restore();
   }
 
+  // Keep the ring as the shared geometric handoff to the neighbouring
+  // chapters. The chosen breakdown opens inside this single scroll stop.
+  function venueScene(ctx, w, h, report, focus, alpha, time, bridge = {}) {
+    if (!focus.studio) return venueDial(ctx, w, h, report, focus, alpha, bridge);
+    const { studio, views } = focus;
+    const settle = bridge.toVenue ? glide(0.66, 0.986, bridge.amount) : 1 - glide(0, 0.3, bridge.dive || 0);
+    const ring = 1 - settle * (1 - views.ring);
+    if (ring > 0.001 || bridge.toVenue) venueDial(ctx, w, h, report, focus, alpha * ring, bridge);
+    for (const key of ['bubbles', 'flow']) {
+      const reveal = glide(0.31, 0.987, settle * views[key]);
+      if (reveal <= 0.002) continue;
+      const pick = window.FTPlates[key](ctx, w, h, studio.book.links, focus, reveal, time);
+      if (key === focus.view) studio.venueAt = reveal > 0.82 ? pick : null;
+    }
+  }
+
   function scene(ctx, w, h, kind, time, report, focus, alpha) {
-    if (kind === 'venues') venueDial(ctx, w, h, report, focus, alpha);
+    if (kind === 'venues') venueScene(ctx, w, h, report, focus, alpha, time);
     else if (focus.studio) focus.studio.draw(ctx, w, h, kind, time, focus);
     else {
       const charts = window.FTPlates;
@@ -291,7 +314,7 @@ window.FTStoryArt = (() => {
     if (from === 'return' && to === 'venues') {
       const flight = { amount: glide(0.014, 0.74, phase), toVenue: true, mute: phase > 0.13 };
       focus.input = inputs[j];
-      venueDial(ctx, w, h, report, focus, glide(0.42, 0.86, phase), flight);
+      venueScene(ctx, w, h, report, focus, glide(0.42, 0.86, phase), t, flight);
       if (phase < 0.74) charts.inside(ctx, w, h, book, inputs[i], t, 10, false, false, flight);
       return;
     }
@@ -315,7 +338,7 @@ window.FTStoryArt = (() => {
           charts.volume(ctx, w, h, book, { ...inputs[j], bridge: { dive } }, t, 10, false);
         } else {
           focus.input = inputs[i];
-          venueDial(ctx, w, h, report, focus, 1 - glide(0.43, 0.735, q), {
+          venueScene(ctx, w, h, report, focus, 1 - glide(0.43, 0.735, q), t, {
             size: 1 + dive * 1.62,
             dive,
           });
@@ -401,6 +424,8 @@ window.FTStoryArt = (() => {
     series: winningSeries(report.top),
     day: null,
     venue: 0,
+    view: 'ring',
+    views: { ring: 1, bubbles: 0, flow: 0 },
     lanes: [1, 0, 0, 0, 0],
     input: inputState(),
   });
@@ -414,6 +439,12 @@ window.FTStoryArt = (() => {
     const toolbars = toolbarColors(reel.parentElement);
     const focus = initialFocus(report);
     focus.studio = studio;
+    const view = reel.querySelector('.venues').dataset.view;
+    if (view && view !== 'ring') {
+      focus.view = view;
+      focus.views.ring = 0;
+      focus.views[view] = 1;
+    }
     focus.scanWidth = scanLine.width;
     focus.scanY = scanLine.top + scanLine.height / 2;
     const plot = pricePlot(reel.querySelector('.trade-trace'), focus.series.rows);
@@ -479,7 +510,8 @@ window.FTStoryArt = (() => {
         if (drag && drag.id === e.pointerId) {
           const dx = e.clientX - drag.x,
             dy = e.clientY - drag.y;
-          if (!drag.turned && abs(dx) > 6 && abs(dx) > abs(dy)) {
+          const fixed = stops[active].kind === 'venues' && focus.view !== 'ring';
+          if (!fixed && !drag.turned && abs(dx) > 6 && abs(dx) > abs(dy)) {
             drag.turned = true;
             reel.setPointerCapture(e.pointerId);
             reel.classList.add('dragging');
@@ -802,6 +834,11 @@ window.FTStoryArt = (() => {
         const goal = Number(i === focus.venue);
         focus.shares[i] = goal + (v - goal) * (reduced.matches ? 0 : Math.exp(-dt * 12));
       });
+      for (const key in focus.views) {
+        const goal = Number(key === focus.view);
+        const next = mix(focus.views[key], goal, reduced.matches ? 1 : 1 - Math.exp(-dt * 9));
+        focus.views[key] = abs(next - goal) < 0.001 ? goal : next;
+      }
       const y = visualScroll(now, dt);
       let i = max(
           0,
@@ -968,6 +1005,11 @@ window.FTStoryArt = (() => {
       },
       select(index) {
         selected = index;
+        invalidate();
+      },
+      venueView(view) {
+        focus.view = view;
+        studio.venueAt = null;
         invalidate();
       },
       venue(index) {

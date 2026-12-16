@@ -554,7 +554,7 @@ function mountMarketReplay(root, panel) {
     panX = toward(panX, targetX);
     panY = toward(panY, targetY);
     // A stationary cursor can meet a new candle as the chart drifts.
-    if (hover && !drag && !resetting && !vx && !vy) over = orbit.nearest(hover.x, hover.y, w < 475 ? 10 : 13);
+    if (hover && !drag && !resetting && !vx && !vy) over = orbit.nearest(hover.x, hover.y, w < 475 ? 14 : 18);
     render();
     if (
       resetting ||
@@ -614,8 +614,6 @@ function mountMarketReplay(root, panel) {
     offset.identity();
     userZoom = null;
     shiftX = shiftY = 0;
-    targetZoom = 1;
-    targetX = targetY = 0;
     anchor = -1;
     hold = 0;
     resetting = true;
@@ -624,8 +622,8 @@ function mountMarketReplay(root, panel) {
       focusDay = cursor;
       focusPrice = data[Math.floor(cursor)][3];
       dayAngle = cameraDay(cursor);
-      autoLens(false, pose());
     }
+    autoLens(false, pose());
     dirty = false;
     sync();
     refresh();
@@ -754,7 +752,7 @@ function mountMarketReplay(root, panel) {
     if (!pointers.has(e.pointerId)) {
       if (e.pointerType !== 'touch' && !drag && !vx && !vy && !resetting) {
         const p = position(e);
-        const i = orbit.nearest(p.x, p.y, w < 475 ? 10 : 13);
+        const i = orbit.nearest(p.x, p.y, w < 475 ? 14 : 18);
         if (i !== over) {
           over = i;
           refresh();
@@ -800,7 +798,7 @@ function mountMarketReplay(root, panel) {
     if (e.type !== 'pointerup' || reduced.matches || e.timeStamp - drag.time > 75) vx = vy = 0;
     if (!drag.moved && e.type === 'pointerup') {
       const p = position(e),
-        i = orbit.nearest(p.x, p.y, e.pointerType === 'touch' ? 19 : 14);
+        i = orbit.nearest(p.x, p.y, e.pointerType === 'touch' ? 21 : 18);
       if (i >= 0) {
         vx = vy = 0;
         if (anchor < 0) {
