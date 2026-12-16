@@ -589,7 +589,7 @@ window.FTStoryArt = (() => {
     if (from === 'rank' && to === 'recap') {
       const reveal = 1 - glide(0.1, 0.64, phase);
       paper(reveal > 0 ? 'lime' : 'night');
-      const { height } = charts.plateSize(w, h);
+      const { height } = charts.rankPlateSize(w, h);
       const margin = (h - height) * reveal * 0.5;
       const edge = max(16, min(32, h * 0.0356));
       toolbars('night', 'lime', margin > edge + 18 ? 1 : 0);
@@ -820,6 +820,7 @@ window.FTStoryArt = (() => {
       }
     }
     let previousScroll = -1,
+      layoutChanged = true,
       scrub = null,
       travel = null;
     const jumpDuration = 880;
@@ -1082,10 +1083,10 @@ window.FTStoryArt = (() => {
         }
         const isRank = stops[k].kind === 'rank';
         if (!reduced.matches && isRank && stops[i].kind === 'leverage') {
-          const reveal = glide(0.36, 0.84, phase);
+          const reveal = glide(w <= h ? 0.46 : 0.36, 0.84, phase);
+          const { shift } = window.FTPlates.rankPlateSize(w, h, phase);
           node.style.opacity = String(reveal);
-          node.style.transform =
-            reveal > 0 && reveal < 1 ? 'translateY(' + (1 - reveal) * 0.026 * h + 'px)' : '';
+          node.style.transform = reveal && shift ? 'translateY(' + shift + 'px)' : '';
           continue;
         }
         const reach = stops[i].kind === 'crates' || (stops[i].kind === 'style' && stops[j].kind === 'crates');
@@ -1097,7 +1098,7 @@ window.FTStoryArt = (() => {
         const exposure = switching ? 1 - glide(0, 0.26, viewPhase) + glide(0.65, 1, viewPhase) : 1;
         const offset =
           (k === i ? -1 : 1) * distance * min(114, h * 0.13) + (viewPhase < 0.5 ? -16 : 10) * (1 - exposure);
-        node.style.transform = offset && opacity ? 'translate3d(0,' + offset + 'px,0)' : '';
+        node.style.transform = !isRank && offset && opacity ? 'translate3d(0,' + offset + 'px,0)' : '';
         node.style.opacity = String(opacity * exposure);
       }
     }
@@ -1132,6 +1133,12 @@ window.FTStoryArt = (() => {
         if (venuePanel.dataset.view !== layout) venuePanel.dataset.view = layout;
       }
       const y = visualScroll(now, dt);
+      // WebKit can clamp scrollTop before ResizeObserver reports a rotation.
+      // Remap the last position before a shorter viewport changes chapters.
+      if (y !== previousScroll && !travel && !scrub && !swipe && canvas.clientHeight !== h) {
+        resize();
+        return;
+      }
       let i = max(
           0,
           stops.findLastIndex((s) => s.top <= y),
@@ -1148,7 +1155,8 @@ window.FTStoryArt = (() => {
       }
       // Keep chapter inputs, animations and UI on the same side of the midpoint.
       const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
-      if (y !== previousScroll || viewChanged) {
+      if (layoutChanged || y !== previousScroll || viewChanged) {
+        layoutChanged = false;
         positionCopy(i, j, reduced.matches ? Math.round(phase) : phase);
         onChapter(chapter);
         previousScroll = y;
@@ -1196,7 +1204,7 @@ window.FTStoryArt = (() => {
               ? 1 - glide(0.025, 0.85, phase)
               : 0;
       if (from === 'rank' && to === 'recap' && phase > 0 && phase < 1) {
-        const { height, center } = window.FTPlates.plateSize(w, h);
+        const { height, center } = window.FTPlates.rankPlateSize(w, h);
         const lowerRim = ((h - height) * 0.5 - center) * (1 - glide(0.1, 0.64, phase));
         shareButton.classList.add('inverting');
         shareButton.style.setProperty('--paper-height', lowerRim + 'px');
@@ -1236,11 +1244,12 @@ window.FTStoryArt = (() => {
         height = canvas.clientHeight;
       if (!width || !height) return;
       const dpr = min(devicePixelRatio || 1, 2, max(1, sqrt(2016000 / (width * height))));
-      const lastPosition = previousScroll;
       if (width !== w || height !== h) {
         swipe = null;
         interrupt();
-        previousScroll = -1;
+        // Width and height can arrive in separate resize callbacks on iOS.
+        // Keep the last position until both have been remapped.
+        layoutChanged = true;
       }
       w = width;
       h = height;
@@ -1258,7 +1267,7 @@ window.FTStoryArt = (() => {
           center: (top + bottom - h) / 2 - min(w * 0.03, 12),
         };
       }
-      const plate = window.FTPlates.plateSize(w, h);
+      const plate = window.FTPlates.rankPlateSize(w, h);
       const board = reel.querySelector('.rank');
       board.style.setProperty('--board-w', plate.width + 'px');
       board.style.setProperty('--board-h', plate.height + 'px');
@@ -1275,13 +1284,15 @@ window.FTStoryArt = (() => {
         // A browser toolbar or a rotation can change the viewport height.
         // Keep the fraction inside the current scene, including mid-transition.
         // Layout may already have clamped scrollTop on a shrinking viewport.
-        const y = lastPosition < 0 ? reel.scrollTop : lastPosition;
+        const y = previousScroll < 0 ? reel.scrollTop : previousScroll;
         const i = max(
           0,
           old.findLastIndex((s) => s.top <= y),
         );
         const fraction = old[i + 1] ? (y - old[i].top) / max(1, old[i + 1].top - old[i].top) : 0;
-        reel.scrollTop = stops[i].top + fraction * ((stops[i + 1]?.top ?? stops[i].top) - stops[i].top);
+        previousScroll = stops[i].top + fraction * ((stops[i + 1]?.top ?? stops[i].top) - stops[i].top);
+        reel.scrollTop = previousScroll;
+        layoutChanged = true;
       }
       invalidate();
     }

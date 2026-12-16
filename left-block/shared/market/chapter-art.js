@@ -1210,6 +1210,19 @@ window.FTPlates = (() => {
     const height = max(100, min(w <= h ? w * 1.05 : w * 0.48, h * 0.695, h - max(146, h * 0.23)));
     return { width, height, center: -min(11, h * 0.012) };
   }
+  // Grow the boost plate to fit five rows. The ruler and its HTML labels
+  // share a vertical offset, even when the gesture reverses mid-transition.
+  function rankPlateSize(w, h, turn = 1) {
+    const plate = plateSize(w, h);
+    const startY = plate.center - plate.height * 0.304;
+    if (w <= h) plate.height = max(100, min(w * 1.42, h * 0.71, h - 152));
+    else if (h <= 540) plate.width = min(w * 0.86, h * 1.82);
+    plate.rulerY = plate.center - plate.height * (w <= h ? 0.42 : 0.382);
+    plate.opening = ease(0.16, 0.62, turn);
+    plate.shift = (startY - plate.rulerY) * (1 - plate.opening);
+    return plate;
+  }
+
   function leverage(c, w, h, peak, age, reveal = 1, print = false, exit = null) {
     const t = print ? 1 : clamp((age - 0.07) / (leverageDuration - 0.07));
     // Front-load a little distance, keeping zero velocity at both ends.
@@ -1237,10 +1250,11 @@ window.FTPlates = (() => {
       'rgb(' +
       tint.map((v, i) => round(mix(mix(v * paper, 255, liftInk), rankRGB[i], rankInk))).join(',') +
       ')';
-    const sheetW = mix(w, width, r),
-      sheetH = mix(h, H, lift);
+    const board = exit && rankPlateSize(w, h, turn);
+    const sheetW = board ? mix(width, board.width, board.opening) : mix(w, width, r);
+    const sheetH = board ? mix(H, board.height, board.opening) : mix(h, H, lift);
     const panelT = center * r,
-      radius = min(width, H) * 0.04 * r;
+      radius = (board ? min(sheetW, sheetH) : min(width, H)) * 0.04 * r;
     c.save();
     c.globalAlpha = 1;
     c.fillStyle = outer;
@@ -1250,16 +1264,14 @@ window.FTPlates = (() => {
     c.fillStyle = plateColor;
     c.fill();
     if (exit) {
-      // The boost scale widens to the ruler above the ranking. The inner
-      // panel stays fixed throughout, including when dragging backwards.
+      // The scale and panel follow the same scroll position in either direction.
       const unfold = travel((turn - 0.158) / 0.66, 0.2, 0.5);
       const extent = min(width * 0.36, H * 0.495);
-      const y = center - H * 0.304;
       rankScale(
         c,
-        mix(extent, width * 0.426, unfold),
-        mix(y, center - H * 0.382, unfold),
-        H,
+        mix(extent, board.width * 0.426, board.opening),
+        board.rulerY + board.shift,
+        sheetH,
         exit.season,
         unfold,
         ease(0.09, 0.23, turn),
@@ -1354,7 +1366,8 @@ window.FTPlates = (() => {
     c.restore();
   }
   function standings(c, w, h, season, reveal = 1) {
-    const { width: W, height: H, center: y } = plateSize(w, h);
+    const board = rankPlateSize(w, h);
+    const { width: W, height: H, center: y } = board;
     c.save();
     c.globalAlpha = 1;
     c.fillStyle = '#000';
@@ -1367,7 +1380,7 @@ window.FTPlates = (() => {
       min(W, H) * 0.04 * reveal,
     );
     c.fill();
-    if (reveal > 0) rankScale(c, W * 0.426, y - H * 0.382, H, season, 1, reveal);
+    if (reveal > 0) rankScale(c, W * 0.426, board.rulerY, H, season, 1, reveal);
     c.restore();
   }
   return {
@@ -1384,6 +1397,7 @@ window.FTPlates = (() => {
     standings,
     rankScale,
     plateSize,
+    rankPlateSize,
     leverage,
     leverageDuration,
   };

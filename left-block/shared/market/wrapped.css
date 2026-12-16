@@ -1365,12 +1365,6 @@ h2 + .story-sub,
   font-size: calc(1.3 * var(--u));
   opacity: 0.62;
 }
-@media (orientation: portrait) {
-  .rank-ends {
-    font-size: calc(3.15 * var(--u));
-    top: calc(-0.057 * var(--board-h));
-  }
-}
 .rank-summary {
   display: flex;
   flex-direction: column;
@@ -1439,41 +1433,90 @@ h2 + .story-sub,
 .rank-table tr[aria-current] td:last-child {
   border-radius: 0 0.34em 0.34em 0;
 }
+@media (orientation: portrait), (max-height: 540px) {
+  /* The ruler and the highlighted row already locate the trader in the field. */
+  .rank .field-split {
+    display: none;
+  }
+  .story-section.rank .story-sub {
+    padding: 0;
+    border: 0;
+    color: #b6b6b6;
+    font-weight: 400;
+    line-height: 1.2;
+  }
+  .rank-table tbody th,
+  .rank-table td:last-child {
+    width: 42%;
+  }
+  .rank-table td:nth-child(2) {
+    font-size: 0.8em;
+  }
+}
 @media (orientation: portrait) {
   .rank .story-content {
-    --u: min(var(--board-w) / 100, var(--board-h) / 110);
-    height: calc(0.727 * var(--board-h));
-    top: calc(var(--board-y) + 0.067 * var(--board-h));
-    grid-template-columns: 1fr;
-    grid-template-rows: 36fr 64fr;
-    row-gap: calc(4.2 * var(--u));
+    --u: min(var(--board-w) / 100, var(--board-h) / 144);
+    height: calc(0.767 * var(--board-h));
+    top: calc(var(--board-y) + 0.059 * var(--board-h));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 42fr 58fr;
+    row-gap: calc(0.05 * var(--board-h));
+  }
+  .rank-ends {
+    font-size: max(11px, calc(3.5 * var(--u)));
+    top: calc(-0.072 * var(--board-h));
   }
   .rank-summary {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-rows: auto auto auto;
     align-items: center;
-    column-gap: 2vw;
+    justify-content: center;
+    text-align: center;
+    gap: calc(3.5 * var(--u));
   }
   .rank h2 {
-    font-size: calc(4.6 * var(--u));
+    font-size: calc(5.5 * var(--u));
   }
   .story-section.rank .story-big {
-    grid-column: 2;
-    grid-row: 1/4;
-    font-size: calc(15 * var(--u));
+    margin: 0;
+    font-size: calc(29 * var(--u));
+    letter-spacing: -0.04em;
   }
-  .story-section.rank .story-sub,
-  .rank .field-split {
-    border: 0;
-    padding: 0;
-    font-size: calc(3.48 * var(--u));
+  .story-section.rank .story-sub {
+    font-size: max(12px, calc(4.2 * var(--u)));
   }
   .rank-table {
-    font-size: calc(4.32 * var(--u));
+    font-size: calc(4.75 * var(--u));
   }
   .rank-table thead th {
-    height: calc(6.5 * var(--u));
+    height: calc(7.7 * var(--u));
+    font-size: max(11px, 0.78em);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .rank .story-content {
+    --u: min(var(--board-w) / 100, var(--board-h) / 42);
+    column-gap: 4%;
+    height: calc(0.67 * var(--board-h));
+    top: calc(var(--board-y) + 0.09 * var(--board-h));
+  }
+  .rank-ends {
+    top: calc(-0.087 * var(--board-h));
+    font-size: max(10px, calc(2 * var(--u)));
+  }
+  .rank h2 {
+    font-size: calc(3.25 * var(--u));
+  }
+  .story-section.rank .story-big {
+    font-size: calc(14 * var(--u));
+  }
+  .story-section.rank .story-sub {
+    font-size: max(10px, calc(2.35 * var(--u)));
+  }
+  .rank-table {
+    font-size: calc(2.8 * var(--u));
+  }
+  .rank-table thead th {
+    height: calc(4.2 * var(--u));
+    font-size: max(10px, 0.8em);
   }
 }
 .story-section.style,
