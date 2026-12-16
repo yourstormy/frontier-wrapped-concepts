@@ -490,8 +490,8 @@ window.FTStudio = (() => {
       caseTurn = continuous();
     const tip = new T.Vector3();
     function connect(p, span, thin, ratio) {
-      const extend = ease(0.285 - thin * 0.037, 0.559, p);
-      const withdraw = ease(0.607, 0.925, p);
+      const extend = ease(0.237 - thin * 0.026, 0.559, p);
+      const withdraw = ease(0.625, 0.955, p);
       const reach = extend * (1 - withdraw);
       const ignite = ease(0.538, 0.574, p) * (1 - ease(0.59, 0.716, p));
       racks[0].root.localToWorld(seam.set(0.021, 0.345, 0.712));
@@ -503,14 +503,14 @@ window.FTStudio = (() => {
       spark.position.copy(seam);
       spark.visible = glint.visible;
       spark.scale.setScalar(ignite * 0.84);
-      hand.visible = p > 0.235 && p < 0.913;
+      hand.visible = p > 0.21 && p < 0.94;
       if (!hand.visible) return;
       const uniforms = hand.material.uniforms;
       const flex = 0.8 * (1 - ease(0.344, 0.544, p)) + 0.68 * ease(0.6, 0.825, p);
       uniforms.bend.value = flex;
       uniforms.contact.value = ignite;
       uniforms.develop.value =
-        ease(0.295 - 0.027 * thin, 0.482 - 0.018 * thin, p) * (1 - ease(0.757, 0.91, p));
+        ease(0.253 - 0.027 * thin, 0.45 - 0.018 * thin, p) * (1 - ease(0.778, 0.94, p));
       // Align the distal pad to the projected join, without stretching the
       // fingers. On a portrait screen the forearm comes in from higher up.
       const length = min(2.23, 1.39 * span + 0.31);
@@ -524,7 +524,7 @@ window.FTStudio = (() => {
       tip.set(0.988, 0.087, -0.048).multiplyScalar(length).applyQuaternion(hand.quaternion);
       // Travel independently while the cases are still off screen.
       // Only the last part of the reach follows the moving latch.
-      const lock = ease(0.475, 0.552, p);
+      const lock = ease(0.452, 0.552, p);
       const arc = Math.sin(PI * extend);
       const approach = span * 0.848 - (0.34 - 0.21 * thin);
       const x = blend(-ratio * 1.93 - 0.212, approach, extend) + (span * 0.36 + 0.19 * thin) * arc;
@@ -555,11 +555,13 @@ window.FTStudio = (() => {
       const shoulder = ease(0.075, 0.381, p);
       const track = ease(0.068, 0.345, p);
       const dolly = ease(0.219, 0.509, p);
-      const depart = ease(0.284 + 0.022 * thin, 0.526 + 0.015 * thin, p);
+      const depart = ease(0.264 + 0.022 * thin, 0.575 + 0.015 * thin, p);
       const focus = ease(0.018, 0.333, p);
       const arrive = ease(0.623, 0.99, p);
-      const fall = sat((p - 0.28) / 0.2);
-      const land = ease(0.48, 0.501, p) * (1 - ease(0.501, 0.548, p));
+      // Accelerate into the landing, then absorb the last part of the
+      // descent before the fingertip arrives. The same path runs in reverse.
+      const fall = travel((p - 0.237) / 0.25, 0.7, 0.18);
+      const land = ease(0.462, 0.498, p) * (1 - ease(0.498, 0.55, p));
       const clear = ease(0.598, 0.804, p);
       // Split the shortest rotation at the cervical joint. A portrait turned
       // away from the crates recruits the shoulders earlier to limit neck twist.
@@ -579,7 +581,7 @@ window.FTStudio = (() => {
       portrait.userData.anchorHead();
 
       const frameSize = blend(1, (1.069 - 0.386 * thin) / body.scale.x, track);
-      const zoom = frameSize * (1 + 0.74 * dolly);
+      const zoom = frameSize * (1 + 0.57 * dolly);
       actor.scale.setScalar(zoom);
       actor.position.copy(pivot).multiplyScalar(-zoom);
       actor.position.x +=
@@ -588,7 +590,7 @@ window.FTStudio = (() => {
         1.74 * depart * depart;
       actor.position.y += blend(pivot.y, 0.053 + thin * 0.53, track) + dolly * (0.83 - 0.671 * thin);
       actor.position.z += 1.57 * dolly;
-      actor.visible = p < 0.55;
+      actor.visible = p < 0.6;
       // Move the silver case into the portrait's plane. Gold drops under
       // gravity, settles on the lid, then contact releases both seals.
       const frame = 1 - arrive;
@@ -609,7 +611,7 @@ window.FTStudio = (() => {
         root.position.y = blend(side * (0.355 + 0.157 * clear), root.position.y, arrive);
         root.rotation.y = rotation(root.rotation.y) * arrive;
         if (i) {
-          root.position.y += (1.08 + thin * 0.18) * (1 - fall * fall) + 0.051 * land;
+          root.position.y += (1.08 + thin * 0.18) * (1 - fall) + 0.025 * land;
           root.rotation.y += 0.35 * (1 - fall);
         }
       }

@@ -870,13 +870,34 @@ window.FTStoryArt = (() => {
     const nearestStop = (y) =>
       stops.reduce((best, stop, i) => (abs(stop.top - y) < abs(stops[best].top - y) ? i : best), 0);
     const gestureGap = 80;
-    const scrollMode = new URLSearchParams(location.search).get('scroll');
+    // Classify each stroke independently. Pixel values alone cannot tell
+    // a high-resolution wheel from a straight two-finger swipe.
+    function precisionStream(step, event, size, gap) {
+      if (event.deltaX || event.momentum) return true;
+      const elapsed = event.timeStamp - step.started;
+      if (abs(size - step.size) > 0.01) step.changes++;
+      step.size = size;
+      step.samples++;
+      // A short, evenly spaced run with varying speed is characteristic
+      // of a trackpad. Require more evidence after a discrete wheel tick.
+      const fine = event.wheelDeltaY && abs(event.wheelDeltaY + event.deltaY * 3) < 1;
+      const threshold = fine ? 48 : step.afterWheel ? 240 : 80;
+      return (
+        gap < 34 &&
+        elapsed <= (step.samples - 1) * 24 &&
+        elapsed >= threshold &&
+        step.samples >= 5 &&
+        (step.changes >= 3 || elapsed >= 240)
+      );
+    }
     let lastWheel = -Infinity,
+      lastDetent = -Infinity,
       previousDelta = 0,
       peak = 0,
       wheelDirection = 0;
 
     function wheelStep(direction, to = nearestStop(reel.scrollTop) + direction) {
+      lastDetent = lastWheel;
       wheelDirection = direction;
       if (!stops[to]) {
         if (scrub) interrupt();
@@ -897,7 +918,9 @@ window.FTStoryArt = (() => {
       const direction = Math.sign(dy);
       const gap = e.timeStamp - lastWheel;
       const reverse = dy * previousDelta < 0;
-      const pause = gap > gestureGap;
+      // Momentum can finish an existing swipe, never start another one.
+      if (e.momentum && !scrub) return;
+      const pause = gap > gestureGap && !e.momentum;
       const renewed = abs(previousDelta) < peak * 0.5 && size > max(2, abs(previousDelta));
       const fresh = pause || reverse || renewed;
       lastWheel = e.timeStamp;
@@ -912,23 +935,21 @@ window.FTStoryArt = (() => {
         if (travel && reverse) return wheelStep(direction, travel.to + direction);
         wheelDirection = 0;
       }
-      if (scrollMode === 'wheel' || mode !== 0 || reduced.matches) return wheelStep(direction);
-
-      // A single MX Master notch can arrive as a whole ramp of small
-      // pixel deltas. The direction chooses the stop, never their sum.
       const now = performance.now();
-      if (!scrub && !fresh) return;
       const first = (pause || reverse) && (!scrub || gap > 180);
-      const axial = scrollMode !== 'trackpad' && e.deltaX === 0;
       const wheelDelta = abs(e.wheelDeltaY || 0);
       const notch = wheelDelta > 0 && wheelDelta % 120 === 0 && wheelDelta !== size * 3;
-      if (first && axial && notch) return wheelStep(direction);
+      if (mode !== 0 || reduced.matches || (first && notch && !e.deltaX)) return wheelStep(direction);
+      if (e.deltaX || e.momentum) lastDetent = -Infinity;
+      if (!scrub && !fresh) return;
 
-      // Follow precision samples under the finger. Only an actual change
-      // of direction or a two-axis gesture cancels the reserved step.
+      // Start moving immediately. Keep the adjacent stop reserved until
+      // the samples identify a swipe, then stay in precision mode for it.
       if (scrub?.step) {
-        if (reverse || !axial) scrub.step = null;
-        else if (pause) return wheelStep(direction, scrub.step.to);
+        if (reverse || precisionStream(scrub.step, e, size, gap)) {
+          scrub.step = null;
+          lastDetent = -Infinity;
+        } else if (gap >= 34 && scrub.step.samples <= 3) return wheelStep(direction, scrub.step.to);
       }
       // Only ignore the tail of a fast flick already headed to its stop.
       // Small deltas during a slow drag still count, even after a faster push.
@@ -946,7 +967,18 @@ window.FTStoryArt = (() => {
         scrub = {
           position,
           velocity,
-          step: first && axial && stops[anchor + direction] ? { direction, to: anchor + direction } : null,
+          step:
+            first && !e.deltaX && stops[anchor + direction]
+              ? {
+                  direction,
+                  to: anchor + direction,
+                  started: e.timeStamp,
+                  afterWheel: e.timeStamp - lastDetent < 3000,
+                  size,
+                  samples: 1,
+                  changes: 0,
+                }
+              : null,
           target: position,
           low: stops[max(0, anchor - 1)].top,
           high: stops[min(stops.length - 1, anchor + 1)].top,
@@ -995,13 +1027,14 @@ window.FTStoryArt = (() => {
       const rate = 28;
       let speed = 1.8;
       if (handoff >= 0) {
-        // The fingertip rests on the latch from 55% to 63% of the scroll.
-        // Anticipate the spring's braking distance in either direction.
-        // Only cap fast swipes, leaving the finger's target untouched.
+        // Ease into the camera move before the hand appears. The fingers
+        // stay on the latch from 55% to 63%, then the cases settle.
         const start = stops[handoff].top;
         const span = stops[handoff + 1].top - start;
         const progress = (s.position + s.velocity / (2 * rate) - start) / max(1, span);
-        speed = mix(0.76, speed, glide(0.032, 0.15, abs(progress - 0.59)));
+        const crossing = glide(0, 0.25, progress) * (1 - glide(0.74, 1, progress));
+        const contact = 1 - glide(0.04, 0.2, abs(progress - 0.59));
+        speed = mix(speed, 0.82, crossing) - 0.31 * contact;
       }
       const limit = (2 * speed * h) / rate;
       const error = max(-limit, min(limit, goal - s.position));
@@ -1449,10 +1482,10 @@ window.FTStoryArt = (() => {
         // Direct input follows a lighter curve. Give the hand and the lids
         // a little more space when the user lets the transition play out.
         const time = direct
-          ? min(duration, reach ? 1550 : 1000) * (0.2 + 0.72 * amount)
+          ? min(duration, reach ? 2200 : 1000) * (0.2 + 0.72 * amount)
           : duration * min(1, amount);
-        const pace = direct && reach ? 1.11 : 1;
-        const ms = max(260, pace * (release ? min(time, 215 + 515 * amount) : time));
+        const swipeTime = reach ? 290 + 1100 * amount : 215 + 515 * amount;
+        const ms = max(260, release ? min(time, swipeTime) : time);
         const entry = previous
           ? Math.sign(delta) * min(max(0, Math.sign(delta) * previous.velocity), (2 * abs(delta)) / ms)
           : ((direct ? 0.32 : 0) * delta) / ms;
