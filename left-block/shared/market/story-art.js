@@ -1202,11 +1202,12 @@ window.FTStoryArt = (() => {
       // Brief holds for reading, with no changes to scrollTop on release.
       const fraction = i === j ? 0 : (y - stops[i].top) / max(1, stops[j].top - stops[i].top);
       let phase = clamp((fraction - 0.014) / 0.972);
-      // Keep the hand in lockstep with the fingers. Only the timed
-      // transition needs an extra slowdown as the hand touches the cases.
-      if (travel && stops[i].kind === 'style' && stops[j].kind === 'crates' && phase > 0 && phase < 1) {
+      // Give the approach and contact more of this chapter's scroll range.
+      // Use the same curve under the finger and after release so a reversal
+      // retraces the hand's path without a jump at the latch.
+      if (stops[i].kind === 'style' && stops[j].kind === 'crates' && phase > 0 && phase < 1) {
         const d = phase - 0.575;
-        phase -= 0.46 * d * Math.exp(-((d / 0.104) ** 2));
+        phase += 0.019 * sin(TAU * phase) - 0.28 * d * Math.exp(-((d / 0.11) ** 2));
       }
       // Keep chapter inputs, animations and UI on the same side of the midpoint.
       const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
@@ -1440,7 +1441,8 @@ window.FTStoryArt = (() => {
         const time = direct
           ? min(duration, reach ? 1550 : 1000) * (0.2 + 0.72 * amount)
           : duration * min(1, amount);
-        const ms = max(260, release ? min(time, 215 + 515 * amount) : time);
+        const pace = direct && reach ? 1.11 : 1;
+        const ms = max(260, pace * (release ? min(time, 215 + 515 * amount) : time));
         const entry = previous
           ? Math.sign(delta) * min(max(0, Math.sign(delta) * previous.velocity), (2 * abs(delta)) / ms)
           : ((direct ? 0.32 : 0) * delta) / ms;
