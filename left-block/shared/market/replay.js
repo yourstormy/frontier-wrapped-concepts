@@ -537,6 +537,10 @@ function mountMarketReplay(root, panel) {
       drag.moved = true;
       anchor = -1;
     }
+    if (Math.abs(p.x - (drag.detent ?? drag.origin)) >= 22) {
+      window.FTSound.play('tooth', Math.sign(dx));
+      drag.detent = p.x;
+    }
     if (unwrapped) {
       moveTo(drag.mid + ((p.x - drag.origin) * end) / (w - (w < 475 ? 62 : 76)), drag.length);
     } else if (p.span) {
@@ -561,6 +565,7 @@ function mountMarketReplay(root, panel) {
       const p = position(e),
         i = orbit.nearest(p.x, p.y, e.pointerType === 'touch' ? 21 : 18);
       if (i >= 0) {
+        window.FTSound.play('press', anchor === i ? -1 : 1);
         vx = 0;
         if (anchor < 0) {
           anchor = i;
@@ -654,6 +659,8 @@ function mountMarketReplay(root, panel) {
       const d = rangeDrag;
       if (d?.id !== e.pointerId || d.node !== node) return;
       const delta = Math.round((e.clientX - d.x) / (w < 475 ? 4 : 6));
+      if (delta !== (d.delta ?? 0)) window.FTSound.play('tooth', k ? 1 : -1);
+      d.delta = delta;
       if (delta) d.moved = true;
       if (k) d.right = clamp(d.left + 1, end, d.value + delta);
       else d.left = clamp(0, d.right - 1, d.value + delta);
@@ -669,6 +676,7 @@ function mountMarketReplay(root, panel) {
           if (k) d.right = clamp(d.left + 1, end, d.value + d.step);
           else d.left = clamp(0, d.right - 1, d.value + d.step);
         }
+        window.FTSound.play('press', k ? 1 : -1);
         manual(d.left, d.right);
         announce();
       }
@@ -690,6 +698,7 @@ function mountMarketReplay(root, panel) {
       if (step == null || rangeDrag) return;
       e.preventDefault();
       const right = currentEnd();
+      window.FTSound.play('tooth', Math.sign(step));
       if (k) manual(a, clamp(a + 1, end, right + step));
       else manual(clamp(0, right - 1, a + step), right);
       announce();

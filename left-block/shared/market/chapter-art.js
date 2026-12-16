@@ -1235,12 +1235,13 @@ window.FTPlates = (() => {
     return plate;
   }
 
+  const leverageTime = (age) => clamp((age - 0.07) / (leverageDuration - 0.07));
+  const leveragePosition = (age, peak) => tickFor(peak) * travel(leverageTime(age), 0.18, 0.6);
   function leverage(c, w, h, peak, age, reveal = 1, print = false, exit = null) {
-    const t = print ? 1 : clamp((age - 0.07) / (leverageDuration - 0.07));
+    const t = print ? 1 : leverageTime(age);
     // Front-load a little distance, keeping zero velocity at both ends.
     const wash = smooth(t);
-    const progress = travel(t, 0.18, 0.6);
-    const part = tickFor(peak) * progress;
+    const part = leveragePosition(print ? leverageDuration : age, peak);
     const n = t === 1 ? peak : max(0, min(peak - 1, round(readScale(part))));
     const tint = [255 - round(13 * wash), 255 - round(210 * wash), 255 - round(186 * wash)];
     const turn = exit?.phase ?? 0;
@@ -1412,5 +1413,6 @@ window.FTPlates = (() => {
     rankPlateSize,
     leverage,
     leverageDuration,
+    leveragePosition,
   };
 })();

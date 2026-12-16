@@ -746,6 +746,7 @@ window.FTStudio = (() => {
         .catch(() => invalidate());
     }
     function play(i, auto = false) {
+      if (!auto) window.FTSound.play('latch');
       action = { i, auto, start: performance.now(), last: cart.open.slice(), rare: cart.rare };
       controls.select(i);
       invalidate();
@@ -754,6 +755,10 @@ window.FTStudio = (() => {
       if (!action) return;
       const { i, auto, start, last } = action;
       const t = reduced.matches ? 10 : max(0, (now - start) * 0.001);
+      if (!auto && !action.released && t >= (last[i % 2] > 0.01 ? 0.61 : 0.38)) {
+        action.released = true;
+        if (allowCycle && t < 1) window.FTSound.play('lid', i);
+      }
       cart.rare = blend(action.rare, Number(i >= 2), travel((t - 0.16) / 0.66));
       for (let j = 0; j < 2; j++) {
         const close = travel(t / 0.61, 0.31, 0.36);

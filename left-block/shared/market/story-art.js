@@ -3,7 +3,7 @@
 window.FTStoryArt = (() => {
   'use strict';
   const TAU = Math.PI * 2;
-  const { sin, cos, PI, abs, min, max, sqrt, pow } = Math;
+  const { sin, cos, PI, abs, min, max, floor, sqrt, pow } = Math;
   const clamp = (x) => max(0, min(1, x));
   const smooth = (x) => x * x * (3 - 2 * x);
   const { travel: move, ramp, settle, follower } = window.FTMotion;
@@ -655,6 +655,7 @@ window.FTStoryArt = (() => {
   });
 
   function start(canvas, reel, sections, reduced, report, onChapter, studio, scanLine) {
+    const cueTransition = window.FTSound.follow();
     const camera = marketCamera(
       report,
       document.getElementById('ft-market-replay').dataset.geometry !== 'helix',
@@ -756,6 +757,10 @@ window.FTStoryArt = (() => {
           if (drag.turned) {
             const input = inputs[active];
             const step = ((e.clientX - drag.lastX) * TAU) / w;
+            if (abs(e.clientX - (drag.detent ?? drag.x)) >= 22) {
+              window.FTSound.play('tooth', Math.sign(step));
+              drag.detent = e.clientX;
+            }
             input.turn += step;
             input.velocity = reduced.matches
               ? 0
@@ -1160,6 +1165,7 @@ window.FTStoryArt = (() => {
       }
       // Keep chapter inputs, animations and UI on the same side of the midpoint.
       const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
+      const moving = y !== previousScroll || shortcut;
       if (layoutChanged || y !== previousScroll || viewChanged) {
         layoutChanged = false;
         positionCopy(i, j, reduced.matches ? Math.round(phase) : phase);
@@ -1182,12 +1188,20 @@ window.FTStoryArt = (() => {
       }
       if (reduced.matches) phase = Math.round(phase);
       const index = shortcut ? (phase < 0.5 ? i : j) : chapter;
+      if (moving) cueTransition(stops[i].kind, stops[j].kind, phase);
       // Begin counting once the ruler has settled. A reverse trip from
       // the ranking opens at the final value and can be replayed on tap.
       if (reduced.matches) focus.counter = leverageEnd;
       else if (stops[index].kind === 'leverage') {
         if (index !== active) focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
-        if (!shortcut && (i === index || phase > 0.86)) focus.counter = min(leverageEnd, focus.counter + dt);
+        if (!shortcut && (i === index || phase > 0.86) && focus.counter < leverageEnd) {
+          const prev = focus.counter;
+          focus.counter = min(leverageEnd, prev + dt);
+          const mark = window.FTPlates.leveragePosition;
+          if (focus.counter === leverageEnd) window.FTSound.play('lock');
+          else if (floor(mark(prev, report.peakLeverage)) !== floor(mark(focus.counter, report.peakLeverage)))
+            window.FTSound.play('mark', focus.counter / leverageEnd);
+        }
       } else if (stops[index].kind === 'rhythm') focus.counter = 0;
       else if (stops[index].kind === 'rank') focus.counter = leverageEnd;
       if (index !== active) {
@@ -1398,6 +1412,7 @@ window.FTStoryArt = (() => {
       go,
       stepBy,
       replayLeverage() {
+        window.FTSound.play('press');
         focus.counter = reduced.matches ? leverageEnd : 0;
         invalidate();
       },
