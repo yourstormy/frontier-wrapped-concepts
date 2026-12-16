@@ -8,11 +8,11 @@ window.FTIdentity = (() => {
     ['The Sprinter', 'You close most trades the same day or the next.', 2.12],
     ['The Scout', 'You try a different token on almost every trade.', 1.31],
     ['The Loyalist', 'One token accounts for at least seven in ten of your trades.', 0.78],
-    ['The Builder', 'You build positions in stages, adding to trades you already hold.', 1.04],
+    ['The Builder', 'You add to open trades, building each position in stages.', 1.04],
     ['The Voyager', 'You switch exchanges more often than you stay on one.', 1.45],
     ['The Keeper', 'You keep most positions open for 45 days or longer.', 0.59],
     ['The Switch', 'You mix trades of three days or less with holds of three weeks or more.', 1.62],
-    ['The Regular', 'You come back to trade at steady intervals.', 1.16],
+    ['The Regular', 'You leave nearly the same amount of time between trades.', 1.16],
     ['The Drifter', 'The gaps between your trades vary from one entry to the next.', 0.73],
   ].map(([name, copy, pace]) => ({ name, copy, pace }));
 

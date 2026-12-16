@@ -108,13 +108,12 @@ function mountMarketReplay(root, panel) {
     data = selection.candles,
     [a, b] = moments[episode],
     tour = initial,
-    cursor = b,
+    cursor = initial ? a + 1 : b,
     hover = null,
     overDate = false,
     rate = 1,
     paused = false,
-    hold = 0,
-    dayAngle = (a + b) / 2,
+    dayAngle = initial ? cameraDay(cursor) - 6 : (a + b) / 2,
     turn = null,
     custom = false,
     preview = 0,
@@ -147,40 +146,32 @@ function mountMarketReplay(root, panel) {
   const priceAt = (i) => formatPrice(data[i][3], selection.symbol);
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
-  const makeOrbit = () =>
-    window.createMarketOrbit(selection, dates, months, typeface, true, light ? background : null);
-  let orbit = makeOrbit();
+  const orbit = window.createMarketOrbit(selection, dates, months, typeface, true, light ? background : null);
   const picker = window.FTHighlights.mount(root, dates, chooseMoment);
   const detail = $('.ft-detail');
   function changeSeries(index) {
     const next = market(moments[index][2]);
-    if (selection !== next) {
-      const previous = orbit;
-      selection = next;
-      data = selection.candles;
-      orbit = makeOrbit();
-      orbit.view.copy(previous.view);
-      over = -1;
-      // Introduce each new series without interpolating prices across markets.
-      if (!reduced.matches && !window.FTPage.isShot) {
-        scene.animate([{ opacity: 0.18 }, { opacity: 1 }], { duration: 520, easing: 'ease-out' });
-      }
-    }
     episode = index;
     [a, b] = moments[index];
+    selection = next;
+    data = next.candles;
+    orbit.setMarket(next, a, tour);
+    over = -1;
+    cursor = tour ? a : b;
+    sync();
   }
   function chooseMoment(index) {
-    changeSeries(index);
     custom = paused = false;
     anchor = over = -1;
-    vx = hold = 0;
-    cursor = b;
-    dayAngle = cameraDay(b);
+    vx = preview = 0;
     tour = canPlay();
-    turn = null;
-    preview = 2000;
-    resetting = !unwrapped;
-    sync();
+    resetting = false;
+    if (tour) moveToEntry(index, 0);
+    else {
+      changeSeries(index);
+      dayAngle = cameraDay(b);
+      orbit.view.copy(pose());
+    }
     announce();
     refresh();
   }
@@ -195,6 +186,10 @@ function mountMarketReplay(root, panel) {
     orbit.view.copy(pose());
   }
   orbit.view.copy(pose());
+  const smooth = (value) => {
+    const t = clamp(0, 1, value);
+    return t * t * (3 - 2 * t);
+  };
   const show = (node, value) => {
     if (node.textContent !== value) node.textContent = value;
   };
@@ -282,16 +277,20 @@ function mountMarketReplay(root, panel) {
       to = editing ? rangeDrag.right : selecting ? Math.max(anchor, other) : b;
     const head = editing || selecting ? to : cursor,
       day = Math.floor(head);
-    // Let the completed result rest, then introduce the next entry before
-    // revealing its running return. Never interpolate prices between closes.
+    // Ease out the old callouts during the turn. Keep the chart itself
+    // fully drawn, including while the new OHLC heights propagate.
+    const rebuild = turn && turn.ms >= turn.lead ? clamp(0, 1, (turn.ms - turn.lead) / turn.sweep) : 1;
     const fade =
-      !tour || selecting || editing
+      selecting || editing
         ? 1
-        : preview
-          ? clamp(0, 1, preview / 200)
-          : turn
-            ? clamp(0, 1, (turn.blend - 0.35) / 0.45)
-            : clamp(0, 1, (2100 - hold) / 370);
+        : preview && tour
+          ? smooth(preview / 240)
+          : !turn
+            ? 1
+            : turn.ms < turn.lead
+              ? smooth((turn.lead - turn.ms) / 350)
+              : smooth((rebuild - 0.39) / 0.36);
+    const inspect = rebuild === 1 && over >= 0;
     const reveal = editing || selecting ? Number(to !== from) : tour ? clamp(0, 1, head - from) : 1;
     const labels = orbit.draw(ctx, w, h, {
       zoom,
@@ -301,7 +300,8 @@ function mountMarketReplay(root, panel) {
       from,
       to,
       head,
-      over,
+      over: inspect ? over : -1,
+      rebuild,
       fade,
       reveal,
       titleInset,
@@ -348,10 +348,10 @@ function mountMarketReplay(root, panel) {
         }
       }
     }
-    const hideDetail = over < 0;
+    const hideDetail = !inspect;
     if (detail.hidden !== hideDetail) detail.hidden = hideDetail;
     let info = '';
-    if (over >= 0) {
+    if (inspect) {
       const [o, high, low, close, vol] = data[over];
       info = dates[over] + ' · ' + priceAt(over) + '\nVol $' + volumes.format(vol);
       if (zoom > 1.38 && !unwrapped)
@@ -366,7 +366,7 @@ function mountMarketReplay(root, panel) {
           formatPrice(close, selection.symbol);
     }
     show(detail, info);
-    art.classList.toggle('inspecting', over >= 0);
+    art.classList.toggle('inspecting', inspect);
     art.classList.toggle('moving', !!drag?.moved);
   }
   function sync() {
@@ -398,39 +398,57 @@ function mountMarketReplay(root, panel) {
   }
   // Long user selections can span multiple turns. Follow the cursor rather
   // than aiming the camera several months ahead of the active candle.
-  function cameraDay(day) {
-    const center = (a + b) / 2;
+  function cameraDay(day, left = a, right = b) {
+    const center = (left + right) / 2;
     return day + clamp(-7, 7, (center - day) * 0.32);
   }
-  function startReplay() {
-    cursor = a;
-    hold = 0;
-    const end = cameraDay(a);
-    const period = 365;
-    dayAngle += Math.round((end - dayAngle) / period) * period;
-    turn = { start: dayAngle, end, ms: 0, blend: 0 };
-    sync();
+  const replayLength = () => clamp(custom ? 2400 : 6000, 24000, (b - a) * 212);
+  function cueEntry(index) {
+    if (index === null) cursor = a;
+    else changeSeries(index);
+  }
+  // A single flight overlaps the last quote, the change of scale and the
+  // first closes of the next interval. Hover only slows the price trace.
+  function moveToEntry(index, lead) {
+    const [left, right] = index === null ? [a, b] : moments[index];
+    const target = cameraDay(left, left, right);
+    const start = dayAngle + 365 * Math.round((target - dayAngle) / 365);
+    const sweep = custom ? 730 : 1180;
+    const duration = lead + sweep + Math.min(660, Math.abs(target - start) * 4);
+    const carry = lead ? Math.min(12, ((b - a) * duration * rate) / replayLength()) : 0;
+    turn = { index, lead, ms: 0, sweep, duration, start, carry, follow: target };
+    if (!lead) cueEntry(index);
+  }
+  function trace(dt) {
+    cursor = Math.min(b, cursor + ((b - a) * dt) / replayLength());
   }
   function advance(dt, elapsed) {
     if (preview > 0) {
+      dayAngle += elapsed * 0.0028;
       preview = Math.max(0, preview - elapsed);
-      if (!preview) startReplay();
-    } else if (turn) {
-      turn.ms += custom ? elapsed : dt;
-      const t = clamp(0, 1, turn.ms / (custom ? 1200 : 2450)),
-        v = t * t * t * (10 - 15 * t + 6 * t * t);
-      dayAngle = turn.start + (turn.end - turn.start) * v;
-      turn.blend = v;
-      if (t === 1) turn = null;
-    } else if (cursor < b) {
-      cursor = Math.min(b, cursor + ((b - a) * dt) / clamp(custom ? 2400 : 6000, 24000, (b - a) * 212));
-      const chase = 1 - Math.exp(-dt / 520);
-      dayAngle += (cameraDay(cursor) - dayAngle) * chase;
-    } else if ((hold += dt) > 2100) {
-      if (!custom) {
-        changeSeries((episode + 1) % moments.length);
+      if (!preview) moveToEntry(null, 0);
+      return;
+    }
+    if (!turn && cursor >= b) moveToEntry(custom ? null : (episode + 1) % moments.length, 780);
+    // Track the incoming cursor with the same lag through the end of the
+    // turn, so the camera does not brake as ordinary playback takes over.
+    const chase = 1 - Math.exp(-dt / 520);
+    if (turn) {
+      const { lead, index, duration, sweep, start, carry } = turn;
+      const before = turn.ms;
+      turn.ms += elapsed;
+      if (before < lead && turn.ms >= lead) cueEntry(index);
+      const t = clamp(0, 1, turn.ms / duration);
+      if (turn.ms >= lead + 0.48 * sweep) {
+        trace(dt);
+        turn.follow += (cameraDay(cursor) - turn.follow) * chase;
       }
-      startReplay();
+      const launch = start + carry * t;
+      dayAngle = launch + (turn.follow - launch) * smooth(t);
+      if (t === 1) turn = null;
+    } else {
+      trace(dt);
+      dayAngle += (cameraDay(cursor) - dayAngle) * chase;
     }
   }
   function tick(now) {
@@ -458,7 +476,7 @@ function mountMarketReplay(root, panel) {
         orbit.view.copy(dest);
       }
     } else if (active()) {
-      const speed = hover || overDate || drag ? 0.28 : 1;
+      const speed = hover || overDate || drag ? 0.56 : 1;
       rate += (speed - rate) * (1 - Math.exp(-dt / 190));
       advance(dt * rate, dt);
       orbit.view.copy(pose());
@@ -520,7 +538,6 @@ function mountMarketReplay(root, panel) {
     targetZoom = homeZoom;
     yaw = hoverGoal = 0;
     anchor = -1;
-    hold = 0;
     resetting = true;
     tour = canPlay();
     if (tour) dayAngle = cameraDay(cursor);
@@ -532,12 +549,12 @@ function mountMarketReplay(root, panel) {
   function manual(left, right) {
     custom = true;
     anchor = over = -1;
-    vx = hold = 0;
+    vx = 0;
     turn = null;
     a = left;
     b = cursor = right;
     tour = canPlay() && !paused;
-    preview = light ? 2000 : 700;
+    preview = 820;
     dayAngle = cameraDay(cursor);
     resetting = !unwrapped;
     if (!resetting) orbit.view.copy(pose());

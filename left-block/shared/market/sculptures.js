@@ -22,7 +22,7 @@ window.FTSculptures = (() => {
   function skin(rows, face = false) {
     const pts = rows.map(([y, rx, rz, z]) => new T.Vector4(y, rx, rz, z));
     const samples = 128,
-      rings = face ? 140 : 58,
+      rings = face ? 140 : 96,
       p = [],
       indices = [],
       uv = [];
@@ -72,6 +72,37 @@ window.FTSculptures = (() => {
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     g.setIndex(indices);
     g.computeVertexNormals();
+    // A second pose for the same vertices. Resample the silhouette by
+    // height so the Builder's plates have real caps and bevels, including
+    // over the brow and the curve of the shoulders. The seams close on
+    // the axis and unfold smoothly into the ordinary skin during a morph.
+    const rowsPerPlate = face ? 14 : 8;
+    const base = rows[0][0],
+      step = ((rows.at(-1)[0] - base) * rowsPerPlate) / rings;
+    const layers = new Float32Array((rings + 1) * (samples + 1) * 4);
+    const stride = (samples + 1) * 3;
+    let lo = 0;
+    for (let i = 0; i <= rings; i++) {
+      const plate = Math.min(Math.floor(i / rowsPerPlate), rings / rowsPerPlate - 1);
+      const k = i - plate * rowsPerPlate;
+      const edge = min(k, rowsPerPlate - k);
+      const profile = edge <= 1 ? 0 : edge === 2 ? 0.958 : 1;
+      let u = k / rowsPerPlate;
+      if (edge > 0 && edge <= 2) u = k < rowsPerPlate / 2 ? 0.135 : 0.865;
+      else if (edge > 2) u = 0.205 + (0.59 * (k - 3)) / (rowsPerPlate - 6);
+      const y = base + step * (plate + u);
+      while (lo < rings - 1 && p[(lo + 1) * stride + 1] < y) lo++;
+      const t = sat((y - p[lo * stride + 1]) / (p[(lo + 1) * stride + 1] - p[lo * stride + 1]));
+      for (let j = 0; j <= samples; j++) {
+        const a = lo * stride + j * 3,
+          b = 4 * (i * (samples + 1) + j);
+        layers[b] = profile * mix(p[a], p[a + stride], t);
+        layers[b + 1] = y;
+        layers[b + 2] = profile * mix(p[a + 2], p[a + stride + 2], t);
+        layers[b + 3] = base + step * (plate + 0.5);
+      }
+    }
+    g.setAttribute('slab', new T.BufferAttribute(layers, 4));
     return g;
   }
   // A single continuous surface from the forearm to the fingertips. Tapered
@@ -503,19 +534,33 @@ window.FTSculptures = (() => {
         weights: { value: new Float32Array(10) },
         morph: { value: 0 },
         exposure: { value: 1 },
+        pulse: { value: 0 },
         pointer: { value: new T.Vector3() },
       },
       side: T.DoubleSide,
       vertexShader: `${shapeField}
       varying vec3 norm,eye,positionOS;
+      varying float layer;
+      attribute vec4 slab;
+      uniform float clock;
+      uniform vec3 pointer;
       void main(){
-        vec3 p=sculpt(position);
+        float stack=smoothstep(.26,1.,weights[4]);
+        vec3 p=sculpt(mix(position,slab.xyz,stack));
+        layer=slab.w;
+        // A band travels up the body. Each plate glides into its socket
+        // just behind the light, preserving the original head pivot.
+        float lift=exp(-4.6*abs(layer-.24+.97*cos(clock*1.18)));
+        float offset=sin(9.8*layer+clock*.65)*(.042+.144*lift);
+        p.xz+=stack*vec2(offset+pointer.x*.17*layer,.054*lift);
+        p.y+=stack*(.061*layer+.038*lift);
  positionOS=p;
  vec4 v=modelViewMatrix*vec4(p,1.);
  norm=normalize(normalMatrix*normal);eye=-v.xyz;
  gl_Position=projectionMatrix*v;}`,
       fragmentShader: `
- uniform float clock,morph,exposure,weights[10];
+ uniform float clock,morph,exposure,pulse,weights[10];
+ varying float layer;
  uniform vec3 pointer;
  varying vec3 norm,eye,positionOS;
  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -528,30 +573,33 @@ window.FTSculptures = (() => {
  // A grazing light tracks the cursor along the contours of the sculpture.
  float height=.42+.37*sin(clock*1.74)-pointer.y*1.5;
  float glint=pointer.z*exp(-5.*abs(p.y-height-.27*p.x))*(.28+.72*rim);
- float build=abs(p.y+.96-2.12*(.5-.5*cos(clock*1.32)));
+ float build=abs(layer-.24+.97*cos(clock*1.18));
+ vec3 surface=normalize(cross(dFdx(eye),dFdy(eye))+vec3(0.,0.,1.e-8));
+ float bevel=smoothstep(.21,.75,abs(surface.y));
+ float ledge=.22*bevel+.56*pow(max(0.,dot(surface,normalize(vec3(-.56,.76,.28)))),3.);
  float back=dot(n,normalize(vec3(.87*side,.12,-.05)));
  float grain=hash(floor(gl_FragCoord.xy)+floor(clock*8.));
  float strip=sin(174.*p.y+.57*sin(clock*1.2));
- float cut=abs(fract(p.y*6.8-clock*.54)-.5);
+ float echo=pow(.5+.5*cos(43.*p.y-3.1*clock),8.);
  float a=.015+1.23*pow(max(0.,lamp),2.28)+.49*pow(max(0.,back),4.)+.93*rim;
- float section=fract((p.y+.008)/.143);
+
  float ray=weights[0]*(1.-smoothstep(0.,.021,abs(p.y+.64+.085*sin(clock))))
    +weights[1]*step(.976,sin(26.*p.y+4.*clock))
    +weights[2]*exp(-abs(p.y-.61-.24*sin(clock))*68.)
    +weights[3]*exp(-abs(p.x+.15*sin(clock)) * 17.)
-   +weights[4]*exp(-build*6.)
+   +weights[4]*1.3*exp(-build*8.)
    +weights[5]*.47*rim+weights[6]*(.58+.39*cos(p.y*17.-clock))
    +weights[7]*smoothstep(-.15,.15,p.x+.2*sin(clock))
-   +weights[8]*step(.44,cut)+weights[9]*.5*max(n.y,0.);
+   +weights[8]*(pulse*(.54+.7*rim)+.23*echo)+weights[9]*.5*max(n.y,0.);
  a=weights[0]*(a+.21*smoothstep(.86,1.,strip))
    +weights[1]*a*(.54+.86*step(-.1,strip))
    +weights[2]*(.04+.58*a+rim*.8)
    +weights[3]*(1.69*rim+.55*smoothstep(.0,.95,lamp)+.155*step(.0,sin(110.*p.x+clock)))
-   +weights[4]*(a*.61+.84*exp(-build*10.)+.61*(1.-smoothstep(.15,.37,section))+.15*step(.94,section))*smoothstep(.11,.15,section)
+   +weights[4]*(a*.7+ledge+(.36+.58*bevel)*exp(-build*9.))
    +weights[5]*(1.18*rim+.51*pow(max(0.,lamp),1.7)+.71*step(.98,cos(p.x*61.+p.z*16.+clock)))
    +weights[6]*(1.85*pow(rim,1.58)+.15*pow(max(lamp,0.),3.))
    +weights[7]*(.88*rim+.58*a+.18*step(.94,cos(41.*p.z)))
-   +weights[8]*a*(.4+.8*step(.17,cut))
+   +weights[8]*(a*(.58+.41*pulse)+.93*rim+echo*(.09+.36*pulse))
    +weights[9]*(a+.57*rim)*smoothstep(.03,.62,grain+.53*p.z)
    +.055*morph;
  float fade=smoothstep(-1.44,-.65,p.y);
@@ -608,13 +656,13 @@ window.FTSculptures = (() => {
     const partners = [0, 1].map(() => {
       const figure = body.clone();
       const surface = mat.clone();
-      surface.uniforms = { ...mat.uniforms, exposure: { value: 0 } };
+      surface.uniforms = { ...mat.uniforms, exposure: { value: 0 }, pulse: { value: 0 } };
       figure.traverse((node) => {
         if (node.isMesh) node.material = surface;
       });
       figure.visible = false;
       scene.add(figure);
-      return { figure, exposure: surface.uniforms.exposure };
+      return { figure, exposure: surface.uniforms.exposure, pulse: surface.uniforms.pulse };
     });
     // Sample the skull and shoulder geometry itself for the Drifter.
     const fragments = [];
@@ -741,6 +789,47 @@ window.FTSculptures = (() => {
     ticks.material.transparent = true;
     ticks.material.opacity = 0.58;
     rig.add(ticks);
+    // One row of equally spaced beats per figure. The moving crest
+    // reaches each crown exactly when that silhouette catches the light.
+    const cadence = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), basic('#ffffff'), 147);
+    cadence.material.transparent = true;
+    cadence.material.depthWrite = false;
+    cadence.frustumCulled = false;
+    scene.add(cadence);
+    const ink = new T.Color();
+    const trio = [body, partners[0].figure, partners[1].figure];
+    function drawCadence(amount, phase, span) {
+      cadence.visible = amount > 0.002;
+      if (!cadence.visible) return;
+      cadence.material.opacity = amount * 0.91;
+      for (let j = 0; j < 3; j++) {
+        const side = j === 0 ? 0 : j === 1 ? 1 : -1,
+          actor = trio[j],
+          scale = actor.scale.x;
+        const center = actor.position;
+        for (let k = 0; k < 49; k++) {
+          const f = k / 48 - 0.5;
+          const wave = pow(0.5 + 0.5 * cos(phase - ((side + f) * tau) / 3), 11);
+          const major = k % 8 === 0;
+          const len = scale * (0.047 + (major ? 0.099 : 0) + 0.245 * wave);
+          const x = span * f;
+          tick.position.set(
+            center.x + x,
+            center.y + scale * (1.18 + 0.19 * cos(tau * f)) + len / 2,
+            center.z - 0.22,
+          );
+          tick.scale.set((major ? 0.016 : 0.01) * scale, len, 0.017 * scale);
+          tick.rotation.z = 0;
+          tick.updateMatrix();
+          const index = 49 * j + k;
+          cadence.setMatrixAt(index, tick.matrix);
+          ink.setRGB(0.56 + 0.1 * wave, 0.56 + 0.44 * wave, 0.56 - 0.52 * wave);
+          cadence.setColorAt(index, ink);
+        }
+      }
+      cadence.instanceMatrix.needsUpdate = true;
+      cadence.instanceColor.needsUpdate = true;
+    }
     const particles = new Float32Array(6400 * 3),
       rands = new Float32Array(6400 * 3);
     let seed = 32093;
@@ -769,17 +858,17 @@ window.FTSculptures = (() => {
       [-1.35, 0.22, 0.32, 0.1, 0.84, 6],
       [1.33, -0.055, -0.055, -0.21, 1.18, 9],
       [1.34, 0.05, -0.052, -0.05, 0.96, 10],
-      [-0.82, 0.19, 0, 0, 0.89, 7],
+      [-0.69, 0.085, 0, -0.04, 0.94, 10],
       [1.78, -0.39, -0.23, 0.044, 0.89, 11],
       [0.02, -0.06, 0, -0.01, 0.91, 11],
       [-1.27, -0.2, 0.12, -0.1, 1.07, 2],
-      [-0.59, 0, 0, 0.038, 0.69, 6],
+      [-0.34, -0.12, 0, 0, 0.755, 5],
       [1.33, -0.24, -0.28, -0.12, 1.13, 0],
     ];
     let animation = 1.32,
       lastTick = null;
     const offsets = [0, -0.13, -0.25, 0.07, 0, 0.08, 0, -0.12, 0, 0.18];
-    const softness = [0.89, 1.23, 1, 0.98, 0.92, 1.23, 1.16, 1.12, 0.86, 1.12];
+    const softness = [0.89, 1.23, 1, 0.98, 0.73, 1.23, 1.16, 1.12, 0.86, 1.12];
     const tempos = window.FTIdentity.types.map((item) => item.pace);
     return ({
       w,
@@ -820,6 +909,7 @@ window.FTSculptures = (() => {
         regular = weights[8] * ensemble;
       scene.userData.diffusion = [weighted(softness), sprint, swap];
       const spread = min(1, (w / h) * 1.22);
+      const rhythm = t1 * 3.1 + mx * 2;
       body.scale.setScalar(size * (1 - (1 - spread) * (0.32 * swap + 0.21 * sprint + 0.19 * regular)));
       body.position.y = y;
       body.position.x = size * (weighted(offsets) * min(1, w / h) - 0.046 * sin(cfg[0]) + 0.57 * cfg[2]);
@@ -856,25 +946,32 @@ window.FTSculptures = (() => {
         figure.position.copy(body.position);
         figure.position.x += size * shift;
         figure.position.z -= 0.48 + depth * sprint * 0.72 + regular * 0.36;
-        figure.position.y += size * (sprint * depth * 0.046 + regular * 0.034 * sin(t1 + side));
+        figure.position.y +=
+          size * (sprint * depth * 0.046 + regular * (0.075 + 0.038 * cos(rhythm - (side * tau) / 3)));
         figure.scale
           .copy(body.scale)
-          .multiplyScalar(1 + 0.056 * paired - 0.06 * depth * sprint - 0.085 * regular);
+          .multiplyScalar(1 + 0.056 * paired - 0.06 * depth * sprint - 0.027 * regular);
         figure.rotation.copy(body.rotation);
-        figure.rotation.y += 1.68 * paired + 0.46 * side * regular;
+        figure.rotation.y += 1.68 * paired + 0.27 * side * regular;
         figure.rotation.z -= 0.21 * paired + 0.06 * depth * sprint;
         const partnerHead = figure.children[0];
-        partnerHead.position.copy(head.position);
         partnerHead.rotation.copy(head.rotation);
         partnerHead.rotation.y += 0.94 * paired + 0.21 * side * regular;
         partnerHead.rotation.x += 0.18 * paired + 0.07 * sin(t1 - depth) * strength;
-        exposure.value = 0.98 * paired + (0.77 - 0.26 * i) * sprint + 0.84 * regular;
+        partnerHead.rotation.y += regular * 0.16 * sin(rhythm - (side * tau) / 3);
+        partnerHead.position
+          .copy(neck)
+          .applyQuaternion(partnerHead.quaternion)
+          .negate()
+          .add(neck)
+          .lerp(head.position, 1 - regular);
+        exposure.value = 0.98 * paired + (0.77 - 0.26 * i) * sprint + 0.93 * regular;
       });
-      // One pulse travels across the trio at an even interval.
-      const beat = (offset) => 1 - 0.42 * regular * (0.5 - 0.5 * cos(t1 * 3.1 - offset));
-      mat.uniforms.exposure.value = beat(0);
-      partners[0].exposure.value *= beat(2.094);
-      partners[1].exposure.value *= beat(-2.094);
+      const beat = (offset) => regular * pow(0.5 + 0.5 * cos(rhythm - offset), 4);
+      mat.uniforms.pulse.value = beat(0);
+      partners[0].pulse.value = beat(tau / 3);
+      partners[1].pulse.value = beat(-tau / 3);
+      drawCadence(regular, rhythm, size * spread * 1.38);
       for (const layer of fragments) {
         layer.visible = weights[9] > 0.001;
         layer.material.uniforms.clock.value = t1;
@@ -978,10 +1075,9 @@ window.FTSculptures = (() => {
               y = 0.12;
               break;
             case 4:
-              // A level rises to meet the lit slice on the silhouette.
-              y = i ? -1.17 + j * 2.18 : -0.96 + 1.06 * (1 - cos(t1 * 1.32));
-              r = 1.04 - 0.35 * y;
-              X = 1.39 + 0.032 * sin(t1);
+              y = i ? (j - 0.5) * 2.7 : 0.24 - 0.97 * cos(t1 * 1.18);
+              r = 0.84 + 0.5 * (1 - smooth((y + 0.62) / 0.55));
+              X = 1.34;
               break;
             case 5:
               // A fixed route crosses a rotating family of meridians.
@@ -1002,9 +1098,9 @@ window.FTSculptures = (() => {
               X = 1.41;
               break;
             case 8:
-              r = 1.7;
-              X = 1.453;
-              y = j * 2.13 - 1.1;
+              r = 2.31 * spread;
+              X = 1.45;
+              y = -1.09 + j * 0.41;
               break;
             case 9:
               r = 0.59 + 0.37 * j;
@@ -1023,8 +1119,7 @@ window.FTSculptures = (() => {
         }
         g.visible = strength > 0.001;
         if (!g.visible) return;
-        const level =
-          weights[4] * (1 - Math.min(1, Math.abs(v / strength + 0.96 - 1.06 * (1 - cos(t1 * 1.32)))));
+        const level = weights[4] * (1 - Math.min(1, Math.abs(v / strength - 0.24 + 0.97 * cos(t1 * 1.18))));
         g.material.opacity =
           (i ? 0.235 + 0.155 * marks + 0.54 * level + 0.23 * (regular + sprint) : 0.88) * strength;
         // The illuminated path passes from one profile to the other.
@@ -1040,7 +1135,7 @@ window.FTSculptures = (() => {
         g.rotation.set(pitch / strength, bend / strength, roll / strength, 'ZYX');
         g.children[0].position.set(cos(p), sin(p), 0);
         g.children[0].scale.setScalar(
-          1 + weights[2] * 1.8 + weights[3] * 0.92 + weights[4] * 0.93 + regular * 0.89,
+          1 + weights[2] * 1.8 + weights[3] * 0.92 + weights[4] * 0.93 - regular * 0.39,
         );
       });
     };
