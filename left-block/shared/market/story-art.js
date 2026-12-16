@@ -345,9 +345,13 @@ window.FTStoryArt = (() => {
         glide(0.78, 1, bridge.amount ?? 1) *
         (1 - glide(1, 1.3, bridge.size ?? 1)) *
         (1 - glide(0, 0.18, morph));
+      const size = min(16, max(10, w * 0.025), h * 0.029);
+      ctx.font = '450 ' + size + 'px "ABC Schengen A",sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.letterSpacing = '0px';
       points.forEach(({ mid, active, color }, i) => {
         const [x, y] = at(mid, 0.856, squash * (0.041 + 0.026 * active));
-        const size = min(16, max(10, w * 0.025), h * 0.029);
         ctx.globalAlpha = opacity * show;
         ctx.fillStyle = '#000';
         ctx.beginPath();
@@ -359,10 +363,14 @@ window.FTStoryArt = (() => {
         ctx.arc(x, y, size * (0.94 + 0.09 * active), 0, TAU);
         ctx.stroke();
         ctx.fillStyle = active > 0.45 ? color : 'white';
-        ctx.font = '450 ' + size + 'px "ABC Schengen A",sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(i + 1), x, y + size * 0.045);
+        // Centre the visible glyph, including the asymmetric bearings of “1”.
+        const label = String(i + 1);
+        const m = ctx.measureText(label);
+        ctx.fillText(
+          label,
+          x + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
+          y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
+        );
       });
     }
     ctx.restore();
