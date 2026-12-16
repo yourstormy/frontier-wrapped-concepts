@@ -870,16 +870,13 @@ window.FTStoryArt = (() => {
     const nearestStop = (y) =>
       stops.reduce((best, stop, i) => (abs(stop.top - y) < abs(stops[best].top - y) ? i : best), 0);
     const gestureGap = 80;
+    const scrollMode = new URLSearchParams(location.search).get('scroll');
     let lastWheel = -Infinity,
       previousDelta = 0,
       peak = 0,
       wheelDirection = 0;
 
-    function wheelStep(direction) {
-      // Reversing before the first frame should cancel, not skip back
-      // through the section that the viewer is still looking at.
-      const reversing = travel && wheelDirection === -direction;
-      const to = reversing ? travel.to + direction : nextStop(reel.scrollTop, direction);
+    function wheelStep(direction, to = nearestStop(reel.scrollTop) + direction) {
       wheelDirection = direction;
       if (!stops[to]) {
         if (scrub) interrupt();
@@ -911,29 +908,27 @@ window.FTStoryArt = (() => {
       // coalesced events or momentum after the animation has finished.
       if (wheelDirection) {
         if (direction === wheelDirection && (travel || gap < 180)) return;
-        if (travel && reverse) return wheelStep(direction);
+        // Even before the first frame, reversing goes back to the departure.
+        if (travel && reverse) return wheelStep(direction, travel.to + direction);
         wheelDirection = 0;
       }
-      if (mode !== 0 || reduced.matches) return wheelStep(direction);
+      if (scrollMode === 'wheel' || mode !== 0 || reduced.matches) return wheelStep(direction);
 
-      // Pixel mode is shared by mice and trackpads. Use the legacy notch
-      // signal only as a hint at the start, never midway through a swipe.
-      const wheelDelta = abs(e.wheelDeltaY || 0);
-      const notch = wheelDelta > 0 && wheelDelta % 120 === 0 && wheelDelta !== size * 3;
-      const vertical = e.deltaX === 0;
-      const discrete = Number.isInteger(size) && size >= 4;
-      const first = pause && vertical && (!scrub || gap > 180);
-      if (first && (notch || (discrete && size >= 80 && wheelDelta !== size * 3)))
-        return wheelStep(direction);
-
+      // A single MX Master notch can arrive as a whole ramp of small
+      // pixel deltas. The direction chooses the stop, never their sum.
       const now = performance.now();
       if (!scrub && !fresh) return;
-      if (scrub?.candidate && !pause) {
-        // Fine wheels can report a few small, identical increments. A
-        // continuous swipe normally varies in magnitude or has lateral drift.
-        if (vertical && dy === scrub.candidate) {
-          if (gap >= 32 || ++scrub.repeats >= 2) return wheelStep(direction);
-        } else scrub.candidate = 0;
+      const first = (pause || reverse) && (!scrub || gap > 180);
+      const axial = scrollMode !== 'trackpad' && e.deltaX === 0;
+      const wheelDelta = abs(e.wheelDeltaY || 0);
+      const notch = wheelDelta > 0 && wheelDelta % 120 === 0 && wheelDelta !== size * 3;
+      if (first && axial && notch) return wheelStep(direction);
+
+      // Follow precision samples under the finger. Only an actual change
+      // of direction or a two-axis gesture cancels the reserved step.
+      if (scrub?.step) {
+        if (reverse || !axial) scrub.step = null;
+        else if (pause) return wheelStep(direction, scrub.step.to);
       }
       // Only ignore the tail of a fast flick already headed to its stop.
       // Small deltas during a slow drag still count, even after a faster push.
@@ -951,10 +946,7 @@ window.FTStoryArt = (() => {
         scrub = {
           position,
           velocity,
-          // Let an ambiguous first sample move with the finger immediately.
-          // A second continuous sample disarms the single-notch fallback.
-          candidate: first && discrete ? dy : 0,
-          repeats: 0,
+          step: first && axial && stops[anchor + direction] ? { direction, to: anchor + direction } : null,
           target: position,
           low: stops[max(0, anchor - 1)].top,
           high: stops[min(stops.length - 1, anchor + 1)].top,
@@ -978,18 +970,20 @@ window.FTStoryArt = (() => {
     }
     function followWheel(now, dt) {
       const s = scrub;
-      if (s.candidate && now - s.last >= 58) {
-        wheelStep(Math.sign(s.candidate));
+      const dest = stops[s.step?.to ?? nearestStop(s.target)].top;
+      const remaining = abs(dest - s.target);
+      // A short stroke continues from the current velocity. A full swipe
+      // is already headed there and keeps its existing spring and timing.
+      if (s.step && remaining > 0 && now - s.last >= 42) {
+        wheelStep(s.step.direction, s.step.to);
         return s.position;
       }
-      const dest = stops[nearestStop(s.target)].top;
-      const remaining = abs(dest - s.target);
       // Leave room to brake before reversing. A forward snap keeps the
       // finger's momentum and the same timing as a completed swipe.
       const returning = (dest - s.target) * previousDelta < 0;
       const distance = remaining / h;
       const duration = returning ? 320 + 840 * distance : 220 + 700 * distance;
-      const release = s.candidate ? 0 : clamp((now - s.last - s.interval) / duration);
+      const release = s.step ? 0 : clamp((now - s.last - s.interval) / duration);
       let goal = mix(s.target, dest, returning ? smooth(release) : release * (2 - release));
       // When another sample arrives during a forward snap, the visible
       // position can lead the raw target. Never chase that target backwards.
@@ -1020,7 +1014,10 @@ window.FTStoryArt = (() => {
       // Keep fractional motion for the canvas even if scrollTop rounds to pixels.
       const y = reduced.matches || done ? dest : s.position;
       reel.scrollTop = y;
-      if (reduced.matches || done) interrupt();
+      if (reduced.matches || done) {
+        if (s.step) wheelDirection = s.step.direction;
+        interrupt();
+      }
       return y;
     }
     // The chapter under a stationary pointer can become inert mid-gesture.
