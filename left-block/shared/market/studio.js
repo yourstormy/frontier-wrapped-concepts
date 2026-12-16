@@ -7,6 +7,7 @@ window.FTStudio = (() => {
   const sat = (v) => max(0, min(1, v)),
     smooth = (x) => ((x = sat(x)), x * x * (3 - 2 * x));
   const blend = (a, b, k) => a + (b - a) * k;
+  const { travel, settle: release } = window.FTMotion;
   const { portrait } = window.FTSculptures;
   const lime = '#bbff3d';
   function random(seed) {
@@ -125,10 +126,10 @@ window.FTStudio = (() => {
       const s = thumb ? 1.04 : print ? 1 : min(1.29, (w / h) * 1.02);
       const q = bridge?.q ?? 1;
       const outgoing = bridge?.reverse;
-      const emerge = smooth((q - 0.125) / 0.661);
+      const emerge = travel((q - 0.125) / 0.71, 0.26, 0.45);
       const drift = 1 - emerge;
       const spin = outgoing ? -1 : 1;
-      const flare = hit * max(0, 1 - age / 1.2);
+      const flare = hit * (1 - release(age / 1.17));
       // Dolly up through the hollow centre of the yearly chart. On exit
       // the three plates sail past the lens, leaving the volume orbit behind.
       root.scale.setScalar(s);
@@ -155,7 +156,7 @@ window.FTStudio = (() => {
         m.rotation.y = peel * spin * 0.39 + (thumb ? (1 - i) * hover * 0.15 * sin(t * 2) : 0);
       });
       rods.forEach(({ obj, axis, a, phase, radius }, i) => {
-        const u = smooth((q - 0.135 - (i % 5) * 0.016) / 0.582);
+        const u = travel((q - 0.139 - (i % 5) * 0.022) / 0.64, 0.26, 0.45);
         const theta = a + t * (thumb ? 0.32 : 0.094) + turn * 0.3 + spin * 1.42 * (1 - u);
         const r =
           (thumb ? radius * 0.84 + hover * 0.1 * sin(t * 2 + phase) : radius) +
@@ -448,7 +449,8 @@ window.FTStudio = (() => {
           v * 0.27 - 0.22 * cart.open[1 - i],
         );
         root.rotation.y = side * (0.38 + 0.047 * sin(t * 0.67) + 0.6 * (1 - arrive)) * (1 - v) + 0.249 * v;
-        pivot.rotation.x = -smooth(v * 1.6) * 1.72;
+        // The hinge leads the case, then gently seats against the stop.
+        pivot.rotation.x = -1.72 * (1 - (1 - v) ** 2);
         skin.uniforms.light.value = sin(t * 0.67 + i * 0.5);
         skin.uniforms.level.value = i;
         skin.uniforms.open.value = v;
@@ -475,7 +477,7 @@ window.FTStudio = (() => {
     const glint = box(racks[0].root, solid(lime), 1, 0.009, 0.008, 0, 0.345, 0.692);
     glint.visible = false;
     glint.material.transparent = true;
-    const ease = (a, b, p) => smooth((p - a) / (b - a));
+    const ease = (a, b, p) => travel((p - a) / (b - a), 0.29, 0.38);
     const rotation = (a) => Math.atan2(sin(a), cos(a));
     // Unwrap the shortest arc across the -π / π boundary during a gesture.
     function continuous() {
@@ -652,7 +654,7 @@ window.FTStudio = (() => {
     const matchedPose = unitPose(report.identity.match);
     let origin = unitPose(selected);
     function poseAt(now) {
-      const amount = reduced.matches ? 1 : smooth((now - change) / 1120);
+      const amount = reduced.matches ? 1 : travel((now - change) / 1110, 0.22, 0.51);
       return origin.map((v, i) => blend(v, Number(i === selected), amount));
     }
     const charts = window.FTPlates;
@@ -751,9 +753,11 @@ window.FTStudio = (() => {
       if (!action) return;
       const { i, auto, start, last } = action;
       const t = reduced.matches ? 10 : max(0, (now - start) * 0.001);
-      cart.rare = blend(action.rare, Number(i >= 2), smooth((t - 0.24) / 0.58));
+      cart.rare = blend(action.rare, Number(i >= 2), travel((t - 0.16) / 0.66));
       for (let j = 0; j < 2; j++) {
-        cart.open[j] = last[j] * (1 - smooth(t / 0.62)) + (j === i % 2 ? smooth((t - 0.68) / 1.16) : 0);
+        const close = travel(t / 0.61, 0.31, 0.36);
+        const open = travel((t - (last[j] > 0.01 ? 0.61 : 0.38)) / 1.19, 0.27, 0.56);
+        cart.open[j] = last[j] * (1 - close) + (j === i % 2 ? open : 0);
       }
       if (auto && allowCycle && !reduced.matches && t > 4.3)
         play((i + 1) % report.season.crates.length, true);
@@ -915,9 +919,9 @@ window.FTStudio = (() => {
     // centres when a user spins the cases or opens the other tier.
     function unspool(ctx, w, h, t, focus, phase, crateInput, rankingInput) {
       const guide = {
-        amount: smooth((phase - 0.04) / 0.78),
-        lift: smooth((phase - 0.119) / 0.495),
-        sweep: smooth((phase - 0.37) / 0.57),
+        amount: travel((phase - 0.03) / 0.8),
+        lift: travel((phase - 0.101) / 0.54),
+        sweep: travel((phase - 0.34) / 0.61),
         drawTracks() {
           charts.ledger(ctx, w, h, book, rankingInput, t, 10, focus.lanes, chartsToPick.ranking, false, {
             wires: guide,
@@ -946,7 +950,7 @@ window.FTStudio = (() => {
     function portraitScan(ctx, w, h, t, focus, q, bridge, portraitInput) {
       ctx.globalAlpha = 1;
       if (q < 0.047) return true;
-      const high = blend(-0.13, 1.13, smooth((q - 0.37) / 0.595));
+      const high = blend(-0.13, 1.13, travel((q - 0.35) / 0.615));
       draw(high > -0.12 ? ctx : null, w, h, 'style', t, {
         ...focus,
         input: { ...portraitInput, develop: { high } },
@@ -969,7 +973,7 @@ window.FTStudio = (() => {
         const g = surfaces[part].geometry.attributes.position;
         const last = g.count / 129 - 1;
         const row = Math.round(last * (part ? 0.86 - (0.74 * (k - 27)) / 28 : 0.98 - (0.855 * k) / 26));
-        const pull = smooth((q - 0.113 - 0.179 * (1 - u)) / 0.388);
+        const pull = travel((q - 0.098 - 0.173 * (1 - u)) / 0.421);
         const follow = 1 - smooth((q - 0.45 - 0.29 * (1 - u)) / 0.208);
         if (!follow) continue;
         const illuminated = Math.exp(-Math.abs(1 - u - column) * 19);
@@ -1094,10 +1098,12 @@ window.FTStudio = (() => {
       poster,
       dispose,
       changeDay() {
-        const now = performance.now(),
-          q = smooth((now - beat) / 340);
+        const now = performance.now();
         const target = book.pulses[activeDay];
-        for (let i = 0; i < originTrace.length; i++) originTrace[i] = blend(originTrace[i], target[i], q);
+        for (let i = 0; i < originTrace.length; i++) {
+          const q = charts.dayProgress((now - beat) / 1000, i);
+          originTrace[i] = blend(originTrace[i], target[i], q);
+        }
         beat = now;
         activeDay = controls.day;
         invalidate();

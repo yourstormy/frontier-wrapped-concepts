@@ -1724,6 +1724,7 @@ h2 + .story-sub,
   mix-blend-mode: difference;
 }
 .highlight-label {
+  opacity: 0.6;
   top: var(--inside);
   right: var(--inside);
   display: flex;
@@ -1733,7 +1734,7 @@ h2 + .story-sub,
 .highlight-label img {
   width: min(16px, 10cqw);
   height: auto;
-  transition: transform 0.3s;
+  transition: transform 0.36s cubic-bezier(0.23, 0.74, 0.22, 1);
 }
 .highlight-value {
   bottom: var(--inside);
@@ -1799,8 +1800,8 @@ h2 + .story-sub,
 }
 .highlight:has(.highlight-more) :is(.highlight-value, .highlight-pair, .highlight-more) {
   transition:
-    opacity 0.16s,
-    transform 0.28s cubic-bezier(0.2, 0.74, 0.25, 1);
+    opacity 0.19s ease-in-out,
+    transform 0.35s cubic-bezier(0.23, 0.74, 0.22, 1);
 }
 @media (hover: hover) {
   .highlight:has(.highlight-more):hover :is(.highlight-pair, .highlight-value) {
@@ -1924,12 +1925,17 @@ h2 + .story-sub,
   mix-blend-mode: screen;
 }
 .highlight[data-chapter='venues'] .highlight-art {
-  width: min(47cqw, 113cqh);
-  left: 71%;
-  top: 51%;
+  width: min(83cqw, 225cqh);
+  left: 84%;
+  top: 12%;
+  rotate: 27deg;
+  mask-image: linear-gradient(105deg, transparent 2%, black 30%);
 }
 .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
-  width: min(48cqw, 130cqh);
+  width: min(73cqw, 200cqh);
+  left: 80%;
+  top: 59%;
+  rotate: 14deg;
 }
 .highlight[data-chapter='token'] .highlight-art {
   width: max(103cqw, min(121cqw, 80cqh));
@@ -2008,9 +2014,13 @@ h2 + .story-sub,
     font-size: min(13px, 6.7cqw, 15cqh);
   }
   .highlights .highlight[data-chapter='venues'] .highlight-art {
-    top: 55%;
-    left: 76%;
-    width: min(46cqw, 89cqh);
+    left: 91%;
+    width: min(85cqw, 175cqh);
+  }
+  .highlights .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
+    left: 81%;
+    top: 70%;
+    width: min(73cqw, 159cqh);
   }
   .highlights .highlight[data-chapter='ranking'] .highlight-value {
     font-size: min(24px, 9.45cqw, 22cqh);
@@ -2099,9 +2109,8 @@ h2 + .story-sub,
     font-size: min(18px, 11.5cqw, 29cqh);
   }
   .highlights .highlight[data-chapter='venues'] .highlight-art {
-    top: 56%;
-    left: 74%;
-    width: min(42cqw, 100cqh);
+    left: 89%;
+    width: min(84cqw, 197cqh);
   }
   .highlight .highlight-art {
     opacity: 0.65;

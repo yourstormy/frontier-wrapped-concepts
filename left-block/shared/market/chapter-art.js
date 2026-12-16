@@ -4,6 +4,7 @@ window.FTPlates = (() => {
   'use strict';
   const { cos, sin, PI, min, max, abs, round, floor, sqrt, exp, pow } = Math,
     T = PI * 2;
+  const { travel, settle } = window.FTMotion;
   const lime = '#bbff3d',
     ink = '#e7e8e6',
     black = '#10120e',
@@ -767,12 +768,16 @@ window.FTPlates = (() => {
     quote(c, picked.name + ' · Volume', fmt.format(picked.total), anchor, tx, ty, font, -w * 0.47, w * 0.47);
   }
   function venueLinks(report) {
-    return report.venues.map(([name, total]) => ({
-      name,
-      total,
-      share: total / report.volume,
-      trades: report.lots.filter((trade) => trade.venue === name).length,
-    }));
+    // Read the same chronological series on the cylinder and on each
+    // disk. One channel per trade, normalized against the whole wallet.
+    const peak = max(1, ...report.lots.map((lot) => lot.volume));
+    return report.venues.map(([name, total]) => {
+      const profile = report.lots
+        .filter((lot) => lot.venue === name)
+        .sort((a, b) => a.start - b.start)
+        .map((lot) => sqrt(lot.volume / peak));
+      return { name, total, share: total / report.volume, trades: profile.length, profile };
+    });
   }
   function venueColor(active, neutral) {
     return 'rgb(' + [187, 255, 61].map((v) => round(mix(neutral, v, active))).join(',') + ')';
@@ -833,7 +838,7 @@ window.FTPlates = (() => {
     return unit.map((ratio, i) => {
       const v = i === 0 ? 0 : i === 1 ? -unit[2] * radius - gap / 2 : unit[1] * radius + gap / 2;
       const u = center + (i === 0 ? 0 : sqrt((radius * (1 + ratio) + gap) ** 2 - v ** 2));
-      return { x: portrait ? w / 2 + v : u, y: top + (portrait ? u : breadth / 2 + v), r: ratio * radius };
+      return { x: portrait ? w / 2 - v : u, y: top + (portrait ? u : breadth / 2 + v), r: ratio * radius };
     });
   }
 
@@ -889,7 +894,7 @@ window.FTPlates = (() => {
     }
     c.translate(-w / 2, -h / 2);
     disks.forEach(({ x, y, r }, i) => {
-      const t = ease(i * 0.065, 0.86 + i * 0.065, reveal);
+      const t = tile || flight ? 1 : reveal;
       if (t < 0.01) return;
       const { name, total, share, trades } = rows[i];
       const active = focus.shares[i];
@@ -907,7 +912,7 @@ window.FTPlates = (() => {
         return;
       }
       const small = r < 115;
-      const figure = r * (small ? 0.5 : 0.566);
+      const figure = r * (small ? 0.47 : 0.515);
       const label = min(38, r * (small ? 0.205 : 0.153));
       const amount = min(26, r * (small ? 0.165 : 0.137));
       const count = small ? 50 : 100;
@@ -920,34 +925,70 @@ window.FTPlates = (() => {
         const { hover, px, py, age } = focus.input;
         c.rotate(hover * ((i === 0 ? px : py) * 2.4 + sin(age * 1.9 + i) * 0.37) * (i === 1 ? -1 : 1));
       }
-      c.scale(t, t);
-      circle(c, [0, 0], r, color);
+      circle(c, [0, 0], r, color, t);
       // The graduated rim repeats the volume share. Only the selected
       // slice of the scale carries full ink, with a precise endpoint.
-      const marks = flight ? ease(0.82, 1, flight.amount) : 1;
-      const end = share * ease(0.18, 0.96, t);
+      const marks = flight ? ease(0.82, 1, flight.amount) : t;
+      const end = share;
       const at = (u, d) => [sin(T * u) * r * d, -cos(T * u) * r * d];
+      // A fixed outer scale reads the exact share. Inside it, one
+      // recessed band per trade, with the largest fills cut deepest.
+      const needle = r * 0.945;
+      const etched = small ? 0.77 : 0.81;
+      const hair = tile ? 1.6 : small ? 0.66 : 0.95;
+      circle(c, [0, 0], needle, black, 0.34 * marks, hair);
+      c.beginPath();
+      c.arc(0, 0, needle, -PI / 2, T * end - PI / 2);
+      c.globalAlpha = marks * 0.94;
+      c.strokeStyle = black;
+      c.lineWidth = max(hair * 1.85, r * 0.013);
+      c.stroke();
       for (let k = 0; k < count; k++) {
         const u = k / count;
         const major = k % (count / 10) === 0;
         line(
           c,
-          at(u, major ? 0.852 : 0.89),
-          at(u, 0.932),
+          at(u, major ? 0.874 : 0.899),
+          at(u, 0.923),
           black,
-          marks * (u < end ? 0.9 : 0.225),
-          tile ? (major ? 3.1 : 1.85) : major ? 1.4 : 1,
+          marks * (u < end ? 0.9 : 0.28),
+          hair * (major ? 1.6 : 1),
         );
       }
-      const pin = at(end, 0.894);
-      circle(c, pin, max(2, r * 0.023), black, marks);
-      circle(c, pin, max(0.9, r * 0.01), color, marks);
+      const profile = rows[i].profile;
+      const depth = (small ? 0.088 : 0.114) * (0.55 + active * 0.45);
+      const subdivisions = max(1, min(16, floor((r * 1.22) / profile.length)));
+      const amountOfTicks = subdivisions * profile.length;
+      const barWidth = max(0.95, ((r * 4.45) / amountOfTicks) * 0.68);
+      circle(c, [0, 0], r * etched, black, 0.24 * marks, hair * 0.85);
+      profile.forEach((weight, j) => {
+        const cut = depth * weight * marks;
+        for (let k = 0; k < subdivisions; k++) {
+          const u = (j + (k + 0.5) / subdivisions) / profile.length;
+          line(
+            c,
+            at(u, etched - cut),
+            at(u, etched + 0.016),
+            black,
+            (0.32 + 0.36 * active) * marks,
+            barWidth,
+          );
+        }
+        if (!small && weight > 0.5) {
+          const u = (j + 0.5) / profile.length;
+          line(c, at(u, etched - cut - 0.027), at(u, 0.866), black, marks * 0.78, hair);
+          circle(c, at(u, etched - cut - 0.027), hair * 1.94, black, marks);
+        }
+      });
+      const pin = at(end, 0.945);
+      circle(c, pin, max(2.7, r * 0.031), black, marks);
+      circle(c, pin, max(1.05, r * 0.014), color, marks);
       if (tile) {
         c.restore();
         return;
       }
       const showCount = r >= 105;
-      const baseline = showCount ? -r * 0.044 : 0;
+      const baseline = showCount ? -r * 0.046 : 0;
       c.letterSpacing = -label * 0.025 + 'px';
       txt(c, name, [0, baseline - figure * 0.53 - label * 0.67], label, black, marks);
       c.letterSpacing = -figure * 0.047 + 'px';
@@ -973,6 +1014,9 @@ window.FTPlates = (() => {
   }
 
   // The seven volume tracks converge into a twelve-month pulse trace.
+  // A change of weekday runs left to right. The studio samples this
+  // same curve when a second selection interrupts the first.
+  const dayProgress = (age, month) => settle((age - month * 0.008) / 0.4);
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
     const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
     const curve = flatten;
@@ -983,8 +1027,7 @@ window.FTPlates = (() => {
     const height = print ? w * 0.097 : h * (short ? 0.105 : 0.123);
     const gap = w / 12;
     const trace = book.pulses[selected];
-    const q = still ? 1 : smooth(beat / 0.34);
-    const value = (i) => mix(origin?.[i] ?? trace[i], trace[i], q);
+    const value = (i) => (still || !origin ? trace[i] : mix(origin[i], trace[i], dayProgress(beat, i)));
     c.save();
     if (guide && flat < 1) {
       // Reproject only during a handoff. There are no idle 3D rails.
@@ -1164,7 +1207,7 @@ window.FTPlates = (() => {
     const t = print ? 1 : clamp((age - 0.07) / (leverageDuration - 0.07));
     // Front-load a little distance, keeping zero velocity at both ends.
     const wash = smooth(t);
-    const progress = wash + 2.4 * (t * (1 - t)) ** 2;
+    const progress = travel(t, 0.18, 0.6);
     const part = tickFor(peak) * progress;
     const n = t === 1 ? peak : max(0, min(peak - 1, round(readScale(part))));
     const tint = [255 - round(13 * wash), 255 - round(210 * wash), 255 - round(186 * wash)];
@@ -1177,7 +1220,7 @@ window.FTPlates = (() => {
       height: H,
       center,
     } = print ? { width: w * 0.9, height: h * 0.78, center: 0 } : plateSize(w, h);
-    const r = ease(0, 1, reveal);
+    const r = reveal;
     const lift = 1 - (1 - r) ** 2;
     const paper = ease(0.085, 0.765, r);
     // Keep the paper and its aperture registered while the scale changes.
@@ -1202,7 +1245,7 @@ window.FTPlates = (() => {
     if (exit) {
       // The boost scale widens to the ruler above the ranking. The inner
       // panel stays fixed throughout, including when dragging backwards.
-      const unfold = ease(0.18, 0.76, turn);
+      const unfold = travel((turn - 0.158) / 0.66, 0.2, 0.5);
       const extent = min(width * 0.36, H * 0.495);
       const y = center - H * 0.304;
       rankScale(
@@ -1327,7 +1370,9 @@ window.FTPlates = (() => {
     volume,
     bubbles,
     venueLinks,
+    bubbleLayout,
     foldCandle,
+    dayProgress,
     week,
     standings,
     rankScale,

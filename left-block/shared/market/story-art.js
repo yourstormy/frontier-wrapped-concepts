@@ -6,6 +6,7 @@ window.FTStoryArt = (() => {
   const { sin, cos, PI, abs, min, max, sqrt, pow } = Math;
   const clamp = (x) => max(0, min(1, x));
   const smooth = (x) => x * x * (3 - 2 * x);
+  const { travel: move, ramp, settle, follower } = window.FTMotion;
   const pools = window.FTSolanaPools;
   const mix = (a, b, f) => a + (b - a) * f;
   const tones = {
@@ -75,25 +76,33 @@ window.FTStoryArt = (() => {
     const compact = w <= h;
     const still = !focus.studio;
     const cx = 0;
-    const radius = still ? min(w, h) * 0.445 : min(w * 0.453, h * (compact ? 0.392 : 0.79));
+    const radius = still ? min(w, h) * 0.445 : min(w * 0.442, h * (compact ? 0.392 : 0.79));
     const squash = still
       ? 0.79 + (focus.input.hover || 0) * (focus.input.py || 0) * 0.28
       : compact
         ? min(1.14, (h / 2 - max(110, h * 0.12)) / radius / 1.085)
         : min(0.85, (h / 2 - max(42, h * 0.08)) / radius / 1.15);
+    const morph = bridge.morph ?? 0;
     const r = radius * (bridge.size ?? 1);
     const cy = still ? 0 : radius * squash * 0.045;
-    const axis = focus.input.turn - PI * 0.72;
+    const facing = focus.input.turn - PI * 0.72;
+    const target = (compact ? 0 : -PI * 0.5) - (PI * report.venues[0][1]) / report.volume;
+    const delta = target - facing;
+    const axis = facing + Math.atan2(sin(delta), cos(delta)) * glide(0, 0.48, morph);
     const at = (u, d, y = 0) => {
       const a = axis + TAU * u;
       return [cx + r * d * sin(a), cy - r * (d * cos(a) * squash + y)];
     };
     const winding = bridge.candles && bridge.amount < 1;
-    const marks = glide(0.68, 1, bridge.amount ?? 1);
+    const marks = glide(0.67, 0.99, bridge.amount ?? 1) * (1 - glide(0, 0.32, morph));
     const split = glide(0.42, 0.69, bridge.amount ?? 1);
     if (!opacity) return;
     const rows = report.venues;
-    if (focus.studio && !winding && !bridge.size) {
+    const links = focus.links ?? focus.studio?.book.links ?? window.FTPlates.venueLinks(report);
+    const detail = glide(0.5, 0.97, bridge.amount ?? 1) * (1 - glide(0, 0.55, morph));
+    const clock = focus.time ?? 0;
+    const disks = morph ? window.FTPlates.bubbleLayout(w, h, links) : null;
+    if (focus.studio && !winding && !bridge.size && !morph) {
       focus.studio.venueAt = (x, y) => {
         const dx = (w * x - cx) / r,
           dy = (cy - h * y) / (r * squash);
@@ -124,27 +133,79 @@ window.FTStoryArt = (() => {
       ctx.lineTo(...q);
       ctx.stroke();
     };
-    const count = still ? 120 : 100 * (compact ? 2 : 4);
+    const count = still ? 156 : compact ? 200 : 360;
     const ribs = [];
+    const trades = [];
+    const points = [];
     let cursor = 0;
     rows.forEach(([, amount], i) => {
       const part = amount / report.volume;
       const n = max(1, Math.round(count * part));
       const active = focus.shares?.[i] ?? Number(i === focus.venue);
-      const elevation = squash * (0.034 + 0.062 * active);
-      const grey = [220, 169, 104][i % 3];
+      const { profile } = links[i];
+      // The length of a sector always measures its share. Its elevation
+      // follows the trades within it, in order of entry.
+      const elevation = squash * (0.035 + 0.043 * active);
+      const grey = mix([220, 169, 104][i % 3], i === 2 ? 176 : 220, morph);
       const rgb = [187, 255, 61].map((v) => Math.round(mix(grey, v, active)));
       const color = 'rgb(' + rgb.join(',') + ')';
       const gap = min(0.0045, part * 0.08);
       const step = (part - gap * 2) / n;
+      const mid = cursor + part * 0.5;
+      points.push({ mid, active, color });
+      // The ribs of one sector fan out around its own midpoint. The
+      // endpoints stay registered to the exact, area-scaled bubble.
+      const disk = disks?.[i];
+      const fan = glide(0.24, 0.81, morph);
+      const fill = glide(0.43 + i * 0.035, 0.89 + i * 0.035, morph);
+      const spread = mix(1, 1 / (part - 2 * gap), fan);
+      // First move the midpoints clear of one another, then wind each
+      // sector. Contract around the outer edge to keep the fans separate.
+      const separate = glide(0.17, 0.81, morph);
+      const curl = glide(0.16, 0.63, morph);
+      const radiusTo = disk?.r ?? r;
+      const radial = mix(r, radiusTo, curl) * (1 - (i ? 0.21 : 0.16) * sin(PI * separate));
+      const offset = mix(r, radiusTo, separate) - radial;
+      const bearing = axis + TAU * mid;
+      const aspect = mix(squash, 1, separate);
+      const project = !disk
+        ? at
+        : (u, d, e = 0) => {
+            const theta = axis + TAU * (mid + (u - mid) * spread);
+            const dist = d * radial;
+            return [
+              (disk.x - w / 2) * separate + offset * sin(bearing) + dist * sin(theta),
+              mix(cy, disk.y - h / 2, separate) -
+                aspect * (offset * cos(bearing) + dist * cos(theta)) -
+                r * e * (1 - morph),
+            ];
+          };
+      const measure = (k) => profile[min(profile.length - 1, Math.floor(k * profile.length))] || 0;
       for (let k = 0; k < n; k++) {
         const a = cursor + gap + k * step,
-          b = a + step * 0.81;
-        const d = 0.83 - 0.087 * active;
-        const y = at(a, 1)[1];
-        ribs.push({ a, b, d, y, elevation, color, rgb });
+          b = a + step * 0.76;
+        const weight = measure((k + 0.5) / n);
+        const height = elevation + squash * weight * 0.044 * detail;
+        const d = (0.806 - 0.044 * active) * (1 - fill);
+        const y = project(a, 1)[1];
+        ribs.push({
+          a,
+          b: b + step * 0.27 * fill,
+          d,
+          y,
+          elevation: height,
+          color,
+          rgb,
+          weight,
+          active,
+          project,
+        });
       }
-      rule(at(cursor, 0.687), at(cursor, 1.092), 0.58);
+      profile.forEach((weight, k) => {
+        const u = cursor + gap + ((k + 0.5) * (part - gap * 2)) / profile.length;
+        trades.push({ u, weight, active, color });
+      });
+      rule(at(cursor, 0.68), at(cursor, 1.11), 0.57);
       cursor += part;
     });
     if (winding) {
@@ -196,6 +257,8 @@ window.FTStoryArt = (() => {
             y: at(a, 1)[1],
             d: mix(rib.d, child.d, split),
             elevation: mix(rib.elevation, child.elevation, split),
+            weight: child.weight,
+            active: child.active,
             color: 'rgb(' + rgb.join(',') + ')',
           });
         }
@@ -204,41 +267,102 @@ window.FTStoryArt = (() => {
       ribs.push(...groups);
     }
     ribs.sort((a, b) => a.y - b.y);
-    for (const { a, b, d, elevation: e, color } of ribs) {
-      const D = at(a, d, e),
-        A = at(a, 1, e),
-        B = at(b, 1, e),
-        C = at(b, d, e);
-      polygon([A, B, at(b, 1), at(a, 1)], color, 0.52);
-      polygon([C, D, at(a, d), at(b, d)], color, 0.32);
-      polygon([B, C, at(b, d), at(b, 1)], color, 0.22);
-      polygon([A, B, C, D], color, 1);
+    // A narrow channel separates the machined rim from the trade heads.
+    // Interpolate the facets from the price strip before the engraving
+    // comes into view. The back wall and the front wall face opposite ways.
+    const light = clock * 0.54;
+    for (const { a, b, d, elevation: e, color, weight, active, project = at } of ribs) {
+      const angle = axis + a * TAU;
+      const side = cos(angle);
+      const glow = 0.5 + 0.5 * sin(angle - light);
+      const lip = 1 - (0.095 - weight * 0.075 + 0.058 * max(0, side)) * detail;
+      const D = project(a, d, e),
+        A = project(a, lip, e),
+        B = project(b, lip, e),
+        C = project(b, d, e);
+      const bottomA = project(a, lip),
+        bottomB = project(b, lip);
+      if (side > 0) polygon([C, D, project(a, d), project(b, d)], color, 0.27 + 0.19 * glow);
+      else polygon([A, B, bottomB, bottomA], color, 0.32 + 0.23 * glow);
+      if (sin(angle) > 0) polygon([B, C, project(b, d), bottomB], color, 0.17);
+      else polygon([D, A, bottomA, project(a, d)], color, 0.21);
+      const shine = 0.69 + 0.18 * glow + 0.13 * active;
+      polygon([A, B, C, D], color, mix(1, shine, detail));
+      if (detail > 0) {
+        // Fine bevel and a continuous sub-track cut into the same extrusion.
+        const crown = lip - 0.017 * detail;
+        polygon([A, B, project(b, crown, e), project(a, crown, e)], '#fff', detail * (0.12 + glow * 0.4));
+        polygon([D, C, project(b, d + 0.019, e), project(a, d + 0.019, e)], '#000', detail * 0.38);
+        const rail = squash * (0.003 + max(0, side) * 0.042);
+        polygon(
+          [
+            project(a, 1.027, rail),
+            project(b, 1.027, rail),
+            project(b, 1.009, rail),
+            project(a, 1.009, rail),
+          ],
+          color,
+          detail * (0.48 + active * 0.44),
+        );
+      }
     }
-    if (marks)
+    if (marks) {
+      // Draw each graduation from the same projection as the sector.
+      for (const d of [0.687, 0.715, 1.052]) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, r * d, r * d * squash, 0, 0, TAU);
+        ctx.lineWidth = 0.85;
+        ctx.strokeStyle = '#fff';
+        ctx.globalAlpha = marks * opacity * (d === 0.715 ? 0.17 : 0.32);
+        ctx.stroke();
+      }
       for (let k = 0; k < count; k++) {
         const u = k / count;
-        rule(at(u, 1.06), at(u, k % 10 ? 1.083 : 1.122), k % 10 ? 0.36 : 0.86);
-        rule(at(u, 0.68), at((k + 1) / count, 0.68), 0.22, 0.8);
+        const major = k % (compact || still ? 5 : 10) === 0;
+        rule(at(u, 1.052), at(u, major ? 1.114 : 1.075), major ? 0.78 : 0.32, major ? 1.05 : 0.77);
       }
-    // Place index marks on the same radial as the midpoint of each arc.
+      for (const { u, weight, color, active } of trades) {
+        const low = at(u, 0.717);
+        const high = at(u, compact ? 0.69 - 0.016 * weight : 0.677 - 0.032 * weight);
+        const peak = at(u, 1.06 + 0.052 * weight);
+        const hot = 0.5 + 0.5 * cos(TAU * u - clock * 1.25);
+        const shine = 0.36 + active * (0.32 + 0.32 * hot ** 8);
+        rule(low, high, shine, 1.1);
+        rule(at(u, 0.738), at(u, 0.985, squash * (0.069 + 0.04 * weight)), 0.36);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = opacity * marks * shine;
+        ctx.beginPath();
+        ctx.arc(...high, still ? 1.6 : compact ? 1.25 : 2.25, 0, TAU);
+        ctx.fill();
+        if (weight > 0.26) {
+          const size = compact || still ? 2.1 : 3.5;
+          ctx.fillRect(peak[0] - size / 2, peak[1] - size / 2, size, size);
+        }
+      }
+    }
     if (!still) {
-      cursor = 0;
-      rows.forEach(([, amount], i) => {
-        const share = amount / report.volume;
-        const [x, y] = at(cursor + share / 2, 0.877, squash * 0.05);
+      const show =
+        glide(0.78, 1, bridge.amount ?? 1) *
+        (1 - glide(1, 1.3, bridge.size ?? 1)) *
+        (1 - glide(0, 0.18, morph));
+      points.forEach(({ mid, active, color }, i) => {
+        const [x, y] = at(mid, 0.856, squash * (0.041 + 0.026 * active));
         const size = min(16, max(10, w * 0.025), h * 0.029);
-        const show = glide(0.89, 1, bridge.amount ?? 1) * (1 - glide(1, 1.3, bridge.size ?? 1));
         ctx.globalAlpha = opacity * show;
         ctx.fillStyle = '#000';
         ctx.beginPath();
-        ctx.arc(x, y, size * 1.04, 0, TAU);
+        ctx.arc(x, y, size * (1.09 + 0.12 * active), 0, TAU);
         ctx.fill();
-        ctx.fillStyle = focus.venue === i ? '#bbff3d' : 'white';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, size * (0.94 + 0.09 * active), 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = active > 0.45 ? color : 'white';
         ctx.font = '450 ' + size + 'px "ABC Schengen A",sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(i + 1), x, y + size * 0.045);
-        cursor += share;
       });
     }
     ctx.restore();
@@ -247,13 +371,14 @@ window.FTStoryArt = (() => {
   function venueScene(ctx, w, h, report, focus, alpha, time, bridge = {}) {
     if (!focus.studio) return venueDial(ctx, w, h, report, focus, alpha, bridge);
     const { studio, views } = focus;
-    const settle = 1 - glide(0, 0.3, bridge.dive || 0);
-    const ring = 1 - settle * (1 - views.ring);
-    if (ring > 0.001) venueDial(ctx, w, h, report, focus, alpha * ring, bridge);
-    const reveal = glide(0.14, 0.977, settle * views.bubbles);
-    if (reveal > 0.002) {
+    const morph = (1 - glide(0, 0.48, bridge.dive || 0)) * views.bubbles;
+    const reveal = glide(0.78, 0.998, morph);
+    if (morph || bridge.size) studio.venueAt = null;
+    if (reveal < 1)
+      venueDial(ctx, w, h, report, focus, alpha * (1 - glide(0.92, 0.998, morph)), { ...bridge, morph });
+    if (reveal > 0) {
       const pick = window.FTPlates.bubbles(ctx, w, h, studio.book.links, focus, reveal);
-      if (focus.view === 'bubbles') studio.venueAt = reveal > 0.82 ? pick : null;
+      if (focus.view === 'bubbles' && reveal > 0.82) studio.venueAt = pick;
     }
   }
 
@@ -274,7 +399,7 @@ window.FTStoryArt = (() => {
     }
   }
 
-  const glide = (a, b, t) => smooth(clamp((t - a) / (b - a)));
+  const glide = (a, b, t) => move((t - a) / (b - a));
   // The backdrop and both pieces of chrome sample exactly the same exposure.
   // The text and button ink switch independently, retaining full contrast.
   function toolbarColors(stage) {
@@ -317,7 +442,7 @@ window.FTStoryArt = (() => {
       // Follow the actual opening around the plate, also on a red replay.
       const edge = h <= 540 ? 10 : max(16, min(32, h * 0.0356));
       const { height, center } = charts.plateSize(w, h);
-      const progress = smooth(amount);
+      const progress = amount;
       const margin = ((h - height) * progress * (2 - progress)) / 2 + center * progress;
       toolbars('night', 'grey', margin >= edge + 6 && progress > 0.46 ? 1 : 0, sheet);
     };
@@ -336,7 +461,7 @@ window.FTStoryArt = (() => {
     }
     if (first === second && !(from === 'rhythm' && to === 'leverage' && phase >= 0.37)) paper(first);
     if (marketKind(from) && marketKind(to)) {
-      const q = smooth(phase);
+      const q = move(phase, 0.27, 0.4);
       const level = (kind) => mix(Number(from === kind), Number(to === kind), q);
       const model = {};
       for (const key of Object.keys(inputs[i])) model[key] = mix(inputs[i][key], inputs[j][key], q);
@@ -378,7 +503,7 @@ window.FTStoryArt = (() => {
     }
     if (from === 'return' && to === 'venues') {
       focus.input = inputs[j];
-      const amount = clamp((phase - 0.058) / 0.86);
+      const amount = clamp((phase - 0.018) / 0.96);
       if (!amount) return shot(from, i);
       if (amount === 1) {
         venueScene(ctx, w, h, report, focus, 1, t);
@@ -493,7 +618,22 @@ window.FTStoryArt = (() => {
     }
   }
 
-  const inputState = () => ({ turn: 0, hover: 0, px: 0, py: 0, hit: 0, age: 0, velocity: 0 });
+  const inputState = () => ({ turn: 0, hover: 0, px: 0, py: 0, hit: 0, age: 0, velocity: 0, tapped: false });
+  // Use the same light response on the full canvas and its cropped preview.
+  // Keep the last pointer position during release so the object does not
+  // change direction while returning to rest.
+  function pointerMotion() {
+    const strength = follower(),
+      x = follower(),
+      y = follower();
+    return (input, point, dt, instant) => {
+      const start = !input.hover;
+      input.hover = strength(input.hover, Number(!!point), dt, 21, instant);
+      if (!point) return;
+      input.px = x(input.px, point.px, dt, 30, instant || start);
+      input.py = y(input.py, point.py, dt, 30, instant || start);
+    };
+  }
   function winningSeries({ symbol, start, end }) {
     const rows = pools[symbol].candles.slice(start, end + 1);
     const low = min(...rows.map((row) => row[2]));
@@ -505,7 +645,7 @@ window.FTStoryArt = (() => {
     day: null,
     venue: 0,
     view: 'ring',
-    views: { ring: 1, bubbles: 0 },
+    views: { bubbles: 0 },
     lanes: [1, 0, 0, 0, 0],
     input: inputState(),
   });
@@ -519,10 +659,10 @@ window.FTStoryArt = (() => {
     const toolbars = toolbarColors(reel.parentElement);
     const focus = initialFocus(report);
     focus.studio = studio;
-    const view = reel.querySelector('.venues').dataset.view;
+    const venuePanel = reel.querySelector('.venues');
+    const view = venuePanel.dataset.view;
     if (view && view !== 'ring') {
       focus.view = view;
-      focus.views.ring = 0;
       focus.views[view] = 1;
     }
     focus.scanWidth = scanLine.width;
@@ -531,6 +671,10 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
+    const followInputs = inputs.map(pointerMotion);
+    const laneMotion = focus.lanes.map(follower);
+    const shareMotion = focus.shares.map(follower);
+    let viewPhase = focus.views.bubbles;
     let frame = 0,
       w,
       h,
@@ -570,8 +714,10 @@ window.FTStoryArt = (() => {
         };
         target = point(e);
         input.velocity = 0;
-        input.px = target.px;
-        input.py = target.py;
+        if (input.hover === 0) {
+          input.px = target.px;
+          input.py = target.py;
+        }
         invalidate();
       },
       { signal },
@@ -619,7 +765,7 @@ window.FTStoryArt = (() => {
         if (!drag.turned && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) {
           studio.pick(point(e), true);
           input.age = 0;
-          input.hit = reduced.matches ? 0 : 1;
+          input.tapped = !reduced.matches;
         }
         if (e.timeStamp - drag.time > 90) input.velocity = 0;
         clearPointer();
@@ -636,22 +782,21 @@ window.FTStoryArt = (() => {
       { signal },
     );
     window.addEventListener('blur', clearPointer, { signal });
-    function advance(input, dt, pointer) {
-      const easing = reduced.matches ? 1 : 1 - Math.exp(-dt * 13);
-      input.hover = mix(input.hover, pointer ? 1 : 0, easing);
-      if (pointer) {
-        input.px = mix(input.px, pointer.px, easing);
-        input.py = mix(input.py, pointer.py, easing);
-      }
+    function advance(index, dt, pointer) {
+      const input = inputs[index];
+      followInputs[index](input, pointer, dt, reduced.matches);
       if (reduced.matches) {
         input.velocity = 0;
         input.hit = 0;
       }
       if (!drag) {
-        input.turn += input.velocity * dt;
-        input.velocity *= Math.exp(-dt * 5);
+        const coast = Math.exp(-dt * 5.6);
+        input.turn += (input.velocity * (1 - coast)) / 5.6;
+        input.velocity *= coast;
       }
       input.age += dt;
+      if (reduced.matches) input.tapped = false;
+      if (input.tapped) input.hit = settle(input.age / 0.145);
     }
     const copy = sections.map((s) => s.firstElementChild);
     const shareButton = reel.parentElement.querySelector('.story-share');
@@ -662,7 +807,7 @@ window.FTStoryArt = (() => {
     function revealGallery(progress) {
       for (const tile of gallery) {
         const delay = Number(tile.dataset.delay);
-        const show = reduced.matches ? Number(progress >= 0.5) : glide(0.48 + delay, 0.83 + delay, progress);
+        const show = reduced.matches ? Number(progress >= 0.5) : settle((progress - 0.44 - delay) / 0.39);
         tile.style.opacity = String(show);
         tile.style.transform = show === 1 ? '' : 'translate3d(0,' + (1 - show) * 22 + 'px,0)';
       }
@@ -670,7 +815,7 @@ window.FTStoryArt = (() => {
     let previousScroll = -1,
       scrub = null,
       travel = null;
-    const jumpDuration = 835;
+    const jumpDuration = 880;
     const leverageEnd = window.FTPlates.leverageDuration;
     focus.counter = 0;
 
@@ -870,18 +1015,19 @@ window.FTStoryArt = (() => {
       const u = reduced.matches ? 1 : clamp((now - start) / duration);
       // Ease at the edges, keeping a steady speed through the morph. Match
       // the current velocity on a second push instead of restarting the ease.
-      const ramp = 0.27;
-      const speed = ((dest - origin) / duration - (entry * ramp) / 2) / (1 - ramp);
-      const rise = min(u, ramp);
-      const fall = max(0, u - 1 + ramp);
+      const rise = 0.24,
+        fall = 0.29;
+      const speed = ((dest - origin) / duration - (entry * rise) / 2) / (1 - (rise + fall) / 2);
+      const a = min(1, u / rise);
+      const b = max(0, (u - 1 + fall) / fall);
       const offset =
-        entry * rise +
-        ((speed - entry) * rise ** 2) / (2 * ramp) +
-        speed * (u - rise - fall ** 2 / (2 * ramp));
-      travel.velocity = mix(entry, speed, rise / ramp) - (speed * fall) / ramp;
-      reel.scrollTop = u === 1 ? dest : origin + duration * offset;
+        entry * rise * a + (speed - entry) * rise * ramp(a) + speed * (max(0, u - rise) - fall * ramp(b));
+      travel.velocity = mix(entry, speed, smooth(a)) - speed * smooth(b);
+      // Keep subpixel precision at either end, including on 1x displays.
+      const y = u === 1 ? dest : origin + duration * offset;
+      travel.position = reel.scrollTop = y;
       if (u === 1) interrupt();
-      return max(0, reel.scrollTop);
+      return max(0, y);
     }
     function positionCopy(i, j, phase) {
       for (let k = 0; k < copy.length; k++) {
@@ -914,9 +1060,12 @@ window.FTStoryArt = (() => {
           ? Number(distance <= 0.5)
           : 1 -
             glide(reach ? 0.018 : 0.075, reach ? (k === i ? 0.201 : 0.277) : isRank ? 0.32 : 0.46, distance);
-        const offset = (k === i ? -1 : 1) * distance * min(114, h * 0.13);
+        const switching = stops[k].kind === 'venues' && viewPhase > 0 && viewPhase < 1;
+        const exposure = switching ? 1 - glide(0, 0.26, viewPhase) + glide(0.65, 1, viewPhase) : 1;
+        const offset =
+          (k === i ? -1 : 1) * distance * min(114, h * 0.13) + (viewPhase < 0.5 ? -16 : 10) * (1 - exposure);
         node.style.transform = offset && opacity ? 'translate3d(0,' + offset + 'px,0)' : '';
-        node.style.opacity = String(opacity);
+        node.style.opacity = String(opacity * exposure);
       }
     }
 
@@ -926,19 +1075,28 @@ window.FTStoryArt = (() => {
       const dt = !last || reduced.matches ? 0 : min(64, now - last) / 1000;
       last = now;
       elapsed += dt;
+      focus.time = elapsed;
       for (let i = 0; i < 5; i++) {
         const goal = Number(i === selected);
-        focus.lanes[i] = goal + (focus.lanes[i] - goal) * (reduced.matches ? 0 : Math.exp(-dt * 7));
+        focus.lanes[i] = laneMotion[i](focus.lanes[i], goal, dt, 16, reduced.matches);
       }
 
       focus.shares.forEach((v, i) => {
         const goal = Number(i === focus.venue);
-        focus.shares[i] = goal + (v - goal) * (reduced.matches ? 0 : Math.exp(-dt * 12));
+        focus.shares[i] = shareMotion[i](v, goal, dt, 17, reduced.matches);
       });
-      for (const key in focus.views) {
-        const goal = Number(key === focus.view);
-        const next = mix(focus.views[key], goal, reduced.matches ? 1 : 1 - Math.exp(-dt * 9));
-        focus.views[key] = abs(next - goal) < 0.001 ? goal : next;
+      const previousView = viewPhase;
+      const openingBubbles = focus.view === 'bubbles';
+      viewPhase = reduced.matches
+        ? Number(openingBubbles)
+        : clamp(viewPhase + (openingBubbles ? dt : -dt) / 0.88);
+      focus.views.bubbles = move(viewPhase, 0.22, 0.25);
+      // Switch the layout inside the invisible part of the same motion.
+      // Rapid reversals follow the current phase without a second timer.
+      const viewChanged = viewPhase !== previousView;
+      if (viewChanged) {
+        const layout = viewPhase >= 0.5 ? 'bubbles' : 'ring';
+        if (venuePanel.dataset.view !== layout) venuePanel.dataset.view = layout;
       }
       const y = visualScroll(now, dt);
       let i = max(
@@ -957,7 +1115,7 @@ window.FTStoryArt = (() => {
       }
       // Keep chapter inputs, animations and UI on the same side of the midpoint.
       const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
-      if (y !== previousScroll) {
+      if (y !== previousScroll || viewChanged) {
         positionCopy(i, j, phase);
         onChapter(chapter);
         previousScroll = y;
@@ -992,8 +1150,8 @@ window.FTStoryArt = (() => {
       }
       focus.input = inputs[index];
       // Let the outgoing hover and inertia settle while it is still visible.
-      advance(focus.input, dt, target);
-      if (i !== j) advance(inputs[index === i ? j : i], dt, null);
+      advance(index, dt, target);
+      if (i !== j) advance(index === i ? j : i, dt, null);
       const from = stops[i].kind,
         to = stops[j].kind;
       const grow =
@@ -1020,7 +1178,7 @@ window.FTStoryArt = (() => {
       if (from === 'recap' || (to === 'recap' && phase > 0.32)) {
         previews(dt, focus.view, !shortcut && stops[index].kind === 'recap');
       }
-      const opening = reduced.matches || i !== 0 || j === i ? 1 : glide(0, 1, elapsed / 0.98 + phase * 2.4);
+      const opening = reduced.matches || i !== 0 || j === i ? 1 : settle(elapsed / 1.08 + phase * 2.4);
       ctx.save();
       ctx.translate(w / 2, h / 2);
       drawStage(ctx, w, h, elapsed, toolbars, report, focus, camera, from, to, phase, opening, inputs, i, j);
@@ -1099,7 +1257,7 @@ window.FTStoryArt = (() => {
       scrub = null;
       shortcut = null;
       const dest = stops[to].top;
-      const origin = reel.scrollTop;
+      const origin = travel?.position ?? reel.scrollTop;
       if (reduced.matches || abs(to - from) > 1) {
         interrupt();
         if (!reduced.matches) {
@@ -1153,7 +1311,7 @@ window.FTStoryArt = (() => {
         const ms = max(260, time);
         const entry = travel
           ? Math.sign(delta) * min(max(0, Math.sign(delta) * travel.velocity), (2 * abs(delta)) / ms)
-          : ((direct ? 0.52 : 0.4) * delta) / ms;
+          : ((direct ? 0.32 : 0) * delta) / ms;
         reel.classList.add('travelling');
         travel = { to, origin, dest, start: performance.now(), duration: ms, entry, velocity: entry };
       }
@@ -1314,6 +1472,7 @@ window.FTStoryArt = (() => {
         pointing: false,
         focused: false,
         time: 1.54,
+        follow: pointerMotion(),
         revision: null,
       };
       if (kind === 'winner') {
@@ -1367,12 +1526,12 @@ window.FTStoryArt = (() => {
               : studio.previewRevision + ':' + (kind === 'crates' ? studio.tier : '');
         if (!active && !input.hover && revision === state.revision) continue;
         state.revision = revision;
-        const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
         const pointing = active && state.pointing;
-        input.px = mix(input.px, pointing ? state.x : 0, ease);
-        input.py = mix(input.py, pointing ? state.y : 0, ease);
-        input.hover = mix(input.hover, Number(active), ease);
-        if (!active && input.hover < 0.004) input.hover = 0;
+        const point = active ? { px: pointing ? state.x : 0, py: pointing ? state.y : 0 } : null;
+        state.follow(input, point, dt, reduced.matches);
+        if (!active && input.hover < 0.003) {
+          state.follow(input, null, dt, true);
+        }
         input.age = input.hover ? input.age + dt : 0;
         state.time += dt * input.hover;
         const { px, py, hover, age } = input;
@@ -1394,7 +1553,7 @@ window.FTStoryArt = (() => {
         } else if (kind === 'venues') {
           canvas.dataset.view = view;
           input.turn = 1.13 + hover * (px * 2.7 + 0.34 * sin(age * 1.8));
-          const focus = { input, venue: 0, shares };
+          const focus = { input, venue: 0, shares, links: studio.book.links, time: state.time };
           if (view === 'bubbles') window.FTPlates.bubbles(ctx, w, h, studio.book.links, focus, 1, null, true);
           else venueDial(ctx, w, h, report, focus, 1);
         } else {

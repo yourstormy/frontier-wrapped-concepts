@@ -177,12 +177,16 @@ function mountMarketReplay(root, panel) {
   }
   // All input drives the same axis as autoplay. Compose in model space
   // so the vertical axis and lens centre stay fixed, even during zoom.
+  const { travel, follower } = window.FTMotion;
+  const pan = follower(),
+    unfold = follower(),
+    magnify = follower();
   let yaw = 0,
     hoverGoal = 0;
   const pose = () => orbit.autoPose(dayAngle - (yaw * 365) / (2 * Math.PI));
   function rotateView(dx) {
     yaw += dx;
-    hoverGoal = yaw;
+    hoverGoal = pan(yaw, yaw, 0, 0, true);
     orbit.view.copy(pose());
   }
   orbit.view.copy(pose());
@@ -413,8 +417,8 @@ function mountMarketReplay(root, panel) {
     const [left, right] = index === null ? [a, b] : moments[index];
     const target = cameraDay(left, left, right);
     const start = dayAngle + 365 * Math.round((target - dayAngle) / 365);
-    const sweep = custom ? 730 : 1180;
-    const duration = lead + sweep + Math.min(660, Math.abs(target - start) * 4);
+    const sweep = custom ? 760 : 1270;
+    const duration = lead + sweep + Math.min(740, Math.abs(target - start) * 4.4);
     const carry = lead ? Math.min(12, ((b - a) * duration * rate) / replayLength()) : 0;
     turn = { index, lead, ms: 0, sweep, duration, start, carry, follow: target };
     if (!lead) cueEntry(index);
@@ -444,7 +448,7 @@ function mountMarketReplay(root, panel) {
         turn.follow += (cameraDay(cursor) - turn.follow) * chase;
       }
       const launch = start + carry * t;
-      dayAngle = launch + (turn.follow - launch) * smooth(t);
+      dayAngle = launch + (turn.follow - launch) * travel(t, 0.31, 0.45);
       if (t === 1) turn = null;
     } else {
       trace(dt);
@@ -457,15 +461,13 @@ function mountMarketReplay(root, panel) {
     const dt = prev ? clamp(0, 64, now - prev) : 16;
     prev = now;
     const smoothing = reduced.matches ? 1 : 1 - Math.exp(-dt / 100);
-    const toward = (value, target) =>
-      Math.abs(target - value) < 0.0001 ? target : value + (target - value) * smoothing;
     if (rangeDrag?.node) {
       render();
       prev = 0;
       return;
     }
     if (!drag && !resetting && yaw !== hoverGoal) {
-      yaw = toward(yaw, hoverGoal);
+      yaw = pan(yaw, hoverGoal, dt / 1000, 25, reduced.matches);
       orbit.view.copy(pose());
     }
     if (resetting) {
@@ -488,8 +490,8 @@ function mountMarketReplay(root, panel) {
       vx *= f;
       if (Math.abs(vx) < 0.00001) vx = 0;
     }
-    flat = toward(flat, Number(unwrapped));
-    zoom = toward(zoom, targetZoom);
+    flat = unfold(flat, Number(unwrapped), dt / 1000, 10.5, reduced.matches);
+    zoom = magnify(zoom, targetZoom, dt / 1000, 23, reduced.matches);
     // A stationary cursor can meet a new candle as the chart drifts.
     if (hover && !drag && !resetting && !vx) over = orbit.nearest(hover.x, hover.y, w < 475 ? 14 : 18);
     render();
@@ -536,7 +538,7 @@ function mountMarketReplay(root, panel) {
     takeControl();
     dayAngle = a + (b - a) * 0.5;
     targetZoom = homeZoom;
-    yaw = hoverGoal = 0;
+    yaw = hoverGoal = pan(0, 0, 0, 0, true);
     anchor = -1;
     resetting = true;
     tour = canPlay();

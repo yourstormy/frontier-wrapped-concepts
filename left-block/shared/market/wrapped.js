@@ -698,8 +698,8 @@ window.FTWrapped = (() => {
     function setView(mode) {
       const view = mode.dataset.view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
-      panel.dataset.view = view;
-      art?.venueView(view);
+      if (art) art.venueView(view);
+      else panel.dataset.view = view;
     }
     for (const mode of modes) mode.onclick = () => setView(mode);
     const preferredView = previewChapter != null && new URLSearchParams(location.search).get('view');
@@ -904,7 +904,7 @@ window.FTWrapped = (() => {
     function scan(now) {
       if (stopped) return;
       const ms = Math.max(0, now - start);
-      const travel = 1 - Math.pow(1 - unit(ms / 765), 3.2);
+      const travel = window.FTMotion.travel(ms / 770, 0.135, 0.715);
       const run = unit(ms / 2530);
       const fraction = run * 0.36 + ease(run) * 0.64;
       const cut = innerWidth <= 900 ? 0 : Math.round(((1 - travel) * (innerWidth - 16)) / 2);

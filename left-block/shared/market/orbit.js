@@ -64,7 +64,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       const d = ref[i],
         a = source[i],
         b = levels[i];
-      const u = ease((progress - a.delay) / 0.54);
+      const u = window.FTMotion.settle((progress - a.delay) / 0.54);
       d.o = mix(a.o, b.o, u);
       d.p = mix(a.p, b.p, u);
       d.h = mix(a.h, b.h, u);
@@ -225,7 +225,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     // The meter at the end of the scan is the unwrapped time axis.
     // Its samples bend onto the very same positions the year ring uses.
     const winding = launch ? launch.progress : 1;
-    const lift = clamp(0, 1, (winding - 0.14) / 0.86);
+    const lift = winding * winding * (2 - winding);
     const strip = ref.map((d) => {
       const { i, s, c: cos, level } = d,
         y = level * pitch;
@@ -297,7 +297,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       }
       c.stroke();
       c.restore();
-      opacity *= Math.sqrt(lift);
+      opacity *= window.FTMotion.settle(lift / 0.87);
     }
     // Sample between adjacent projected candles, including the final UTC day.
     function at(day, radius) {
