@@ -35,9 +35,9 @@ function mountMarketReplay(root, panel) {
   const $ = (s) => root.querySelector(s);
   const key = root.dataset.variant;
   const light = key === 'v11-market-ring';
-  const ring = true;
+  const homeZoom = light ? 1.075 : 1.135;
   root.dataset.appearance = light ? 'light' : 'dark';
-  root.dataset.geometry = ring ? 'ring' : 'helix';
+  root.dataset.geometry = 'ring';
   panel.classList.toggle('art-light', light);
   document.body.classList.toggle('market-light', light);
   const rulerMarkup = light
@@ -59,7 +59,7 @@ function mountMarketReplay(root, panel) {
         class="ft-scene"
         tabindex="0"
         role="application"
-        aria-label="SOL price ${ring ? 'ring' : 'helix'}. Drag or use the arrow keys to orbit. Scroll, pinch or use plus and minus to zoom. Shift and drag to pan. Select two candles to measure a move. Space toggles motion and Home resets the view."
+        aria-label="SOL price ring. Move horizontally, drag or use the left and right arrows to rotate. Scroll, pinch or use plus and minus to zoom. Select two candles to measure a move. Space toggles motion and Home resets the view."
       ></canvas>
       <div class="ft-price ft-entry">
         <span><span class="ft-prefix"></span><time></time></span><strong></strong>
@@ -112,15 +112,9 @@ function mountMarketReplay(root, panel) {
     hover = null,
     overDate = false,
     rate = 1,
-    userZoom = null,
-    shiftX = 0,
-    shiftY = 0,
     paused = false,
     hold = 0,
-    clock = 0,
-    dayAngle = ring ? (a + b) / 2 : cameraDay(b),
-    focusDay = cursor,
-    focusPrice = data[cursor][3],
+    dayAngle = (a + b) / 2,
     turn = null,
     custom = false,
     preview = 0,
@@ -128,18 +122,12 @@ function mountMarketReplay(root, panel) {
     over = -1,
     unwrapped = false,
     flat = 0,
-    zoom = 1,
-    targetZoom = 1,
-    panX = 0,
-    panY = 0,
-    targetX = 0,
-    targetY = 0,
+    zoom = homeZoom,
+    targetZoom = homeZoom,
     vx = 0,
-    vy = 0,
     drag = null,
     rangeDrag = null,
     resetting = false,
-    dirty = false,
     visible = true,
     frame = 0,
     prev = 0;
@@ -160,18 +148,14 @@ function mountMarketReplay(root, panel) {
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
   const makeOrbit = () =>
-    window.createMarketOrbit(selection, dates, months, typeface, ring, light ? background : null);
+    window.createMarketOrbit(selection, dates, months, typeface, true, light ? background : null);
   let orbit = makeOrbit();
   const picker = window.FTHighlights.mount(root, dates, chooseMoment);
   const detail = $('.ft-detail');
   function changeSeries(index) {
-    coverWeight = 0;
     const next = market(moments[index][2]);
     if (selection !== next) {
       const previous = orbit;
-      // Preserve screen-space framing when two assets use different dollar scales.
-      const fraction = (focusPrice - selection.low) / (selection.high - selection.low);
-      focusPrice = next.low + fraction * (next.high - next.low);
       selection = next;
       data = selection.candles;
       orbit = makeOrbit();
@@ -189,41 +173,26 @@ function mountMarketReplay(root, panel) {
     changeSeries(index);
     custom = paused = false;
     anchor = over = -1;
-    vx = vy = hold = 0;
+    vx = hold = 0;
     cursor = b;
-    focusDay = b;
-    focusPrice = data[b][3];
     dayAngle = cameraDay(b);
     tour = canPlay();
     turn = null;
     preview = 2000;
     resetting = !unwrapped;
-    if (resetting) autoLens(false, pose());
     sync();
     announce();
     refresh();
   }
-  // Compose the user's orientation with the moving shot. The offset lives in
-  // screen coordinates, so the next trade can orbit without levelling the camera.
-  const offset = orbit.view.clone();
-  // Match the two helix cover shots from the artboards. Ease their framing
-  // into the moving lens without ever resetting the user's orbit offset.
-  const cover = offset.clone(),
-    correction = offset.clone();
-  let coverWeight = ring ? 0 : 1;
-  if (!ring) {
-    orbit.rotate(light ? -0.26 : -0.39, light ? -0.39 : 0);
-    cover.copy(orbit.view);
-  }
-  function autoPose() {
-    const q = orbit.autoPose(dayAngle, clock);
-    if (coverWeight) q.premultiply(correction.identity().slerp(cover, coverWeight));
-    return q;
-  }
-  const pose = () => autoPose().premultiply(offset);
-  function rotateView(dx, dy, roll) {
-    orbit.rotate(dx, dy, roll);
-    offset.copy(orbit.view).multiply(autoPose().invert()).normalize();
+  // All input drives the same axis as autoplay. Compose in model space
+  // so the vertical axis and lens centre stay fixed, even during zoom.
+  let yaw = 0,
+    hoverGoal = 0;
+  const pose = () => orbit.autoPose(dayAngle - (yaw * 365) / (2 * Math.PI));
+  function rotateView(dx) {
+    yaw += dx;
+    hoverGoal = yaw;
+    orbit.view.copy(pose());
   }
   orbit.view.copy(pose());
   const show = (node, value) => {
@@ -245,47 +214,13 @@ function mountMarketReplay(root, panel) {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     return [c, box.width, box.height];
   }
-  function framing(rotation) {
-    const frame = orbit.framing(w, h, focusDay, focusPrice, clock, rotation, userZoom);
-    if (ring) return frame;
-    if (coverWeight) {
-      const base = orbit.framing(w, h, focusDay, focusPrice, clock, orbit.autoPose(dayAngle, clock), null);
-      const scale = light ? 1 : 0.8;
-      frame.x += (base.x * scale - frame.x) * coverWeight;
-      frame.y += (base.y * scale + (light ? 0.24 : 0) - frame.y) * coverWeight;
-      frame.zoom += (base.zoom * scale - frame.zoom) * coverWeight;
-    }
-    if (turn) {
-      // Traverse the seam between November and January without rewinding the year.
-      const previous = orbit.framing(w, h, turn.day, turn.price, clock, rotation, userZoom);
-      const scale = !ring && userZoom === null ? 1 - 0.24 * Math.sin(Math.PI * turn.blend) ** 2 : 1;
-      frame.zoom *= scale;
-      frame.x = (previous.x + (frame.x - previous.x) * turn.blend) * scale;
-      frame.y = (previous.y + (frame.y - previous.y) * turn.blend) * scale;
-    }
-    return frame;
-  }
-  function autoLens(immediate = false, rotation = orbit.view) {
-    if (!w || !h) return;
-    const frame = framing(rotation);
-    targetZoom = frame.zoom;
-    targetX = frame.x + shiftX;
-    targetY = frame.y + shiftY;
-    if (immediate) {
-      zoom = targetZoom;
-      panX = targetX;
-      panY = targetY;
-    }
-  }
   function resize() {
     if (!scene.clientWidth || !scene.clientHeight) return;
-    const first = !w;
     [ctx, w, h] = setup(scene);
     if (ruler) [rctx, rw, rh] = setup(ruler);
     if (title) {
       titleInset = Math.ceil(scene.getBoundingClientRect().bottom - title.getBoundingClientRect().top);
     }
-    if (first || (tour && !resetting)) autoLens(true);
     if (w > 0 && (!ruler || rw > 0)) render();
   }
   const line = (c, x, y, X, Y, col, width = 1) => {
@@ -360,8 +295,8 @@ function mountMarketReplay(root, panel) {
     const reveal = editing || selecting ? Number(to !== from) : tour ? clamp(0, 1, head - from) : 1;
     const labels = orbit.draw(ctx, w, h, {
       zoom,
-      panX,
-      panY,
+      panX: 0,
+      panY: 0,
       flat,
       from,
       to,
@@ -449,14 +384,7 @@ function mountMarketReplay(root, panel) {
     }
     show(button.querySelector('span'), unwrapped ? 'Rewrap' : 'Unwrap');
     button.setAttribute('aria-pressed', String(unwrapped));
-    button.setAttribute(
-      'aria-label',
-      unwrapped
-        ? ring
-          ? 'Rewrap the year into a ring'
-          : 'Rewrap the year into a helix'
-        : 'Unwrap into a flat chart',
-    );
+    button.setAttribute('aria-label', unwrapped ? 'Rewrap the year into a ring' : 'Unwrap into a flat chart');
   }
   function active() {
     return (
@@ -478,19 +406,12 @@ function mountMarketReplay(root, panel) {
     cursor = a;
     hold = 0;
     const end = cameraDay(a);
-    const period = ring ? 365 : 136;
+    const period = 365;
     dayAngle += Math.round((end - dayAngle) / period) * period;
-    turn = { start: dayAngle, end, day: focusDay, price: focusPrice, ms: 0, blend: 0 };
-    focusDay = a;
-    focusPrice = data[a][3];
+    turn = { start: dayAngle, end, ms: 0, blend: 0 };
     sync();
   }
   function advance(dt, elapsed) {
-    clock += dt;
-    if (coverWeight) {
-      const t = clamp(0, 1, clock / 2100);
-      coverWeight = 1 - t * t * (3 - 2 * t);
-    }
     if (preview > 0) {
       preview = Math.max(0, preview - elapsed);
       if (!preview) startReplay();
@@ -505,8 +426,6 @@ function mountMarketReplay(root, panel) {
       cursor = Math.min(b, cursor + ((b - a) * dt) / clamp(custom ? 2400 : 6000, 24000, (b - a) * 212));
       const chase = 1 - Math.exp(-dt / 520);
       dayAngle += (cameraDay(cursor) - dayAngle) * chase;
-      focusDay += (cursor - focusDay) * (1 - Math.exp(-dt / 280));
-      focusPrice += (data[Math.floor(cursor)][3] - focusPrice) * chase;
     } else if ((hold += dt) > 2100) {
       if (!custom) {
         changeSeries((episode + 1) % moments.length);
@@ -527,6 +446,10 @@ function mountMarketReplay(root, panel) {
       prev = 0;
       return;
     }
+    if (!drag && !resetting && yaw !== hoverGoal) {
+      yaw = toward(yaw, hoverGoal);
+      orbit.view.copy(pose());
+    }
     if (resetting) {
       const dest = pose();
       orbit.view.slerp(dest, smoothing);
@@ -540,30 +463,25 @@ function mountMarketReplay(root, panel) {
       advance(dt * rate, dt);
       orbit.view.copy(pose());
     }
-    if (!drag && (vx || vy)) {
+    if (!drag && vx) {
       const f = Math.exp(-dt / 92);
       const travel = 92 * (1 - f);
-      rotateView(vx * travel, vy * travel);
+      rotateView(vx * travel);
       vx *= f;
-      vy *= f;
-      if (Math.hypot(vx, vy) < 0.00001) vx = vy = 0;
+      if (Math.abs(vx) < 0.00001) vx = 0;
     }
-    if (active() && !resetting) autoLens(!dirty);
     flat = toward(flat, Number(unwrapped));
     zoom = toward(zoom, targetZoom);
-    panX = toward(panX, targetX);
-    panY = toward(panY, targetY);
     // A stationary cursor can meet a new candle as the chart drifts.
-    if (hover && !drag && !resetting && !vx && !vy) over = orbit.nearest(hover.x, hover.y, w < 475 ? 14 : 18);
+    if (hover && !drag && !resetting && !vx) over = orbit.nearest(hover.x, hover.y, w < 475 ? 14 : 18);
     render();
     if (
       resetting ||
+      yaw !== hoverGoal ||
       active() ||
-      (!drag && (vx || vy)) ||
+      (!drag && vx) ||
       flat !== Number(unwrapped) ||
-      zoom !== targetZoom ||
-      panX !== targetX ||
-      panY !== targetY
+      zoom !== targetZoom
     )
       refresh();
     else prev = 0;
@@ -578,75 +496,51 @@ function mountMarketReplay(root, panel) {
       frame = 0;
     } else refresh();
   }
-  function releaseCover() {
-    if (!coverWeight) return;
-    coverWeight = 0;
-    rotateView(0, 0);
-    const base = framing(orbit.view);
-    shiftX = targetX - base.x;
-    shiftY = targetY - base.y;
-  }
   function steer() {
-    releaseCover();
     if (!tour && !paused) return takeControl();
     if (resetting) rotateView(0, 0);
-    dirty = true;
     resetting = false;
-    vx = vy = 0;
+    vx = 0;
     over = -1;
     refresh();
   }
   function takeControl() {
-    releaseCover();
     paused = false;
     tour = false;
     turn = null;
     preview = 0;
     resetting = false;
-    dirty = true;
-    vx = vy = 0;
+    vx = 0;
     over = -1;
     refresh();
   }
   function home() {
     takeControl();
     dayAngle = a + (b - a) * 0.5;
-    offset.identity();
-    userZoom = null;
-    shiftX = shiftY = 0;
+    targetZoom = homeZoom;
+    yaw = hoverGoal = 0;
     anchor = -1;
     hold = 0;
     resetting = true;
     tour = canPlay();
-    if (tour || !ring) {
-      focusDay = cursor;
-      focusPrice = data[Math.floor(cursor)][3];
-      dayAngle = cameraDay(cursor);
-    }
-    autoLens(false, pose());
-    dirty = false;
+    if (tour) dayAngle = cameraDay(cursor);
     sync();
     refresh();
   }
   // Range editing suspends the clock only while the user is dragging.
   // Show the full comparison first, then replay those same dates on a loop.
   function manual(left, right) {
-    releaseCover();
     custom = true;
-    dirty = true;
     anchor = over = -1;
-    vx = vy = hold = 0;
+    vx = hold = 0;
     turn = null;
     a = left;
     b = cursor = right;
-    focusDay = cursor;
-    focusPrice = data[cursor][3];
     tour = canPlay() && !paused;
     preview = light ? 2000 : 700;
     dayAngle = cameraDay(cursor);
     resetting = !unwrapped;
-    if (resetting) autoLens(false, pose());
-    else orbit.view.copy(pose());
+    if (!resetting) orbit.view.copy(pose());
     sync();
     refresh();
   }
@@ -666,41 +560,10 @@ function mountMarketReplay(root, panel) {
     const rect = node.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
-  function pan(x, y) {
-    const bound = Math.max(0.08, (targetZoom - 1) * 0.5 + 0.14);
-    if (tour || paused) {
-      const base = framing(orbit.view);
-      shiftX = clamp(-bound, bound, x - base.x);
-      shiftY = clamp(-bound, bound, y - base.y);
-      targetX = base.x + shiftX;
-      targetY = base.y + shiftY;
-    } else {
-      targetX = clamp(-bound, bound, x);
-      targetY = clamp(-bound, bound, y);
-    }
-    refresh();
-  }
-  // Pan against the current pose, even if a rotation or pinch arrived
-  // since the last animation frame.
-  function panBy(dx, dy) {
-    if (!tour && !paused) return pan(targetX + dx, targetY + dy);
-    const base = framing(orbit.view);
-    pan(base.x + shiftX + dx, base.y + shiftY + dy);
-  }
-  function zoomAt(factor, x = w * 0.5, y = h * 0.5 + 15) {
+  function zoomAt(factor) {
     if (unwrapped) return;
     steer();
-    const next = clamp(0.64, 5, targetZoom * factor),
-      ratio = next / targetZoom;
-    targetZoom = next;
-    userZoom = next;
-    // Keep the ray through the pointer fixed while the field of view changes.
-    const dx = x / w - 0.5,
-      dy = ring ? y / h - 0.448 : (y - (w < 475 ? 13 : 15)) / h - 0.5;
-    if (ring && (tour || paused)) {
-      const base = framing(orbit.view);
-      pan(base.x + dx + (shiftX - dx) * ratio, base.y + dy + (shiftY - dy) * ratio);
-    } else pan(dx + (targetX - dx) * ratio, dy + (targetY - dy) * ratio);
+    targetZoom = clamp(0.64, 5, targetZoom * factor);
   }
   scene.addEventListener(
     'wheel',
@@ -708,9 +571,8 @@ function mountMarketReplay(root, panel) {
       if (!e.ctrlKey && document.documentElement.scrollHeight > innerHeight) return;
       if (rangeDrag || unwrapped || (!e.ctrlKey && e.deltaY > 0 && targetZoom <= 0.64)) return;
       e.preventDefault();
-      const { x, y } = position(e);
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1);
-      zoomAt(Math.exp(-clamp(-0.48, 0.48, delta * (e.ctrlKey ? 0.011 : 0.0018))), x, y);
+      zoomAt(Math.exp(-clamp(-0.48, 0.48, delta * (e.ctrlKey ? 0.011 : 0.0018))));
     },
     { passive: false },
   );
@@ -721,7 +583,6 @@ function mountMarketReplay(root, panel) {
       x: (p.x + q.x) / 2,
       y: (p.y + q.y) / 2,
       span: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)),
-      angle: Math.atan2(q.y - p.y, q.x - p.x),
     };
   }
   scene.addEventListener('pointerenter', (e) => {
@@ -729,11 +590,11 @@ function mountMarketReplay(root, panel) {
     refresh();
   });
   scene.addEventListener('pointerdown', (e) => {
-    if (rangeDrag || (e.button !== 0 && e.button !== 2) || pointers.size >= 2) return;
+    if (rangeDrag || e.button !== 0 || pointers.size >= 2) return;
     scene.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, position(e));
     const p = gesture();
-    vx = vy = 0;
+    vx = 0;
     if (resetting) steer();
     drag = {
       ...p,
@@ -741,16 +602,24 @@ function mountMarketReplay(root, panel) {
       mid: (a + b) / 2,
       length: b - a,
       time: e.timeStamp,
-      pan: e.shiftKey || e.button === 2,
+
       moved: pointers.size > 1,
     };
     if (pointers.size > 1) steer();
     refresh();
   });
   scene.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'touch') hover = position(e);
+    if (e.pointerType !== 'touch') {
+      const next = position(e);
+      if (hover && !drag && !unwrapped && !resetting && !rangeDrag && anchor < 0 && w && next.x !== hover.x) {
+        vx = 0;
+        hoverGoal += ((next.x - hover.x) * 1.85) / (w * Math.sqrt(zoom));
+        refresh();
+      }
+      hover = next;
+    }
     if (!pointers.has(e.pointerId)) {
-      if (e.pointerType !== 'touch' && !drag && !vx && !vy && !resetting) {
+      if (e.pointerType !== 'touch' && !drag && !vx && !resetting) {
         const p = position(e);
         const i = orbit.nearest(p.x, p.y, w < 475 ? 14 : 18);
         if (i !== over) {
@@ -774,17 +643,12 @@ function mountMarketReplay(root, panel) {
     if (unwrapped) {
       moveTo(drag.mid + ((p.x - drag.origin) * end) / (w - (w < 475 ? 62 : 76)), drag.length);
     } else if (p.span) {
-      zoomAt(p.span / drag.span, drag.x, drag.y);
-      panBy(dx / w, dy / h);
-      rotateView(0, 0, drag.angle - p.angle);
-    } else if (drag.pan) {
-      panBy(dx / w, dy / h);
+      zoomAt(p.span / drag.span);
     } else {
       const speed = 4.6 / (Math.min(w, h) * Math.sqrt(zoom));
       const t = clamp(8, 60, e.timeStamp - drag.time);
-      rotateView(dx * speed, dy * speed);
+      rotateView(dx * speed);
       vx = clamp(-0.0024, 0.0024, 0.55 * vx + (0.45 * dx * speed) / t);
-      vy = clamp(-0.0024, 0.0024, 0.55 * vy + (0.45 * dy * speed) / t);
     }
     Object.assign(drag, p, { time: e.timeStamp });
     refresh();
@@ -795,12 +659,12 @@ function mountMarketReplay(root, panel) {
       drag = { ...drag, ...gesture(), time: e.timeStamp, moved: true };
       return;
     }
-    if (e.type !== 'pointerup' || reduced.matches || e.timeStamp - drag.time > 75) vx = vy = 0;
+    if (e.type !== 'pointerup' || reduced.matches || e.timeStamp - drag.time > 75) vx = 0;
     if (!drag.moved && e.type === 'pointerup') {
       const p = position(e),
         i = orbit.nearest(p.x, p.y, e.pointerType === 'touch' ? 21 : 18);
       if (i >= 0) {
-        vx = vy = 0;
+        vx = 0;
         if (anchor < 0) {
           anchor = i;
           show($('.ft-sr'), dates[i] + ' selected. Pick a second candle.');
@@ -824,14 +688,12 @@ function mountMarketReplay(root, panel) {
   scene.addEventListener('contextmenu', (e) => e.preventDefault());
   scene.addEventListener('dblclick', home);
   scene.addEventListener('keydown', (e) => {
-    const keys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const keys = { ArrowLeft: -1, ArrowRight: 1 };
     if (e.key in keys) {
-      const [x, y] = keys[e.key];
-      if (unwrapped) moveTo((a + b) / 2 + x + y);
+      if (unwrapped) moveTo((a + b) / 2 + keys[e.key]);
       else {
         steer();
-        if (e.shiftKey) panBy(x * 0.06, y * 0.06);
-        else rotateView(x * 0.13, y * 0.13);
+        rotateView(keys[e.key] * 0.13);
       }
     } else if (e.key === '+' || e.key === '=') zoomAt(1.25);
     else if (e.key === '-') zoomAt(0.8);
@@ -840,7 +702,7 @@ function mountMarketReplay(root, panel) {
       if (tour || paused) {
         paused = tour;
         tour = !paused && canPlay();
-        vx = vy = 0;
+        vx = 0;
         sync();
       } else if (canPlay()) {
         if (custom || anchor >= 0) {
@@ -876,7 +738,7 @@ function mountMarketReplay(root, panel) {
         node.setPointerCapture(e.pointerId);
         anchor = over = -1;
         hover = null;
-        vx = vy = 0;
+        vx = 0;
         const box = node.getBoundingClientRect();
         const value = k ? currentEnd() : a;
         rangeDrag = {
@@ -987,7 +849,7 @@ function mountMarketReplay(root, panel) {
   button.addEventListener('click', () => {
     unwrapped = !unwrapped;
     over = -1;
-    vx = vy = 0;
+    vx = 0;
     sync();
     refresh();
     announce();
@@ -997,7 +859,7 @@ function mountMarketReplay(root, panel) {
     () => {
       if (reduced.matches) {
         takeControl();
-        vx = vy = 0;
+        vx = 0;
       } else if (custom) manual(a, b);
       else if (anchor < 0) home();
       sync();

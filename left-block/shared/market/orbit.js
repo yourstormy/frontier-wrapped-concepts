@@ -6,10 +6,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   // Each asset has its own dollar scale, shared by the camera and both projections.
   const toChart = (value) => 47 + (108 * (value - low)) / (high - low);
   const priceR = (value) => 0.72 + (toChart(value) - 45) * 0.0069;
-  const { Vector3, Quaternion, Euler, Matrix4, PerspectiveCamera } = window.FTThree.THREE;
-  const axisX = new Vector3(1, 0, 0),
-    axisY = new Vector3(0, 1, 0),
-    axisZ = new Vector3(0, 0, 1);
+  const { Quaternion, Euler, Matrix4, PerspectiveCamera } = window.FTThree.THREE;
   const model = new Matrix4(),
     camera = new PerspectiveCamera(34, 1, 0.01, 25);
   const view = new Quaternion(),
@@ -43,7 +40,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   // V10 maps price to radius and advances one pitch every 136 days.
   function autoPose(day, time) {
     if (ring) {
-      // Only yaw follows the trade. Manual camera offsets remain in screen space.
+      // Only yaw follows the trade and pointer.
       return tmp.setFromEuler(euler.set(0.525, (-day * TAU) / 365, 0.205, 'ZXY'));
     }
     return tmp.setFromEuler(
@@ -55,39 +52,11 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       ),
     );
   }
-  const spot = new Vector3();
   const pitch = 1.18,
     dist = ring ? 3.7 : 6.9;
   function lens(w, h) {
     if (paper) return ring ? Math.min(w * 0.49, h * 0.54) : Math.min(w * 0.253, h * 0.258);
     return ring ? Math.min(w * 0.399, h * 0.495) : Math.min(w * 0.239, (h - (w < 475 ? 82 : 91)) * 0.268);
-  }
-  // Frame a smoothed close, rather than letting individual wicks shake the camera.
-  // The animated offset is expressed in the same units as manual pan, so grabbing
-  // the chart mid-flight doesn't jump to a different orbit centre.
-  function framing(w, h, day, price, time, rotation, userZoom) {
-    // The origin belongs to the instrument, never the active candle. Only
-    // explicit pan and pinch gestures can move it (see replay.panBy).
-    if (ring) return { zoom: userZoom ?? (paper ? 1.075 : 1.135), x: 0, y: 0 };
-    const z =
-      userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
-    const angle = (day * TAU) / daysPerTurn,
-      radius = priceR(price);
-    spot
-      .set(Math.sin(angle) * radius, ((day - last / 2) / daysPerTurn) * pitch, Math.cos(angle) * radius)
-      .applyQuaternion(rotation);
-    const k = (lens(w, h) * z * dist) / (dist - spot.z);
-    return {
-      zoom: z,
-      x: (-spot.x * k) / w + 0.11 * Math.sin(0.00036 * time - 0.48),
-      y: (spot.y * k) / h + 0.08 * Math.cos(0.00039 * time) - 0.03,
-    };
-  }
-  function rotate(dx, dy, dz = 0) {
-    view.premultiply(tmp.setFromAxisAngle(axisY, dx));
-    view.premultiply(tmp.setFromAxisAngle(axisX, dy));
-    view.premultiply(tmp.setFromAxisAngle(axisZ, dz));
-    view.normalize();
   }
   let targets = [];
   function nearest(x, y, radius = 15) {
@@ -149,8 +118,29 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     model.makeRotationFromQuaternion(view);
     const m = model.elements;
     const focal = camera.projectionMatrix.elements[5] * h * 0.5;
-    const originX = w * (0.5 + panX * normal),
+    let originX = w * (0.5 + panX * normal),
       originY = midY + h * panY * normal;
+    if (ring && !story) {
+      // Centre the projected cylinder, including perspective. The two rim
+      // extrema are independent of yaw and of the gap in the year of data.
+      const rimCenter = (i) => {
+        let lo = Infinity,
+          hi = -Infinity;
+        for (const level of [0.735, 1.49]) {
+          const y = (level - 1.065) * 0.93;
+          const d = distance - m[6] * y,
+            e = m[4 + i] * y;
+          const den = d * d - m[2] ** 2 - m[10] ** 2;
+          const p = d * e + m[i] * m[2] + m[8 + i] * m[10];
+          const q = Math.sqrt(Math.max(0, p * p - den * (e * e - m[i] ** 2 - m[8 + i] ** 2)));
+          lo = Math.min(lo, (p - q) / den);
+          hi = Math.max(hi, (p + q) / den);
+        }
+        return (normal * focal * (lo + hi)) / 2;
+      };
+      originX = w / 2 - rimCenter(0);
+      originY = h / 2 + rimCenter(1);
+    }
     const flatWidth = w - (small ? 62 : 76),
       flatLeft = small ? 14 : 24;
     const chartTop = small ? 78 : 82,
@@ -644,5 +634,5 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     c.restore();
     return labels;
   }
-  return { view, autoPose, rotate, nearest, draw, framing, lens };
+  return { view, autoPose, nearest, draw, lens };
 };

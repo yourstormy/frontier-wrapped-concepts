@@ -263,14 +263,12 @@ window.FTWrapped = (() => {
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7.5 2a7 7 0 1 0 8.5 8.5h-4.5a3 3 0 1 1-4-4Z"/><path d="M10.5 2a7 7 0 0 1 5.5 5.5h-5.5Z"/></svg>Ring</button>
       <button type="button" data-view="bubbles" aria-pressed="false">
         <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="6" cy="9" r="4.8"/><circle cx="14" cy="5.5" r="2.6"/><circle cx="14" cy="12.5" r="2.6"/></svg>Bubbles</button>
-      <button type="button" data-view="flow" aria-pressed="false">
-        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 2h3c4 0 5 5 10 5h3v3h-3C9 10 8 5 4 5H1ZM1 9h3c4 0 5 4 10 4h3v3h-3c-5 0-6-4-10-4H1Z"/></svg>Flow</button>
     </div>`;
     const byVolume = venues
       .map(
         ([venue, amount], i) =>
           `<button type="button" aria-pressed="${i === 0}">
-          <b>${venue}</b><small>${Math.round((100 * amount) / volume)}%</small><span>${usd.format(amount)}</span>
+          <b><i aria-hidden="true">${i + 1}</i>${venue}</b><small>${Math.round((100 * amount) / volume)}%</small><span>${usd.format(amount)}</span>
         </button>`,
       )
       .join('');
@@ -314,8 +312,7 @@ window.FTWrapped = (() => {
         kind: 'intro',
         heading: `${name}${count > 1 ? ' · ' + count + ' wallets' : ''}`,
         big: `<span>${lots.length} trades,</span><br>${lots.filter((d) => d.profit > 0).length} wins`,
-        extra: `<p class="market-caption">${top.pair} · ${top.venue} · Daily candles, 2026</p>
-          <button class="intro-link" type="button">Highlighted · Your biggest win ${ui.icon('ui-chevron', 14, 14)}</button>`,
+        extra: `<p class="market-caption">${top.pair} · ${top.venue} · Daily candles, 2026</p>`,
         share: 'Your 2026, traded.',
         public: archetype.name,
       },
@@ -426,7 +423,7 @@ window.FTWrapped = (() => {
           integer.format(season.field) +
           ' traders in Season 1',
         extra: `<p class="field-split">${integer.format(season.rank - 1)} ahead · ${integer.format(season.field - season.rank)} behind</p>`,
-        table: `<table class="rank-table" aria-label="Season 1 leaderboard by percentile"><tbody>${standings}</tbody></table>`,
+        table: `<table class="rank-table" aria-label="Season 1 leaderboard by percentile"><thead><tr><th scope="col">Percentile</th><th scope="col" colspan="2">Rank range</th></tr></thead><tbody>${standings}</tbody></table>`,
         share: 'Season 1 rank',
         public: 'Frontier Season 1',
       },
@@ -451,87 +448,79 @@ window.FTWrapped = (() => {
     ];
   }
 
-  // Chapter previews use the same observations as the full-size drawings.
-  // Keep them static in the grid, with one optional animation on interaction.
+  // The six crops are the art-directed stills from the highlights frame.
+  // Keep figures and the extra detail for keyboard/pointer inspection live.
   function highlights(report) {
     const { top, best, ranked, venues, volume, favorite, season, identity, lots } = report;
-    const svg = (w, h, body) =>
-      `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">${body}</svg>`;
-    const thumbnail = (w = 520, h = 520) => `<canvas width="${w}" height="${h}"></canvas>`;
-    const venueShare = venues[0][1] / volume;
-    const peaks = Array.from(identity.pulses[identity.peak]);
-    const peak = Math.max(1, ...peaks);
-    const beat = svg(
-      384,
-      66,
-      peaks
-        .map((v, i) => {
-          const x = i * 32 + 16,
-            y = 60 - (54 * v) / peak;
-          const a = 60 + (y - 60) * 0.32;
-          return `<path class="beat" style="--i:${i}" fill="currentColor" stroke="currentColor" stroke-width="2" d="M${x - 16} 60 C${x - 6} 60 ${x - 2} ${a} ${x} ${y} Q${x + 2} 60 ${x + 16} 60Z"/>`;
-        })
-        .join(''),
-    );
     const five = ranked.slice(0, 5);
+    const buys = lots.reduce((sum, t) => sum + t.entry * t.units, 0);
     const weekday = window.FTIdentity.days[identity.peak];
     const cards = [
-      [
-        'winner',
-        'Biggest win',
-        profit(top),
-        thumbnail(800, 340),
-        top.pair + ' · ' + date(top.start) + ' – ' + date(top.end),
-      ],
+      ['winner', 'Biggest win', profit(top), top.pair + ' · ' + date(top.start) + ' – ' + date(top.end)],
       [
         'return',
         'Best return',
         percent.format(best.change),
-        thumbnail(440, 340),
         best.pair + ' · ' + (best.end - best.start) + ' days',
+        [
+          ['Entry', formatPrice(best.entry, best.symbol)],
+          ['Exit', formatPrice(best.exit, best.symbol)],
+        ],
       ],
       [
         'ranking',
         'Top 5 trades',
         profit({ profit: five.reduce((sum, t) => sum + t.profit, 0) }),
-        thumbnail(420, 360),
         'Realized profit',
+        five.slice(0, 2).map((t, i) => [i + 1 + '  ' + t.pair, profit(t)]),
       ],
+      ['venues', 'Top venue', venues[0][0], Math.round((100 * venues[0][1]) / volume) + '% of volume'],
+      ['token', 'Most traded', favorite[0], favorite[1] + ' of ' + lots.length + ' trades'],
       [
-        'venues',
-        'Top venue',
-        venues[0][0],
-        thumbnail(440, 340),
-        Math.round(100 * venueShare) + '% of volume',
+        'volume',
+        'Spot volume',
+        usd.format(volume),
+        venues.length + ' venues',
+        [
+          ['Buys', usd.format(buys)],
+          ['Sells', usd.format(volume - buys)],
+        ],
       ],
-      ['token', 'Most traded', favorite[0], thumbnail(), favorite[1] + ' of ' + lots.length + ' trades'],
-      ['volume', 'Spot volume', usd.format(volume), thumbnail(440, 340), venues.length + ' venues'],
-      ['style', 'Trader type', window.FTIdentity.types[identity.match].name, thumbnail()],
-      ['crates', 'Crates', season.crates.join(' & '), thumbnail(540, 450)],
+      ['style', 'Trader type', window.FTIdentity.types[identity.match].name],
+      ['crates', 'Crates', season.crates.join(' & ')],
       [
         'rhythm',
         'Trading rhythm',
         identity.title,
-        beat,
         identity.week[identity.peak] + ' entries on ' + weekday + 's',
       ],
-      ['leverage', 'Leverage', report.peakLeverage + 'x', ''],
+      [
+        'leverage',
+        'Leverage',
+        report.peakLeverage + 'x',
+        '',
+        [['Perpetuals', report.peakLeverage + 'x peak']],
+      ],
       [
         'rank',
         'Frontier rank',
         '#' + season.rank,
-        thumbnail(356, 380),
         'Top ' + Math.ceil((season.rank / season.field) * 100) + '%',
+        [['Season 1', integer.format(season.field) + ' traders']],
       ],
     ];
     return `<div class="highlights">${cards
       .map(
-        ([key, label, value, visual, pair]) => `
+        ([key, label, value, pair, detail]) => `
         <button type="button" class="highlight" data-chapter="${key}">
           <span class="highlight-label">${label}${ui.icon(['winner', 'rank', 'leverage'].includes(key) ? 'ui-primary' : 'ui-open')}</span>
           <span class="highlight-value">${value}</span>
           ${pair ? `<span class="highlight-pair">${pair}</span>` : ''}
-          <span class="highlight-art" aria-hidden="true">${visual}</span>
+          ${
+            detail
+              ? `<span class="highlight-more">${detail.map(([label, number]) => `<span>${label}<b>${number}</b></span>`).join('')}</span>`
+              : `<img class="highlight-art" src="../../assets/chosen/bento/${key}.png" alt="" decoding="async" fetchpriority="low">`
+          }
         </button>`,
       )
       .join('')}</div>`;
@@ -552,7 +541,9 @@ window.FTWrapped = (() => {
       ${ui.loader(report.lots.length)}
       <div class="story-scroll" aria-label="Year in review" tabindex="0" hidden></div>
       <footer class="story-bottom" hidden>
-        <button type="button" class="story-share">Share this moment</button>
+        <button type="button" class="story-share" aria-label="Share this moment">
+          <span aria-hidden="true" class="share-label">Share <span class="share-choice"><span>this moment</span><span>my Wrapped</span></span></span>
+        </button>
       </footer>`;
     const q = (selector) => stage.querySelector(selector);
     const frame = document.querySelector('.frame'),
@@ -578,12 +569,10 @@ window.FTWrapped = (() => {
         ${item.sub ? '<p class="story-sub">' + item.sub + '</p>' : ''}${item.extra || ''}`;
       let content = copy;
       if (item.kind === 'recap') content = `<div class="highlight-title">${copy}</div>${highlights(report)}`;
-      if (item.kind === 'rank') content = `<div class="rank-summary">${copy}</div>${item.table}`;
+      if (item.kind === 'rank')
+        content = `<div class="rank-ends" aria-hidden="true"><span>#1</span><span>#${integer.format(report.season.field)}</span></div><div class="rank-summary">${copy}</div>${item.table}`;
       const block = `<div class="story-content">${content}</div>`;
-      section.innerHTML =
-        item.kind === 'recap'
-          ? block
-          : `<div class="story-rail"><div class="story-surface">${item.switcher || ''}${block}</div></div>`;
+      section.innerHTML = `<div class="story-rail"><div class="story-surface">${item.switcher || ''}${block}</div></div>`;
       reel.append(section);
       return section;
     });
@@ -646,52 +635,8 @@ window.FTWrapped = (() => {
     const gallery = items.length - 1;
     const tiles = [...q('.highlights').children];
     let revisit = null;
-    q('.intro-link').onclick = () => go(1);
     q('.leverage-replay').onclick = () => art.replayLeverage();
-    // Share the studio renderer. Only the preview under the pointer needs
-    // frames, and it sleeps once the model has caught up with the cursor.
-    let pendingPreview = 0,
-      movingTile = null;
-    function resetPreview() {
-      cancelAnimationFrame(pendingPreview);
-      pendingPreview = 0;
-      if (!movingTile) return;
-      const { canvas, kind } = movingTile;
-      movingTile = null;
-      if (canvas.isConnected) studio.thumbnail(canvas, kind);
-    }
-    function tiltPreview() {
-      pendingPreview = 0;
-      const m = movingTile;
-      if (!m) return;
-      if (current !== gallery || reduced.matches || !m.canvas.isConnected) return resetPreview();
-      m.x += (m.tx - m.x) * 0.19;
-      m.y += (m.ty - m.y) * 0.19;
-      studio.thumbnail(m.canvas, m.kind, m.x, m.y);
-      if (Math.abs(m.tx - m.x) + Math.abs(m.ty - m.y) > 0.006)
-        pendingPreview = requestAnimationFrame(tiltPreview);
-      else if (!m.tx && !m.ty) resetPreview();
-    }
     for (const tile of tiles) {
-      const canvas = tile.querySelector('canvas');
-      if (canvas) {
-        tile.onpointermove = (e) => {
-          if (e.pointerType !== 'mouse' || reduced.matches || !canvas.isConnected) return;
-          if (movingTile?.canvas !== canvas) {
-            resetPreview();
-            movingTile = { kind: tile.dataset.chapter, canvas, x: 0, y: 0 };
-          }
-          const r = tile.getBoundingClientRect();
-          movingTile.tx = (e.clientX - r.left) / r.width - 0.5;
-          movingTile.ty = (e.clientY - r.top) / r.height - 0.5;
-          if (!pendingPreview) pendingPreview = requestAnimationFrame(tiltPreview);
-        };
-        tile.onpointerleave = () => {
-          if (movingTile?.canvas !== canvas) return;
-          movingTile.tx = movingTile.ty = 0;
-          if (!pendingPreview) pendingPreview = requestAnimationFrame(tiltPreview);
-        };
-      }
       tile.onclick = () => {
         revisit = tile;
         go(items.findIndex((item) => item.kind === tile.dataset.chapter));
@@ -718,13 +663,10 @@ window.FTWrapped = (() => {
     };
     const modes = [...q('.venue-modes').children];
     const panel = q('.venues');
-    const subtitle = panel.querySelector('.story-sub');
     function setView(mode) {
       const view = mode.dataset.view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
       panel.dataset.view = view;
-      subtitle.textContent =
-        view === 'flow' ? 'Buy and sell volume by pair and venue' : 'Buy and sell volume by venue';
       art?.venueView(view);
     }
     for (const mode of modes) mode.onclick = () => setView(mode);
@@ -794,7 +736,6 @@ window.FTWrapped = (() => {
         node.classList.toggle('current', j === i);
         node.inert = j !== i;
       });
-      if (fromGrid) resetPreview();
       if (fromGrid && item.kind === 'style') chooseType(report.identity.match);
       if (fromGrid && item.kind === 'rhythm') weekday(report.identity.peak);
       studio.enter(item.kind);
@@ -802,7 +743,7 @@ window.FTWrapped = (() => {
         revisit.focus({ preventScroll: true });
         revisit = null;
       } else if (!last && document.activeElement?.closest('.highlights')) reel.focus({ preventScroll: true });
-      share.textContent = last ? 'Share my Wrapped' : 'Share this moment';
+      share.setAttribute('aria-label', last ? 'Share my Wrapped' : 'Share this moment');
       if (item === winningChapter) inspectDay();
       art?.invalidate();
     }
@@ -811,7 +752,6 @@ window.FTWrapped = (() => {
       stopped = true;
       cancelAnimationFrame(scanFrame);
       controller.abort();
-      cancelAnimationFrame(pendingPreview);
       studio.dispose();
       art?.stop();
       finishScan();
@@ -856,6 +796,15 @@ window.FTWrapped = (() => {
           { opacity: 0, transform: 'translateY(22px)' },
           { opacity: 1, transform: 'translateY(0)' },
         ];
+        if (startIndex === gallery) {
+          for (const tile of tiles)
+            tile.animate(incoming, {
+              duration: 480,
+              delay: 310 + Number(tile.dataset.delay) * 1300,
+              easing: 'cubic-bezier(.18,.8,.24,1)',
+              fill: 'backwards',
+            });
+        }
         const copy = sections[startIndex].querySelector('.story-content').animate(incoming, {
           duration: 570,
           delay: 315,
@@ -920,13 +869,6 @@ window.FTWrapped = (() => {
     const start = performance.now();
     let previous = -1,
       lastCut = -1;
-    // Keep shader setup out of the initial slide, and render each preview once.
-    const previews = tiles.filter((tile) => tile.querySelector('canvas'));
-    const previewCount = previews.length;
-    function preview() {
-      const tile = previews.shift();
-      studio.thumbnail(tile.querySelector('canvas'), tile.dataset.chapter);
-    }
     const ease = (t) => t * t * (3 - 2 * t);
     const unit = (t) => Math.max(0, Math.min(1, t));
     function scan(now) {
@@ -960,11 +902,9 @@ window.FTWrapped = (() => {
         previous = n;
       }
       if (reduced.matches || ms >= 3060) {
-        while (previews.length) preview();
         reveal();
         return;
       }
-      if (previews.length && ms > 875 + (previewCount - previews.length) * (1900 / previewCount)) preview();
       scanFrame = requestAnimationFrame(scan);
     }
     scanFrame = requestAnimationFrame(scan);

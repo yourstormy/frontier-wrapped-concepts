@@ -738,245 +738,90 @@ window.FTPlates = (() => {
       min(h * 0.5 - max(101, h * 0.125), max(min(h * 0.297, unit * 0.36), abs(anchor[1]) + font * 2.54));
     quote(c, picked.name + ' · Volume', fmt.format(picked.total), anchor, tx, ty, font, -w * 0.47, w * 0.47);
   }
-  // The full-frame layouts use the same sorted venue indices as the ring.
-  // Derive the links once, before any animation or hit testing.
   function venueLinks(report) {
-    return report.venues.map(([name, total]) => {
-      const pairs = new Map();
-      for (const trade of report.lots) {
-        if (trade.venue === name) pairs.set(trade.pair, (pairs.get(trade.pair) || 0) + trade.volume);
-      }
-      return {
-        name,
-        total,
-        share: total / report.volume,
-        pairs: [...pairs].sort((a, b) => b[1] - a[1]),
-      };
-    });
+    return report.venues.map(([name, total]) => ({
+      name,
+      total,
+      share: total / report.volume,
+      trades: report.lots.filter((trade) => trade.venue === name).length,
+    }));
   }
   function venueColor(active, neutral) {
     return 'rgb(' + [187, 255, 61].map((v) => round(mix(neutral, v, active))).join(',') + ')';
   }
 
-  // Pack the three venue disks along the long axis of the viewport.
-  // Radii are proportional to sqrt(volume), so area carries the value.
+  // Area is proportional to volume. Fit the entire triplet between the
+  // title and the action, with the smaller two circles tangent to the first.
   function bubbles(c, w, h, rows, focus, reveal) {
     const portrait = w <= h;
-    const length = max(w, h),
-      breadth = min(w, h);
-    const pad = max(5, breadth * 0.01);
-    const ratio = sqrt((rows[1]?.share ?? 0) / rows[0].share);
-    const reach = 1 + sqrt(1 + 2 * ratio) + ratio;
-    const radius = min(breadth * 0.636, max(breadth * 0.447, (length * 1.064) / reach));
-    const split = radius * ratio + pad / 2;
-    const distance = (r) => sqrt((radius + r + pad) ** 2 - split ** 2);
-    const start =
-      rows.length === 1 ? length / 2 : (length - distance(radius * ratio) + radius - radius * ratio) / 2;
-    const shift = portrait ? min(12, length * 0.014) : 0;
-    const disks = rows.map((row, i) => {
-      const r = radius * sqrt(row.share / rows[0].share);
-      const u = start + (i ? distance(r) : 0) + shift;
-      const v = breadth / 2 + (i === 0 ? 0 : i === 1 ? -split : split);
-      const x = portrait ? v : u,
-        y = portrait ? u : v;
-      return { x, y, r };
+    const edge = h <= 540 ? 10 : min(32, max(16, h * 0.0356));
+    const top =
+      edge +
+      (portrait ? 96 : h <= 540 ? 36 : 54) +
+      min(28, w * 0.057, h * 0.052) +
+      20 +
+      max(12, min(16, h * 0.0185));
+    const bottom = h - edge - (h <= 540 ? 39 : 55);
+    const length = portrait ? bottom - top : w;
+    const breadth = portrait ? w : bottom - top;
+    const unit = rows.map((row) => sqrt(row.share / rows[0].share));
+    const gap = min(w, h) * 0.016;
+    const split = unit[1] + unit[2];
+    const along = (r, v) => sqrt((1 + r) ** 2 - v ** 2);
+    const extent = max(along(unit[1], unit[2]) + unit[1], along(unit[2], unit[1]) + unit[2]);
+    const radius = min((breadth - 2 * gap) / 2 / max(1, split), (length - 3 * gap) / (1 + extent));
+    const center = (length - radius * (extent - 1) - gap) / 2;
+    const disks = unit.map((ratio, i) => {
+      const v = i === 0 ? 0 : i === 1 ? -unit[2] * radius - gap / 2 : unit[1] * radius + gap / 2;
+      const u = center + (i === 0 ? 0 : sqrt((radius * (1 + ratio) + gap) ** 2 - v ** 2));
+      return { x: portrait ? w / 2 + v : u, y: top + (portrait ? u : breadth / 2 + v), r: ratio * radius };
     });
     c.save();
     c.translate(-w / 2, -h / 2);
     disks.forEach(({ x, y, r }, i) => {
-      const local = ease(i * 0.082, 0.83 + i * 0.082, reveal);
-      if (!local) return;
-      const { name, total, share } = rows[i];
+      const t = ease(i * 0.065, 0.86 + i * 0.065, reveal);
+      if (t < 0.01) return;
+      const { name, total, share, trades } = rows[i];
       const active = focus.shares[i];
-      const size = min(r, breadth * 0.49);
-      const figure = min(size * (i ? 0.52 : 0.565), w * (i ? 0.128 : 0.36));
-      const nameSize = max(12, min(38, size * (i ? 0.135 : 0.095)));
-      const valueSize = max(11, min(25, size * (i ? 0.102 : 0.064)));
+      const small = r < 115;
+      const figure = r * (small ? 0.5 : 0.566);
+      const label = min(38, r * (small ? 0.205 : 0.153));
+      const amount = min(26, r * (small ? 0.165 : 0.137));
+      const count = small ? 50 : 100;
+      const color = venueColor(active, i === 2 ? 176 : 220);
       c.save();
       c.translate(x, y);
-      c.scale(local, local);
-      // All three labels stay in place when the selection changes.
-      circle(c, [0, 0], r - (1 - active) * pad * 0.4, venueColor(active, i === 2 ? 150 : 220));
-      c.letterSpacing = '-0.5px';
-      if (!i) {
-        const heading = min(28, max(15, size * 0.079));
-        const labelY = portrait ? max(-size * 0.73, max(129, h * 0.148) - y) : -size * 0.73;
-        txt(c, 'Where you traded', [0, labelY], heading, '#000');
-        if (!portrait || h > 680)
-          txt(c, 'Buy and sell volume', [0, labelY + heading * 1.25], max(11, heading * 0.64), '#000', 0.65);
+      c.scale(t, t);
+      circle(c, [0, 0], r, color);
+      // The graduated rim repeats the volume share. Only the selected
+      // slice of the scale carries full ink, with a precise endpoint.
+      const end = share * ease(0.18, 0.96, t);
+      const at = (u, d) => [sin(T * u) * r * d, -cos(T * u) * r * d];
+      for (let k = 0; k < count; k++) {
+        const u = k / count;
+        const major = k % (count / 10) === 0;
+        line(c, at(u, major ? 0.852 : 0.89), at(u, 0.932), black, u < end ? 0.9 : 0.225, major ? 1.4 : 1);
       }
-      const top = i
-        ? portrait
-          ? min(0, h - max(70, h * 0.098) - y - figure * 0.52 - valueSize)
-          : i === 1
-            ? max(0, (h <= 540 ? 50 : 80) + figure * 0.51 + nameSize * 1.1 - y)
-            : 0
-        : size * (portrait ? 0.138 : 0.07);
-      txt(c, name, [0, top - figure * 0.51 - nameSize * 0.54], nameSize, '#000');
-      c.letterSpacing = -0.045 * figure + 'px';
-      txt(c, round(share * 100) + '%', [0, top], figure, '#000');
-      c.letterSpacing = '-0.3px';
-      txt(c, fmt.format(total), [0, top + figure * 0.51 + valueSize * 0.52], valueSize, '#000', 0.76);
+      const pin = at(end, 0.894);
+      circle(c, pin, max(2, r * 0.023), black);
+      circle(c, pin, max(0.9, r * 0.01), color);
+      const showCount = r >= 105;
+      const baseline = showCount ? -r * 0.044 : 0;
+      c.letterSpacing = -label * 0.025 + 'px';
+      txt(c, name, [0, baseline - figure * 0.53 - label * 0.67], label, black);
+      c.letterSpacing = -figure * 0.047 + 'px';
+      txt(c, round(share * 100) + '%', [0, baseline], figure, black);
+      c.letterSpacing = -amount * 0.015 + 'px';
+      txt(c, fmt.format(total), [0, baseline + figure * 0.54 + amount * 0.56], amount, black);
+      if (showCount) {
+        const fs = min(19, r * 0.096);
+        txt(c, trades + ' trades', [0, baseline + figure * 0.54 + amount + fs * 0.95], fs, black, 0.66);
+      }
       c.restore();
     });
     c.restore();
     return (px, py) =>
       disks.findIndex(({ x, y, r }) => Math.hypot((px + 0.5) * w - x, (py + 0.5) * h - y) <= r);
-  }
-
-  // Linear USD scale on both sides. Pair ribbons meet at the venue
-  // in order, without crossings. The hairlines move along the same curves.
-  function flow(c, w, h, rows, focus, reveal, t) {
-    const portrait = w <= h;
-    const short = h <= 520;
-    const fs = min(28, max(11, w * 0.03), h * 0.043);
-    const amountSize = max(10, fs * 0.69);
-    const left = portrait ? max(100, w * 0.293) : min(w * 0.29, max(216, w * 0.235));
-    const right = w - (portrait ? w * 0.244 : min(w * 0.29, max(190, w * 0.224)));
-    const top = portrait ? max(163, h * 0.295) : h * (short ? 0.262 : 0.248);
-    const height = h - top - max(short ? 55 : 88, h * (short ? 0.176 : 0.163));
-    const scale = height * (short ? 0.39 : 0.46);
-    const pairCount = rows.reduce((n, row) => n + row.pairs.length, 0);
-    const slot = (height - scale) / pairCount;
-    const step = (height - scale) / rows.length;
-    const margin = min(28, w * 0.023);
-    const rail = max(2, min(5, w * 0.005));
-    const hits = [];
-    let source = top,
-      target = top,
-      core = top + (height - scale) / 2;
-    const easeX = (u) => (3 - 2 * u) * u * u;
-    c.save();
-    c.translate(-w / 2, -h / 2);
-    rows.forEach(({ name, share, pairs, total }, i) => {
-      const power = focus.shares[i];
-      const hue = venueColor(power, i === 1 ? 172 : 210);
-      const band = scale * share;
-      const middle = target + (band + step) * 0.5;
-      let cursor = target + step / 2;
-      const section = target;
-      target += step + band;
-      const cut = cursor;
-      hits.push({ i, side: 1, from: section, to: target });
-      pairs.forEach(([pair, amount]) => {
-        const thickness = (band * amount) / total;
-        const y1 = source + slot * 0.5,
-          y2 = cursor;
-        // Bundle the streams into a single volume column at the centre.
-        // Split it at the same USD scale into the three venue totals.
-        const mid = core;
-        core += thickness;
-        const path = (u) => (u < 0.5 ? mix(y1, mid, easeX(u * 2)) : mix(mid, y2, easeX(u * 2 - 1)));
-        hits.push({ i, side: 0, from: source, to: source + slot + thickness, path, thickness });
-        source += slot + thickness;
-        cursor += thickness;
-        const span = right - left;
-
-        const half = span / 2;
-        const center = left + half;
-        function ribbon(offset) {
-          c.moveTo(left, y1 + offset);
-          c.bezierCurveTo(
-            left + half / 3,
-            y1 + offset,
-            center - half / 3,
-            mid + offset,
-            center,
-            mid + offset,
-          );
-          c.bezierCurveTo(center + half / 3, mid + offset, right - half / 3, y2 + offset, right, y2 + offset);
-        }
-        c.save();
-        c.beginPath();
-        c.rect(left, top, span * reveal, height);
-        c.clip();
-        c.beginPath();
-        ribbon(0);
-        c.lineTo(right, y2 + thickness);
-        c.bezierCurveTo(
-          right - half / 3,
-          y2 + thickness,
-          center + half / 3,
-          mid + thickness,
-          center,
-          mid + thickness,
-        );
-        c.bezierCurveTo(
-          center - half / 3,
-          mid + thickness,
-          left + half / 3,
-          y1 + thickness,
-          left,
-          y1 + thickness,
-        );
-        c.closePath();
-        c.globalAlpha = reveal * (0.15 + 0.21 * power);
-        c.fillStyle = hue;
-        c.fill();
-        const count = max(2, round(thickness / (portrait ? 3.5 : 5)));
-        c.beginPath();
-        for (let k = 1; k < count; k++) ribbon((thickness * k) / count);
-        c.strokeStyle = hue;
-        c.globalAlpha = reveal * (0.28 + 0.32 * power);
-        c.lineWidth = 1;
-        c.stroke();
-        c.beginPath();
-        ribbon(0);
-        ribbon(thickness);
-        c.globalAlpha = reveal * 0.94;
-        c.stroke();
-        if (power > 0.01) {
-          for (let k = 0; k < max(1, floor(count / 3)); k++) {
-            const u = tau(t * 0.235 + k * 0.382 + y1 / height);
-            const d = ((k + 0.5) * thickness) / max(1, floor(count / 3));
-            const a = max(0, u - 0.039);
-            const opacity = power * ease(0, 0.06, u) * (1 - ease(reveal - 0.06, reveal, u));
-            line(c, [left + a * span, d + path(a)], [left + u * span, d + path(u)], lime, opacity, 1.5);
-          }
-        }
-        c.restore();
-        c.globalAlpha = reveal;
-        c.fillStyle = hue;
-        c.fillRect(left - rail, y1, rail, thickness);
-        const y = y1 + thickness / 2;
-        if (short) txt(c, pair, [left - margin, y], fs, hue, reveal, 'right');
-        else {
-          txt(c, pair, [left - margin, y - amountSize * 0.69], fs, hue, reveal, 'right');
-          txt(c, fmt.format(amount), [left - margin, y + fs * 0.69], amountSize, ink, reveal * 0.72, 'right');
-        }
-      });
-      const end = ease(0.64, 1, reveal);
-      c.globalAlpha = end;
-      c.fillStyle = hue;
-      c.fillRect(right, cut, rail, band);
-      const big = min(fs * 2.27, step * 0.44);
-      txt(c, name, [right + margin, middle - big * 0.625 - fs * 0.39], fs, hue, end, 'left');
-      txt(c, round(share * 100) + '%', [right + margin, middle], big, hue, end, 'left');
-      txt(
-        c,
-        fmt.format(total),
-        [right + margin, middle + big * 0.62 + amountSize * 0.47],
-        amountSize,
-        ink,
-        end * 0.72,
-        'left',
-      );
-    });
-    c.restore();
-    return (px, py) => {
-      const x = (px + 0.5) * w,
-        y = (py + 0.5) * h;
-      const u = clamp((x - left) / (right - left));
-      for (const hit of hits) {
-        if (x <= left || x >= right) {
-          if (hit.side === Number(x >= right) && y >= hit.from && y < hit.to) return hit.i;
-        } else if (!hit.side) {
-          const offset = y - hit.path(u);
-          if (offset >= 0 && offset <= hit.thickness) return hit.i;
-        }
-      }
-      return -1;
-    };
   }
 
   // The seven case orbits converge into a twelve-month pulse trace.
@@ -1323,7 +1168,6 @@ window.FTPlates = (() => {
     inside,
     volume,
     bubbles,
-    flow,
     week,
     standings,
     rankScale,

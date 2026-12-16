@@ -34,14 +34,14 @@ window.FTStoryArt = (() => {
       const baseScale = orbit.lens(w, h);
       // Rotate the series around one plumb axis. The pitch changes only
       // on the controlled push in from the overview to the winning trade.
-      const pitch = ring ? mix(thin ? 0.85 : 0.73, thin ? 0.78 : 0.565, zoomIn) : 1.412;
+      const pitch = ring ? mix(thin ? 0.94 : 0.87, thin ? 0.71 : 0.535, zoomIn) : 1.412;
       const yaw = turn + sin(0.21 * t) * (0.115 - 0.064 * zoomIn);
-      rotation.set(pitch, center + yaw, 0, 'ZXY');
+      rotation.set(pitch, center + yaw, ring ? mix(0.28, 0.16, zoomIn) : 0, 'ZXY');
       orbit.view.setFromEuler(rotation);
       const size = ring
         ? thin
           ? min(w * 0.84, h * 0.452)
-          : min(w * 0.45, h * 0.587)
+          : min(w * 0.45, h * 0.614)
         : thin
           ? min(w * 0.79, h * 0.35)
           : min(w * 0.456, h * 0.474);
@@ -73,21 +73,16 @@ window.FTStoryArt = (() => {
   // between sectors is cut inside it, so small venues keep their place.
   function venueDial(ctx, w, h, report, focus, opacity, bridge = {}) {
     const compact = w <= h;
-    const thumb = !!focus.preview,
-      print = !focus.studio && !thumb;
-    const cx = (print || thumb || compact ? 0 : 0.229 * w) * (1 - (bridge.dive || 0));
-    // Leave room for the view switcher between the wordmark and the rim.
-    const room = compact ? h * 0.504 - max(105, h * 0.036 + 88) : 0;
-    const cy =
-      (thumb || print ? 0 : compact ? -0.192 * h + max(0, h * 0.38 - room) * 0.5 : -0.014 * h) *
-      (1 - (bridge.dive || 0));
-    const r =
-      (thumb || print
-        ? min(w, h) * 0.445
-        : compact
-          ? min(w * 0.411, room * 0.547)
-          : min(w * 0.221, h * 0.401)) * (bridge.size ?? 1);
-    const squash = compact ? 0.756 : 0.79;
+    const still = !focus.studio;
+    const cx = 0;
+    const radius = still ? min(w, h) * 0.445 : min(w * 0.453, h * (compact ? 0.392 : 0.79));
+    const squash = still
+      ? 0.79
+      : compact
+        ? min(1.14, (h / 2 - max(110, h * 0.12)) / radius / 1.085)
+        : min(0.85, (h / 2 - max(42, h * 0.08)) / radius / 1.15);
+    const r = radius * (bridge.size ?? 1);
+    const cy = still ? 0 : radius * squash * 0.045;
     const axis = focus.input.turn - PI * 0.72;
     const at = (u, d, y = 0) => {
       const a = axis + TAU * u;
@@ -131,26 +126,26 @@ window.FTStoryArt = (() => {
       ctx.lineTo(...q);
       ctx.stroke();
     };
-    const count = compact && !thumb ? 120 : 200;
+    const count = still ? 120 : 100 * (compact ? 2 : 4);
     const ribs = [];
     let cursor = 0;
     rows.forEach(([, amount], i) => {
       const part = amount / report.volume;
       const n = max(1, Math.round(count * part));
       const active = focus.shares?.[i] ?? Number(i === focus.venue);
-      const elevation = 0.038 + 0.068 * active;
-      const grey = i % 2 === 0 ? 194 : 130;
+      const elevation = squash * (0.034 + 0.062 * active);
+      const grey = [220, 169, 104][i % 3];
       const color = 'rgb(' + [187, 255, 61].map((v) => Math.round(mix(grey, v, active))).join(',') + ')';
       const gap = min(0.0045, part * 0.08);
       const step = (part - gap * 2) / n;
       for (let k = 0; k < n; k++) {
         const a = cursor + gap + k * step,
           b = a + step * 0.81;
-        const d = 0.725 - 0.087 * active;
+        const d = 0.83 - 0.087 * active;
         const y = at(a, 1)[1];
         ribs.push({ a, b, d, y, elevation, color });
       }
-      rule(at(cursor, 0.58), at(cursor, 1.118), 0.58);
+      rule(at(cursor, 0.687), at(cursor, 1.092), 0.58);
       cursor += part;
     });
     ribs.sort((a, b) => a.y - b.y);
@@ -167,23 +162,28 @@ window.FTStoryArt = (() => {
     for (let k = 0; k < count; k++) {
       const u = k / count;
       rule(at(u, 1.06), at(u, k % 10 ? 1.083 : 1.122), k % 10 ? 0.36 : 0.86);
-      rule(at(u, 0.55), at((k + 1) / count, 0.55), 0.22, 0.8);
+      rule(at(u, 0.68), at((k + 1) / count, 0.68), 0.22, 0.8);
     }
-    const centerInk = bridge.toVenue
-      ? glide(0.62, 0.98, bridge.amount)
-      : 1 - glide(1, 1.35, bridge.size ?? 1);
-    if (!print && !thumb && centerInk > 0) {
-      const [name, amount] = rows[focus.venue];
-      ctx.fillStyle = '#fff';
-      ctx.globalAlpha = opacity * centerInk;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '450 ' + r * 0.276 + 'px "ABC Schengen A", sans-serif';
-      ctx.letterSpacing = -r * 0.009 + 'px';
-      ctx.fillText(Math.round((100 * amount) / report.volume) + '%', cx, cy - r * 0.079);
-      ctx.letterSpacing = '0px';
-      ctx.font = '400 ' + max(13, r * 0.079) + 'px "ABC Schengen A", sans-serif';
-      ctx.fillText(name, cx, cy + r * 0.121);
+    // Place index marks on the same radial as the midpoint of each arc.
+    if (!still) {
+      cursor = 0;
+      rows.forEach(([, amount], i) => {
+        const share = amount / report.volume;
+        const [x, y] = at(cursor + share / 2, 0.877, squash * 0.05);
+        const size = min(16, max(10, w * 0.025), h * 0.029);
+        const show = glide(0.56, 0.95, bridge.amount ?? 1) * (1 - glide(1, 1.3, bridge.size ?? 1));
+        ctx.globalAlpha = opacity * show;
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(x, y, size * 1.04, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = focus.venue === i ? '#bbff3d' : 'white';
+        ctx.font = '450 ' + size + 'px "ABC Schengen A",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), x, y + size * 0.045);
+        cursor += share;
+      });
     }
     ctx.restore();
   }
@@ -196,11 +196,10 @@ window.FTStoryArt = (() => {
     const settle = bridge.toVenue ? glide(0.66, 0.986, bridge.amount) : 1 - glide(0, 0.3, bridge.dive || 0);
     const ring = 1 - settle * (1 - views.ring);
     if (ring > 0.001 || bridge.toVenue) venueDial(ctx, w, h, report, focus, alpha * ring, bridge);
-    for (const key of ['bubbles', 'flow']) {
-      const reveal = glide(0.31, 0.987, settle * views[key]);
-      if (reveal <= 0.002) continue;
-      const pick = window.FTPlates[key](ctx, w, h, studio.book.links, focus, reveal, time);
-      if (key === focus.view) studio.venueAt = reveal > 0.82 ? pick : null;
+    const reveal = glide(0.14, 0.977, settle * views.bubbles);
+    if (reveal > 0.002) {
+      const pick = window.FTPlates.bubbles(ctx, w, h, studio.book.links, focus, reveal);
+      if (focus.view === 'bubbles') studio.venueAt = reveal > 0.82 ? pick : null;
     }
   }
 
@@ -261,7 +260,12 @@ window.FTStoryArt = (() => {
     };
     const multiplier = (amount = 1) => {
       const sheet = charts.leverage(ctx, w, h, report.peakLeverage, focus.counter, amount);
-      toolbars('night', 'grey', amount > 0.47 ? 1 : 0, sheet);
+      // Follow the actual opening around the plate, also on a red replay.
+      const edge = h <= 540 ? 10 : max(16, min(32, h * 0.0356));
+      const { height, center } = charts.plateSize(w, h);
+      const progress = smooth(amount);
+      const margin = ((h - height) * progress * (2 - progress)) / 2 + center * progress;
+      toolbars('night', 'grey', margin >= edge + 6 && progress > 0.28 ? 1 : 0, sheet);
     };
     const shot = (kind, index) => {
       if (kind === 'leverage') return multiplier();
@@ -408,8 +412,9 @@ window.FTStoryArt = (() => {
       const before = from === 'leverage' ? 'grey' : first;
       const after = to === 'leverage' ? 'grey' : second;
       const stage = ctx.canvas.parentElement;
-      stage.dataset.top = travel < 0.95 ? before : after;
-      stage.dataset.bottom = travel < 0.065 ? before : after;
+      const edge = h <= 540 ? 10 : max(16, min(32, h * 0.0356));
+      stage.dataset.top = (1 - travel) * h > edge + 20 ? before : after;
+      stage.dataset.bottom = travel * h < edge + 20 ? before : after;
     }
   }
 
@@ -425,7 +430,7 @@ window.FTStoryArt = (() => {
     day: null,
     venue: 0,
     view: 'ring',
-    views: { ring: 1, bubbles: 0, flow: 0 },
+    views: { ring: 1, bubbles: 0 },
     lanes: [1, 0, 0, 0, 0],
     input: inputState(),
   });
@@ -574,6 +579,18 @@ window.FTStoryArt = (() => {
       input.age += dt;
     }
     const copy = sections.map((s) => s.firstElementChild);
+    const shareButton = reel.parentElement.querySelector('.story-share');
+    const gallery = [...reel.querySelectorAll('.highlight')];
+    let growth = -1;
+    // Offset a card by its position in the grid, independent of DOM order.
+    function revealGallery(progress) {
+      for (const tile of gallery) {
+        const delay = Number(tile.dataset.delay);
+        const show = reduced.matches ? Number(progress >= 0.5) : glide(0.48 + delay, 0.83 + delay, progress);
+        tile.style.opacity = String(show);
+        tile.style.transform = show === 1 ? '' : 'translate3d(0,' + (1 - show) * 22 + 'px,0)';
+      }
+    }
     let previousScroll = -1,
       scrub = null,
       travel = null;
@@ -800,6 +817,14 @@ window.FTStoryArt = (() => {
           continue;
         }
         const distance = i === j ? 0 : k === i ? phase : 1 - phase;
+        if (stops[k].kind === 'recap') {
+          node.style.transform = '';
+          node.style.opacity = String(
+            reduced.matches ? Number(distance <= 0.5) : glide(0.41, 0.78, 1 - distance),
+          );
+          revealGallery(1 - distance);
+          continue;
+        }
         const isRank = stops[k].kind === 'rank';
         if (!reduced.matches && isRank && stops[i].kind === 'leverage') {
           const reveal = glide(0.36, 0.84, phase);
@@ -895,10 +920,44 @@ window.FTStoryArt = (() => {
       if (i !== j) advance(inputs[index === i ? j : i], dt, null);
       const from = stops[i].kind,
         to = stops[j].kind;
+      const grow =
+        from === 'recap' && to === 'recap'
+          ? 1
+          : to === 'recap'
+            ? glide(0.15, 0.975, phase)
+            : from === 'recap'
+              ? 1 - glide(0.025, 0.85, phase)
+              : 0;
+      if (from === 'rank' && to === 'recap' && phase > 0 && phase < 1) {
+        const { height, center } = window.FTPlates.plateSize(w, h);
+        const lowerRim = ((h - height) * 0.5 - center) * (1 - glide(0.1, 0.64, phase));
+        shareButton.classList.add('inverting');
+        shareButton.style.setProperty('--paper-height', lowerRim + 'px');
+      } else if (shareButton.style.getPropertyValue('--paper-height')) {
+        shareButton.classList.remove('inverting');
+        shareButton.style.removeProperty('--paper-height');
+      }
+      if (growth !== grow) {
+        shareButton.style.setProperty('--growth', String(grow));
+        growth = grow;
+      }
       const opening = reduced.matches || i !== 0 || j === i ? 1 : glide(0, 1, elapsed / 0.98 + phase * 2.4);
       ctx.save();
       ctx.translate(w / 2, h / 2);
       drawStage(ctx, w, h, elapsed, toolbars, report, focus, camera, from, to, phase, opening, inputs, i, j);
+      // Keep the wordmark legible when the back of the chart crosses it.
+      const shade = (kind) => Number(kind === 'intro' || kind === 'winner');
+      const shadeAlpha = mix(shade(from), shade(to), phase);
+      if (shadeAlpha > 0) {
+        ctx.globalAlpha = shadeAlpha;
+        const band = min(112, h * 0.16);
+        const shadeInk = ctx.createLinearGradient(0, -h / 2, 0, band - h / 2);
+        shadeInk.addColorStop(0, '#000e');
+        shadeInk.addColorStop(0.48, '#000b');
+        shadeInk.addColorStop(1, '#0000');
+        ctx.fillStyle = shadeInk;
+        ctx.fillRect(-w / 2, -h / 2, w, band);
+      }
       ctx.restore();
       if (!reduced.matches) invalidate();
     }
@@ -920,6 +979,17 @@ window.FTStoryArt = (() => {
       }
       ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       plot.resize(dpr);
+      const plate = window.FTPlates.plateSize(w, h);
+      const board = reel.querySelector('.rank');
+      board.style.setProperty('--board-w', plate.width + 'px');
+      board.style.setProperty('--board-h', plate.height + 'px');
+      board.style.setProperty('--board-y', plate.center + 'px');
+      for (const tile of gallery) {
+        tile.dataset.delay = String(
+          (0.12 * tile.offsetTop) / tile.parentElement.offsetHeight +
+            (0.065 * tile.offsetLeft) / tile.parentElement.offsetWidth,
+        );
+      }
       const old = stops;
       stops = sections.map((el) => ({ kind: el.dataset.kind, top: el.offsetTop }));
       if (old.length && old.some((s, i) => s.top !== stops[i].top)) {
@@ -955,6 +1025,21 @@ window.FTStoryArt = (() => {
         interrupt();
         if (!reduced.matches) {
           shortcut = { from, to, start: performance.now() };
+          if (stops[to].kind === 'recap') {
+            for (const tile of gallery)
+              tile.animate(
+                [
+                  { opacity: 0, transform: 'translateY(20px)' },
+                  { opacity: 1, transform: 'none' },
+                ],
+                {
+                  duration: jumpDuration * 0.48,
+                  delay: jumpDuration * (0.38 + Number(tile.dataset.delay)),
+                  easing: 'cubic-bezier(.18,.8,.24,1)',
+                  fill: 'backwards',
+                },
+              );
+          }
           sections[to].firstElementChild.animate(
             [
               { opacity: 0, transform: 'translateY(12px)' },
@@ -1120,40 +1205,5 @@ window.FTStoryArt = (() => {
     }
     ctx.restore();
   }
-  // Reuse the chapter cameras with independent inputs so scrubbing a tile
-  // never changes the view the trader returns to in the full-size story.
-  function previews(report, book) {
-    const winner = marketCamera(report, true);
-    const charts = window.FTPlates;
-    const t = 1.54;
-    return {
-      winner(c, input) {
-        c.scale(0.74, 0.74);
-        c.translate(-24, -103);
-        winner(c, 1440, 900, t, { input, preview: 'winner' }, 1, 1, 1);
-      },
-      return(c, input) {
-        c.translate(-85, -4);
-        c.rotate(0.082);
-        charts.inside(c, 1072, 528, book, input, t, 10, true, true);
-      },
-      volume(c, input) {
-        c.translate(-142, -338);
-        c.rotate(0.24);
-        charts.volume(c, 1740, 1060, book, input, t, 10, true, true);
-      },
-      venues(c, input) {
-        c.translate(102, 65);
-        venueDial(c, 488, 488, report, { input, preview: true, venue: 0 }, 1);
-      },
-      rank(c, input) {
-        c.translate(135, 10);
-        for (let j = -2; j <= 2; j++) {
-          charts.rankScale(c, 184, j * 70, 1050, report.season, 1, j ? 0.32 : 1, true);
-        }
-      },
-    };
-  }
-
-  return { start, print, winningSeries, previews };
+  return { start, print, winningSeries };
 })();
