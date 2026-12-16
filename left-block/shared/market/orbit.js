@@ -628,8 +628,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     }
     if (over >= 0) {
       const q = strip[over];
-      line(q.point(floor), q.point(1.52), paper ? '#303030' : '#fff', 0.85, 0.79);
-      marker(over, paper || 'white', 1);
+      line(
+        q.point(floor),
+        q.point(1.52),
+        negative || paper ? '#303030' : '#fff',
+        negative ? 2.4 : 0.85,
+        0.79,
+      );
+      marker(over, negative ? litInk : paper || 'white', 1);
     }
     c.restore();
     return labels;

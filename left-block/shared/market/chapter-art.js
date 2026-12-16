@@ -879,6 +879,14 @@ window.FTPlates = (() => {
     let shareEnd = 0,
       first = 0;
     c.save();
+    // The small venues follow a common pivot so the disks stay tangent.
+    if (tile) {
+      const { hover, px, py, age } = focus.input;
+      c.rotate(hover * (0.38 * py + 0.11 * sin(age * 1.6)));
+      const scale = 1 - 0.1 * hover;
+      c.scale(scale, scale);
+      c.translate(w * 0.086 * hover * px, 0);
+    }
     c.translate(-w / 2, -h / 2);
     disks.forEach(({ x, y, r }, i) => {
       const t = ease(i * 0.065, 0.86 + i * 0.065, reveal);
@@ -906,6 +914,12 @@ window.FTPlates = (() => {
       const color = venueColor(active, i === 2 ? 176 : 220);
       c.save();
       c.translate(x, y);
+      if (tile) {
+        // Rotate the graduated scale inside each disk, preserving the
+        // area relationship and tangent points of the selected view.
+        const { hover, px, py, age } = focus.input;
+        c.rotate(hover * ((i === 0 ? px : py) * 2.4 + sin(age * 1.9 + i) * 0.37) * (i === 1 ? -1 : 1));
+      }
       c.scale(t, t);
       circle(c, [0, 0], r, color);
       // The graduated rim repeats the volume share. Only the selected
@@ -922,7 +936,7 @@ window.FTPlates = (() => {
           at(u, 0.932),
           black,
           marks * (u < end ? 0.9 : 0.225),
-          major ? 1.4 : 1,
+          tile ? (major ? 3.1 : 1.85) : major ? 1.4 : 1,
         );
       }
       const pin = at(end, 0.894);

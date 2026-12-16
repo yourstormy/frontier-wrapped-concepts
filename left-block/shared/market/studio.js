@@ -122,7 +122,7 @@ window.FTStudio = (() => {
       };
     });
     return ({ t, w, h, turn, mx, my, hover, hit, age, print, thumb, bridge }) => {
-      const s = print ? 1 : min(1.29, (w / h) * 1.02);
+      const s = thumb ? 1.04 : print ? 1 : min(1.29, (w / h) * 1.02);
       const q = bridge?.q ?? 1;
       const outgoing = bridge?.reverse;
       const emerge = smooth((q - 0.125) / 0.661);
@@ -147,26 +147,32 @@ window.FTStudio = (() => {
         const peel = drift * drift * (i - 1);
         m.position.set(
           peel * 0.48 * spin,
-          (1 - i) * 0.724,
-          peel * 0.65 + (thumb ? 0 : 0.07 * hover * cos(t + i)) + flare * 0.48 * cos(age * 7 - i * 0.8),
+          (1 - i) * (0.724 + (thumb ? hover * 0.122 : 0)),
+          peel * 0.65 +
+            (thumb ? hover * (i - 1) * 0.205 : 0.07 * hover * cos(t + i)) +
+            flare * 0.48 * cos(age * 7 - i * 0.8),
         );
-        m.rotation.y = peel * spin * 0.39;
+        m.rotation.y = peel * spin * 0.39 + (thumb ? (1 - i) * hover * 0.15 * sin(t * 2) : 0);
       });
       rods.forEach(({ obj, axis, a, phase, radius }, i) => {
         const u = smooth((q - 0.135 - (i % 5) * 0.016) / 0.582);
-        const theta = a + t * 0.094 + turn * 0.3 + spin * 1.42 * (1 - u);
-        const r = radius + flare * 0.65 + 0.075 * sin(t + phase);
+        const theta = a + t * (thumb ? 0.32 : 0.094) + turn * 0.3 + spin * 1.42 * (1 - u);
+        const r =
+          (thumb ? radius * 0.84 + hover * 0.1 * sin(t * 2 + phase) : radius) +
+          flare * 0.65 +
+          0.075 * sin(t + phase);
         const aspect = print ? 1 : w / h;
         const reach = r * (1 + (1 - u) * (outgoing ? 1.26 : 0.72));
-        obj.quaternion.setFromAxisAngle(axis, phase + t * 0.31 + turn + spin * (1 - u) * 1.6);
+        obj.quaternion.setFromAxisAngle(
+          axis,
+          phase + t * (thumb ? 0.77 : 0.31) + turn + spin * (1 - u) * 1.6,
+        );
         obj.position.set(
           cos(theta) * reach * max(1, aspect * 0.79),
           sin(theta) * reach * max(0.81, min(2.8, 0.87 / aspect)),
           sin(phase + t * 0.49) * 1.28 + drift * 2.4,
         );
-        obj.visible =
-          u > 0.001 &&
-          (!thumb || (Math.abs(obj.position.y) < 1.31 && (obj.position.y > -0.72 || obj.position.x > 0.74)));
+        obj.visible = u > 0.001;
         obj.scale.setScalar(0.22 + 0.78 * u);
       });
     };
@@ -393,8 +399,12 @@ window.FTStudio = (() => {
         }),
       ),
     );
-    return ({ w, h, t, turn, mx, my, cart, print, settle, unspool }) => {
-      const size = print ? 1.24 : min(blend(0.69, 0.835, smooth((h - 625) / 205)), (1.21 * w) / h);
+    return ({ w, h, t, turn, mx, my, cart, print, thumb, settle, unspool }) => {
+      const size = thumb
+        ? 1.07
+        : print
+          ? 1.24
+          : min(blend(0.69, 0.835, smooth((h - 625) / 205)), (1.21 * w) / h);
       const lift = cart.open[1] - cart.open[0];
       scene.userData.light = [0.066 + 0.017 * sin(0.9 * t), -0.026 - 0.018 * lift, 1.13];
       dial.scale.setScalar(size * (w < h ? 0.8 : 0.99));
@@ -629,6 +639,7 @@ window.FTStudio = (() => {
     const camera = new T.PerspectiveCamera((2 * Math.atan(0.25) * 180) / PI, 1, 0.1, 35);
     camera.position.z = 8;
     const shutter = gl ? window.FTSculptures.exposure() : null;
+    let revision = 0;
     const scenes = new Map(),
       images = {};
     let stopped = false,
@@ -638,6 +649,7 @@ window.FTStudio = (() => {
       active = 'intro';
     // Freeze the current blend, including in-flight poses, on an interruption.
     const unitPose = (index) => Float32Array.from({ length: 10 }, (_, i) => Number(i === index));
+    const matchedPose = unitPose(report.identity.match);
     let origin = unitPose(selected);
     function poseAt(now) {
       const amount = reduced.matches ? 1 : smooth((now - change) / 1120);
@@ -653,19 +665,24 @@ window.FTStudio = (() => {
       held = null; // Briefly retain a tap after touch release.
     const cart = { open: [1, 0], rare: 0 };
     let action = null;
-    for (const key of ['crates', 'token', 'style']) {
-      const img = (images[key] = new Image());
-      img.onload = invalidate;
-      img.src = '../../assets/chosen/' + key + '.webp';
-    }
-    // Use the same open lid and material on WebGL loss or in a 2D-only browser.
+    // Keep the fallback in sync with the chosen tier and pose. Only fetch
+    // stills when the renderer or a model is unavailable.
     const stillCases = ['crates.webp', 'bento/crates.png', 'case-sapphire.webp', 'case-obsidian.webp'];
-    function crateImage(i) {
-      const path = stillCases[i];
-      if (!i) return images.crates;
+    function stillImage(kind, thumb) {
+      const pose = thumb ? report.identity.match : selected;
+      const path =
+        kind === 'crates'
+          ? stillCases[controls.tier]
+          : kind === 'style' && pose
+            ? 'style-' + pose + '.webp'
+            : kind + '.webp';
       if (!images[path]) {
         const img = (images[path] = new Image());
-        img.onload = invalidate;
+        img.onload = () => {
+          if (stopped) return;
+          revision++;
+          invalidate();
+        };
         img.src = '../../assets/chosen/' + path;
       }
       return images[path];
@@ -701,11 +718,18 @@ window.FTStudio = (() => {
       const scene = new T.Scene(),
         update = create(scene);
       scenes.set(key, { scene, update });
+      revision++;
       gl.compileAsync(scene, camera).catch(() => {});
     }
     if (gl) {
+      for (const event of ['webglcontextlost', 'webglcontextrestored']) {
+        buffer.addEventListener(event, () => {
+          if (stopped) return;
+          revision++;
+          invalidate();
+        });
+      }
       build('token', emblem);
-
       build('style', portrait);
       readPanels()
         .then((panels) => {
@@ -734,13 +758,25 @@ window.FTStudio = (() => {
       if (auto && allowCycle && !reduced.matches && t > 4.3)
         play((i + 1) % report.season.crates.length, true);
     }
+    // Preview lids have their own timeline. No tier selection, automatic
+    // playback or portrait morph in the full-size reel is modified here.
+    function previewLids(input) {
+      const tier = controls.tier;
+      const upper = tier % 2;
+      const top = blend(upper, smooth((0.16 - input.py) / 0.15), input.hover);
+      const swing = 1 - input.hover * Math.pow(sin(input.age * 1.65), 6);
+      return {
+        open: [smooth((0.67 - top) / 0.67) * swing, smooth((top - 0.33) / 0.67) * swing],
+        rare: blend(Number(tier >= 2), smooth((input.px - 0.04) / 0.18), input.hover),
+      };
+    }
     function draw(ctx, w, h, kind, t, focus, print = false, thumb = false) {
       const still = print || reduced.matches;
       const input = focus.input;
       const now = performance.now();
       const settle = 10;
       const time = still ? 1.54 : t;
-      if (!print) aspect = w / h;
+      if (!print && !thumb) aspect = w / h;
       const retained = held && now < held.until && input.hover < 0.25 && active === kind;
       const probe = retained ? { ...input, px: held.px, py: held.py, hover: 1 } : input;
       const inspect = active === kind && (retained || input.hover > 0.25) && !print ? probePoint : null;
@@ -773,9 +809,9 @@ window.FTStudio = (() => {
       if (kind === 'return') return charts.inside(ctx, w, h, book, probe, time, settle, still);
       if (kind === 'volume') return charts.volume(ctx, w, h, book, probe, time, settle, still);
       if (!gl || !scenes.has(kind) || gl.getContext().isContextLost()) {
-        const img = kind === 'crates' ? crateImage(controls.tier) : images[kind];
+        const img = stillImage(kind, thumb);
         if (img?.naturalWidth) {
-          const size = kind === 'crates' ? min(1.36 * w, h * 0.96) : min(w * 0.98, h * 1.12);
+          const size = thumb ? w : kind === 'crates' ? min(1.36 * w, h * 0.96) : min(w * 0.98, h * 1.12);
           const height = (size * img.naturalHeight) / img.naturalWidth;
           ctx.drawImage(img, -size / 2, -height / 2 + (kind === 'crates' ? h * 0.017 : 0), size, height);
         }
@@ -783,22 +819,21 @@ window.FTStudio = (() => {
       }
       const { scene, update } = scenes.get(kind);
       const { turn, px, py, age, hover, hit } = input;
-      if (kind === 'crates' && !print) {
+      if (kind === 'crates' && !print && !thumb) {
         if (active === 'crates' && !action && input.encounter == null && !input.unspool) {
           play(controls.tier, true);
           action.start -= 1900;
         }
         moveLids(now, active === 'crates' && input.encounter == null && !input.unspool);
       }
-      const dpr = print
-        ? 1
-        : min(1.65, devicePixelRatio || 1, 1440 / max(w, h), Math.sqrt(1100000 / (w * h)));
+      const dpr =
+        print || thumb ? 1 : min(1.65, devicePixelRatio || 1, 1440 / max(w, h), Math.sqrt(1100000 / (w * h)));
       const W = Math.round(w * dpr),
         H = Math.round(h * dpr);
       if (buffer.width !== W || buffer.height !== H) gl.setSize(W, H, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      const weights = print ? unitPose(thumb ? report.identity.match : selected) : poseAt(now);
+      const weights = thumb ? matchedPose : print ? unitPose(selected) : poseAt(now);
       // Energy is continuous even when several choices are made mid-morph.
       const stroke = sat(2 * (1 - weights.reduce((sum, x) => sum + x * x, 0)));
       update({
@@ -821,20 +856,22 @@ window.FTStudio = (() => {
         settle,
         print,
         unspool: input.unspool,
-        cart: print
-          ? { open: controls.tier % 2 ? [0, 1] : [1, 0], rare: Number(controls.tier >= 2) }
-          : input.encounter == null
-            ? cart
-            : {
-                rare: cart.rare,
-                open: cart.open.map((v, i) =>
-                  blend(
-                    smooth((input.encounter - 0.591 - i * 0.046) / 0.162),
-                    v,
-                    smooth((input.encounter - 0.826) / 0.174),
+        cart: thumb
+          ? previewLids(input)
+          : print
+            ? { open: controls.tier % 2 ? [0, 1] : [1, 0], rare: Number(controls.tier >= 2) }
+            : input.encounter == null
+              ? cart
+              : {
+                  rare: cart.rare,
+                  open: cart.open.map((v, i) =>
+                    blend(
+                      smooth((input.encounter - 0.591 - i * 0.046) / 0.162),
+                      v,
+                      smooth((input.encounter - 0.826) / 0.174),
+                    ),
                   ),
-                ),
-              },
+                },
       });
       if (kind === 'crates' && input.unspool) {
         scene.updateMatrixWorld(true);
@@ -1039,6 +1076,12 @@ window.FTStudio = (() => {
     }
     const api = {
       book,
+      get previewRevision() {
+        return revision;
+      },
+      get tier() {
+        return controls.tier;
+      },
       canDrawToken: () => scenes.has('token') && !gl.getContext().isContextLost(),
       passage,
       portraitScan,

@@ -1693,6 +1693,9 @@ h2 + .story-sub,
     'token rhythm rhythm leverage rank crates';
 }
 .wrapped-stage .highlight {
+  /* Keep the composited texture, scrim and background inside the same
+     rounded clip, even when WebKit promotes a blended child on hover. */
+  clip-path: inset(0 round var(--ft-control-radius));
   container-type: size;
   --ink: var(--ft-brand);
   --tile: rgb(255 255 255 / 5%);
@@ -1749,32 +1752,19 @@ h2 + .story-sub,
 .highlight:is([data-chapter='winner'], [data-chapter='leverage']) :is(.highlight-label, .highlight-pair) {
   mix-blend-mode: normal;
 }
+.wrapped-stage .highlight:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
 .highlight-art {
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  object-fit: cover;
   max-width: none;
-  transition:
-    transform 0.6s cubic-bezier(0.2, 0.74, 0.25, 1),
-    opacity 0.4s;
-}
-.highlight .highlight-art.rare-case {
-  opacity: 0;
-}
-.highlight:focus-visible .highlight-art.rare-case {
-  opacity: 1;
-}
-.highlight:focus-visible .highlight-art:has(+ .rare-case) {
-  opacity: 0;
-}
-@media (hover: hover) {
-  .highlight:hover .highlight-art.rare-case {
-    opacity: 1;
-  }
-  .highlight:hover .highlight-art:has(+ .rare-case) {
-    opacity: 0;
-  }
+  height: auto;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
 }
 .highlight-more {
   position: absolute;
@@ -1881,25 +1871,12 @@ h2 + .story-sub,
 .highlight[data-chapter='return'] .highlight-value {
   color: var(--ink);
 }
-@keyframes trace-beat {
-  0%,
-  30%,
-  100% {
-    scale: 1;
-  }
-  9% {
-    scale: 1 1.21;
-  }
-  16% {
-    scale: 1 0.95;
-  }
-  23% {
-    scale: 1 1.1;
-  }
-}
 .highlight-art ~ .highlight-more {
   font-size: min(16px, 7cqw, 12cqh);
   text-wrap: balance;
+}
+.highlight[data-chapter='venues']::before {
+  --scrim: linear-gradient(to right, #0d0d0d 10%, transparent 61%);
 }
 .highlight[data-chapter='token'] .highlight-more {
   color: black;
@@ -1908,7 +1885,9 @@ h2 + .story-sub,
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, var(--shade, #0d0d0d) 0%, transparent 75%);
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--scrim, linear-gradient(to top, var(--shade, #0d0d0d) 0%, transparent 75%));
   opacity: 0;
   transition: opacity 0.28s;
 }
@@ -1928,51 +1907,38 @@ h2 + .story-sub,
     font-size: 1em;
   }
 }
-/* Artwork crops for the 1136 × 580 layout. */
+/* Canvas size is independent of the tile's aspect ratio. */
 .highlight[data-chapter='winner'] .highlight-art {
-  left: -39.95%;
-  top: -10.49%;
-  width: 180.16%;
+  width: 100%;
   height: 100%;
+  mask-image: linear-gradient(to bottom, transparent 1%, #000 27%, #000 60%, transparent 83%);
+}
+.highlight[data-chapter='style'] .highlight-value {
+  mix-blend-mode: normal;
 }
 .highlight[data-chapter='style'] .highlight-art {
-  left: -29.76%;
-  top: -17.83%;
-  width: 190.08%;
-  height: 184.27%;
+  mask-image: linear-gradient(to bottom, black 58%, rgb(0 0 0 / 0.36) 81%, transparent);
+  left: 54%;
+  top: 54%;
+  width: min(105cqw, 125cqh);
   mix-blend-mode: screen;
 }
 .highlight[data-chapter='venues'] .highlight-art {
   width: min(47cqw, 113cqh);
-  right: 10%;
+  left: 71%;
   top: 51%;
-  translate: 0 -50%;
-  height: auto;
 }
 .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
   width: min(48cqw, 130cqh);
-  right: 10%;
-  top: 50%;
 }
 .highlight[data-chapter='token'] .highlight-art {
-  left: -45.36%;
-  top: -5.59%;
-  width: 190.71%;
-  height: 96.85%;
-}
-.highlight[data-chapter='rhythm'] .highlight-art {
-  left: 59.79%;
-  top: 48.92%;
-  width: 43.16%;
-  height: 48.92%;
-  mix-blend-mode: screen;
+  width: max(103cqw, min(121cqw, 80cqh));
+  top: 44%;
+  mask-image: linear-gradient(to bottom, transparent 5%, black 30%, black 68%, transparent 91%);
 }
 .highlight[data-chapter='crates'] .highlight-art {
-  left: 50%;
-  top: 45%;
-  translate: -50% -50%;
-  width: min(190cqw, 123cqh);
-  height: auto;
+  width: min(117cqw, 81cqh);
+  top: 48%;
   mix-blend-mode: screen;
 }
 .wrapped-stage .highlight:is([data-chapter='token'], [data-chapter='rank']) {
@@ -2000,30 +1966,6 @@ h2 + .story-sub,
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .wrapped-stage .highlight:is(:hover, :focus-visible) {
     background-color: color-mix(in srgb, var(--tile), white 6%);
-  }
-  .highlight:is(:hover, :focus-visible) .highlight-art {
-    transform: translate(var(--shift-x, 0px), var(--shift-y, 0px)) rotate(var(--angle, 0deg))
-      scale(var(--close, 1.15));
-  }
-  .highlight[data-chapter='venues'] {
-    --angle: 19deg;
-    --close: 1.11;
-  }
-  .highlight[data-chapter='venues']:has([data-view='bubbles']) {
-    --angle: -7deg;
-  }
-  .highlight[data-chapter='token'] {
-    --angle: -10deg;
-  }
-  .highlight[data-chapter='crates'] {
-    --angle: 6deg;
-    --close: 1.23;
-  }
-  .highlight[data-chapter='winner'] {
-    --close: 1.12;
-  }
-  .highlight[data-chapter='rhythm']:hover .highlight-art {
-    animation: trace-beat 1.32s ease-in-out infinite;
   }
   .highlight:is(:hover, :focus-visible) .highlight-label img {
     transform: translate(2px, -2px);
@@ -2065,20 +2007,10 @@ h2 + .story-sub,
   .highlight-pair {
     font-size: min(13px, 6.7cqw, 15cqh);
   }
-  .highlights .highlight .highlight-art {
-    left: auto;
-    object-fit: contain;
-  }
   .highlights .highlight[data-chapter='venues'] .highlight-art {
-    top: 62%;
-    right: 1%;
-    width: min(48cqw, 87cqh);
-    mask-image: none;
-  }
-  .highlights .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
-    top: 62%;
-    right: 4%;
-    width: min(43cqw, 95cqh);
+    top: 55%;
+    left: 76%;
+    width: min(46cqw, 89cqh);
   }
   .highlights .highlight[data-chapter='ranking'] .highlight-value {
     font-size: min(24px, 9.45cqw, 22cqh);
@@ -2090,30 +2022,24 @@ h2 + .story-sub,
     font-size: min(32px, 19cqw, 32cqh);
   }
   .highlight[data-chapter='winner'] .highlight-art {
-    width: 100%;
-    right: 0;
-    height: 43%;
-    top: 16%;
+    height: 85%;
+    top: 39%;
   }
   .highlight:is([data-chapter='token'], [data-chapter='style'], [data-chapter='crates']) .highlight-art {
-    width: 68%;
-    height: 90%;
-    right: -11%;
-    top: 4%;
+    left: 76%;
+    width: min(69cqw, 128cqh);
+    top: 50%;
+    mask-image: linear-gradient(90deg, transparent 5%, #000 53%);
   }
-  .highlights .highlight[data-chapter='crates'] .highlight-art {
-    translate: none;
-    width: 96%;
-    right: -21%;
-    height: 165%;
-    top: -33%;
+  .highlight[data-chapter='token'] .highlight-art {
+    mask-image:
+      linear-gradient(90deg, transparent 8%, #000 48%),
+      linear-gradient(to bottom, transparent 8%, #000 32%, #000 70%, transparent 95%);
+    mask-composite: intersect;
   }
-  .highlight:not([data-chapter='winner'], [data-chapter='rhythm']) .highlight-art {
-    mask-image: linear-gradient(120deg, transparent 23%, #000 85%);
-  }
-  .highlight[data-chapter='rhythm'] .highlight-art {
-    right: 0;
-    width: 40%;
+  .highlight[data-chapter='style'] .highlight-art {
+    width: min(74cqw, 116cqh);
+    top: 54%;
   }
 }
 @media (orientation: landscape) and (max-height: 530px), (orientation: landscape) and (max-width: 760px) {
@@ -2131,13 +2057,26 @@ h2 + .story-sub,
   .highlights .highlight:is([data-chapter='rhythm'], [data-chapter='winner']) .highlight-pair {
     font-size: min(12px, 6.63cqw);
   }
+  .highlights .highlight[data-chapter='token'] .highlight-art {
+    width: min(82cqw, 99cqh);
+    left: 67%;
+    top: 46%;
+    mask-image:
+      linear-gradient(90deg, transparent 2%, #000 44%),
+      linear-gradient(to bottom, transparent 7%, #000 31%, #000 65%, transparent 91%);
+    mask-composite: intersect;
+  }
+  .highlights .highlight[data-chapter='token'] .highlight-value {
+    font-size: min(24px, 17cqw, 22cqh);
+  }
+  .highlights .highlight[data-chapter='style'] .highlight-art {
+    top: 57%;
+    left: 62%;
+    width: min(100cqw, 103cqh);
+  }
   .highlights .highlight[data-chapter='crates'] .highlight-art {
-    translate: none;
-    top: 10%;
-    left: 0;
-    width: 100%;
-    height: 60%;
-    object-fit: contain;
+    top: 41%;
+    width: min(98cqw, 94cqh);
   }
   .highlights .highlight[data-chapter='crates'] .highlight-value {
     font-size: min(21px, 14cqw, 17cqh);
@@ -2161,7 +2100,7 @@ h2 + .story-sub,
   }
   .highlights .highlight[data-chapter='venues'] .highlight-art {
     top: 56%;
-    right: 9%;
+    left: 74%;
     width: min(42cqw, 100cqh);
   }
   .highlight .highlight-art {

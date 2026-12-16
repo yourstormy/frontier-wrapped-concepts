@@ -529,13 +529,12 @@ window.FTWrapped = (() => {
           <span class="highlight-value">${value}</span>
           ${pair ? `<span class="highlight-pair">${pair}</span>` : ''}
           ${
-            key === 'venues'
-              ? '<canvas class="highlight-art" aria-hidden="true"></canvas>'
-              : detail
-                ? `<span class="highlight-more">${detail.map(([label, number]) => `<span>${label}<b>${number}</b></span>`).join('')}</span>`
-                : `<img class="highlight-art" src="../../assets/chosen/bento/${key}.png" alt="" decoding="async" fetchpriority="low">`
+            detail
+              ? `<span class="highlight-more">${detail.map(([label, number]) => `<span>${label}<b>${number}</b></span>`).join('')}</span>`
+              : key === 'rhythm'
+                ? ''
+                : '<canvas class="highlight-art" aria-hidden="true"></canvas>'
           }
-          ${key === 'crates' ? '<img class="highlight-art rare-case" src="../../assets/chosen/case-obsidian.webp" alt="" decoding="async" fetchpriority="low">' : ''}
           ${captions[key] ? '<span class="highlight-more"><span>' + captions[key][0] + '<b>' + captions[key][1] + '</b></span></span>' : ''}
         </button>`,
       )
@@ -670,17 +669,6 @@ window.FTWrapped = (() => {
     let revisit = null;
     q('.leverage-replay').onclick = () => art.replayLeverage();
     for (const tile of tiles) {
-      const image = tile.querySelector('.highlight-art');
-      if (image) {
-        tile.onpointermove = (event) => {
-          if (event.pointerType !== 'mouse' || reduced.matches) return;
-          const r = tile.getBoundingClientRect();
-          const x = (event.clientX - r.left) / r.width - 0.5;
-          const y = (event.clientY - r.top) / r.height - 0.5;
-          tile.style.setProperty('--shift-x', x * Math.min(32, r.width * 0.1) + 'px');
-          tile.style.setProperty('--shift-y', y * Math.min(18, r.height * 0.1) + 'px');
-        };
-      }
       tile.onclick = () => {
         revisit = tile;
         go(items.findIndex((item) => item.kind === tile.dataset.chapter));
@@ -711,7 +699,6 @@ window.FTWrapped = (() => {
       const view = mode.dataset.view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
       panel.dataset.view = view;
-      window.FTStoryArt.venueTile(q('[data-chapter="venues"] canvas'), report, view);
       art?.venueView(view);
     }
     for (const mode of modes) mode.onclick = () => setView(mode);

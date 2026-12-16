@@ -4,16 +4,16 @@ window.FTIdentity = (() => {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   // The portrait blends between poses at the selected pace.
   const types = [
-    ['The Anchor', 'You hold most positions for at least a week, giving each trade time to settle.', 0.87],
+    ['The Anchor', 'You give most trades at least a week to play out.', 0.87],
     ['The Sprinter', 'You close most trades the same day or the next.', 2.12],
-    ['The Scout', 'You explore new tokens. Almost every trade adds a new name to your list.', 1.31],
+    ['The Scout', 'You try a different token on almost every trade.', 1.31],
     ['The Loyalist', 'One token accounts for at least seven in ten of your trades.', 0.78],
-    ['The Builder', 'You add to open positions, building your stake one trade at a time.', 1.04],
-    ['The Voyager', 'You change venues on most trades, moving between exchanges.', 1.45],
-    ['The Keeper', 'You hold most positions for 45 days or more, riding out whole months.', 0.59],
-    ['The Switch', 'You mix quick flips of up to three days with holds of three weeks or more.', 1.62],
-    ['The Regular', 'The gap between your trades stays remarkably consistent.', 1.16],
-    ['The Drifter', 'You trade on your own schedule, leaving different gaps between entries.', 0.73],
+    ['The Builder', 'You build positions in stages, adding to trades you already hold.', 1.04],
+    ['The Voyager', 'You switch exchanges more often than you stay on one.', 1.45],
+    ['The Keeper', 'You keep most positions open for 45 days or longer.', 0.59],
+    ['The Switch', 'You mix trades of three days or less with holds of three weeks or more.', 1.62],
+    ['The Regular', 'You come back to trade at steady intervals.', 1.16],
+    ['The Drifter', 'The gaps between your trades vary from one entry to the next.', 0.73],
   ].map(([name, copy, pace]) => ({ name, copy, pace }));
 
   function describe(lots) {

@@ -77,7 +77,7 @@ window.FTStoryArt = (() => {
     const cx = 0;
     const radius = still ? min(w, h) * 0.445 : min(w * 0.453, h * (compact ? 0.392 : 0.79));
     const squash = still
-      ? 0.79
+      ? 0.79 + (focus.input.hover || 0) * (focus.input.py || 0) * 0.28
       : compact
         ? min(1.14, (h / 2 - max(110, h * 0.12)) / radius / 1.085)
         : min(0.85, (h / 2 - max(42, h * 0.08)) / radius / 1.15);
@@ -656,6 +656,7 @@ window.FTStoryArt = (() => {
     const copy = sections.map((s) => s.firstElementChild);
     const shareButton = reel.parentElement.querySelector('.story-share');
     const gallery = [...reel.querySelectorAll('.highlight')];
+    const previews = highlightPreviews(gallery, report, studio, camera, reduced, signal, invalidate);
     let growth = -1;
     // Offset a card by its position in the grid, independent of DOM order.
     function revealGallery(progress) {
@@ -1016,6 +1017,9 @@ window.FTStoryArt = (() => {
         shareButton.style.setProperty('--growth', String(grow));
         growth = grow;
       }
+      if (from === 'recap' || (to === 'recap' && phase > 0.32)) {
+        previews(dt, focus.view, !shortcut && stops[index].kind === 'recap');
+      }
       const opening = reduced.matches || i !== 0 || j === i ? 1 : glide(0, 1, elapsed / 0.98 + phase * 2.4);
       ctx.save();
       ctx.translate(w / 2, h / 2);
@@ -1280,20 +1284,127 @@ window.FTStoryArt = (() => {
     }
     ctx.restore();
   }
-  // One high-resolution still per view, using the live volume fractions.
-  // The tile always highlights the leader, independent of the inspected row.
-  function venueTile(canvas, report, view) {
-    const bubbles = view === 'bubbles';
-    canvas.width = 640;
-    canvas.height = bubbles ? 400 : 640;
-    const ctx = canvas.getContext('2d');
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    const focus = { input: { turn: 1.13 }, venue: 0, shares: report.venues.map((_, i) => Number(i === 0)) };
-    if (bubbles) {
-      const charts = window.FTPlates;
-      charts.bubbles(ctx, canvas.width, canvas.height, charts.venueLinks(report), focus, 1, null, true);
-    } else venueDial(ctx, canvas.width, canvas.height, report, focus, 1);
-    canvas.dataset.view = view;
+  // A tile holds its last frame in a 2D canvas. The three solid models
+  // borrow the reel's one WebGL renderer at a common resolution. Only the
+  // current interaction (and its short release) needs further draws.
+  function highlightPreviews(tiles, report, studio, camera, reduced, signal, invalidate) {
+    const states = [];
+    const shares = report.venues.map((_, i) => Number(i === 0));
+    const { symbol, start, end } = report.top;
+    const stamp = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const closes = pools[symbol].candles
+      .slice(start, end + 1)
+      .map(
+        (row, i) =>
+          stamp.format(Date.UTC(2026, 0, 1 + start + i)) +
+          ' · ' +
+          window.FTHighlights.formatPrice(row[3], symbol),
+      );
+    for (const tile of tiles) {
+      const canvas = tile.querySelector('.highlight-art');
+      if (!canvas) continue;
+      const kind = tile.dataset.chapter;
+      const state = {
+        kind,
+        canvas,
+        ctx: canvas.getContext('2d'),
+        input: inputState(),
+        x: 0,
+        y: 0,
+        pointing: false,
+        focused: false,
+        time: 1.54,
+        revision: null,
+      };
+      if (kind === 'winner') {
+        state.readout = tile.querySelector('.highlight-more b');
+        state.range = state.readout.textContent;
+      }
+      states.push(state);
+      const point = (event) => {
+        if (event.pointerType === 'touch') return;
+        const r = tile.getBoundingClientRect();
+        state.x = clamp((event.clientX - r.left) / r.width) - 0.5;
+        state.y = clamp((event.clientY - r.top) / r.height) - 0.5;
+        state.pointing = true;
+        invalidate();
+      };
+      const leave = () => {
+        state.pointing = false;
+        invalidate();
+      };
+      tile.addEventListener('pointerenter', point, { signal });
+      tile.addEventListener('pointermove', point, { signal });
+      tile.addEventListener('pointerleave', leave, { signal });
+      tile.addEventListener('pointercancel', leave, { signal });
+      tile.addEventListener(
+        'focus',
+        () => {
+          state.focused = tile.matches(':focus-visible');
+          invalidate();
+        },
+        { signal },
+      );
+      tile.addEventListener(
+        'blur',
+        () => {
+          state.focused = false;
+          invalidate();
+        },
+        { signal },
+      );
+    }
+    return (dt, view, enabled) => {
+      for (const state of states) {
+        const { kind, canvas, ctx, input } = state;
+        const active = enabled && (state.pointing || state.focused) && !reduced.matches;
+        // The current view and tier can change while visiting other chapters.
+        const revision =
+          kind === 'venues'
+            ? view
+            : kind === 'winner'
+              ? 0
+              : studio.previewRevision + ':' + (kind === 'crates' ? studio.tier : '');
+        if (!active && !input.hover && revision === state.revision) continue;
+        state.revision = revision;
+        const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 10);
+        const pointing = active && state.pointing;
+        input.px = mix(input.px, pointing ? state.x : 0, ease);
+        input.py = mix(input.py, pointing ? state.y : 0, ease);
+        input.hover = mix(input.hover, Number(active), ease);
+        if (!active && input.hover < 0.004) input.hover = 0;
+        input.age = input.hover ? input.age + dt : 0;
+        state.time += dt * input.hover;
+        const { px, py, hover, age } = input;
+        const w = kind === 'winner' ? 800 : 512;
+        const h = kind === 'winner' ? 612 : kind === 'venues' && view === 'bubbles' ? 320 : 512;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.save();
+        ctx.clearRect(0, 0, w, h);
+        ctx.translate(w / 2, h / 2);
+        if (kind === 'winner') {
+          input.turn = hover * (-px * 0.42 + 0.036 * sin(age * 2));
+          const day = pointing ? Math.round((px + 0.5) * (closes.length - 1)) : null;
+          const price = closes[day] ?? state.range;
+          if (state.readout.textContent !== price) state.readout.textContent = price;
+          camera(ctx, w, h, state.time, { input, preview: 'winner', day }, 1, 1, 1);
+        } else if (kind === 'venues') {
+          canvas.dataset.view = view;
+          input.turn = 1.13 + hover * (px * 2.7 + 0.34 * sin(age * 1.8));
+          const focus = { input, venue: 0, shares };
+          if (view === 'bubbles') window.FTPlates.bubbles(ctx, w, h, studio.book.links, focus, 1, null, true);
+          else venueDial(ctx, w, h, report, focus, 1);
+        } else {
+          const yaw = kind === 'style' ? 1.54 : kind === 'token' ? 1.02 : 0.65;
+          input.turn = hover * (yaw * px + 0.26 * sin(age * 1.8));
+          studio.draw(ctx, w, h, kind, state.time, { input }, false, true);
+        }
+        ctx.restore();
+      }
+    };
   }
-  return { start, print, winningSeries, venueTile };
+  return { start, print, winningSeries };
 })();

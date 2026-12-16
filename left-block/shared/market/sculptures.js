@@ -415,6 +415,8 @@ window.FTSculptures = (() => {
   v*=.94+.14*screen;
   float portrait=.33+.67*smoothstep(.136,.339,abs(uv.y-.51));
   float enclosure=.83+.18*smoothstep(.09,.38,abs(uv.y-.5));
+  // Leave a quiet margin behind the lockup, including on narrow screens.
+  portrait*=1.-.93*smoothstep(.874,.961,uv.y);
   v*=mix(portrait,enclosure,caseMix);
   grain*=1.+.38*caseMix;
   // Leave the gaps between the two enclosures transparent for the
@@ -501,6 +503,7 @@ window.FTSculptures = (() => {
         weights: { value: new Float32Array(10) },
         morph: { value: 0 },
         exposure: { value: 1 },
+        pointer: { value: new T.Vector3() },
       },
       side: T.DoubleSide,
       vertexShader: `${shapeField}
@@ -513,6 +516,7 @@ window.FTSculptures = (() => {
  gl_Position=projectionMatrix*v;}`,
       fragmentShader: `
  uniform float clock,morph,exposure,weights[10];
+ uniform vec3 pointer;
  varying vec3 norm,eye,positionOS;
  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  void main(){
@@ -520,7 +524,11 @@ window.FTSculptures = (() => {
  vec3 p=positionOS;
  float rim=pow(max(0.,1.-abs(dot(n,v))),1.28);
  float side=1.-2.*(weights[2]+weights[5]+weights[8]);
- float lamp=dot(n,normalize(vec3(-.86*side,.47,.31+.23*sin(clock))));
+ float lamp=dot(n,normalize(vec3(-.86*side+pointer.x,.47-pointer.y,.31+.23*sin(clock))));
+ // A grazing light tracks the cursor along the contours of the sculpture.
+ float height=.42+.37*sin(clock*1.74)-pointer.y*1.5;
+ float glint=pointer.z*exp(-5.*abs(p.y-height-.27*p.x))*(.28+.72*rim);
+ float build=abs(p.y+.96-2.12*(.5-.5*cos(clock*1.32)));
  float back=dot(n,normalize(vec3(.87*side,.12,-.05)));
  float grain=hash(floor(gl_FragCoord.xy)+floor(clock*8.));
  float strip=sin(174.*p.y+.57*sin(clock*1.2));
@@ -530,27 +538,29 @@ window.FTSculptures = (() => {
  float ray=weights[0]*(1.-smoothstep(0.,.021,abs(p.y+.64+.085*sin(clock))))
    +weights[1]*step(.976,sin(26.*p.y+4.*clock))
    +weights[2]*exp(-abs(p.y-.61-.24*sin(clock))*68.)
-   +weights[4]*(1.-smoothstep(.012,.082,abs(p.y-.73*sin(clock*.74))))
-   +weights[5]*.52*max(0.,p.y)+weights[6]*(.64+.34*cos(p.y*17.))
+   +weights[3]*exp(-abs(p.x+.15*sin(clock)) * 17.)
+   +weights[4]*exp(-build*6.)
+   +weights[5]*.47*rim+weights[6]*(.58+.39*cos(p.y*17.-clock))
    +weights[7]*smoothstep(-.15,.15,p.x+.2*sin(clock))
    +weights[8]*step(.44,cut)+weights[9]*.5*max(n.y,0.);
  a=weights[0]*(a+.21*smoothstep(.86,1.,strip))
    +weights[1]*a*(.54+.86*step(-.1,strip))
    +weights[2]*(.04+.58*a+rim*.8)
-   +weights[3]*(1.5*rim+.47*smoothstep(.0,.95,lamp)+.155*step(.0,sin(110.*p.x+clock)))
-   +weights[4]*(a*.58+.61*(1.-smoothstep(.15,.37,section))+.15*step(.94,section))*smoothstep(.11,.15,section)
-   +weights[5]*(.95*rim+.28*pow(max(0.,lamp),1.7)+.71*step(.98,cos(p.x*61.+p.z*16.+clock)))
-   +weights[6]*(1.87*pow(rim,1.91)+.048*pow(max(lamp,0.),3.))
+   +weights[3]*(1.69*rim+.55*smoothstep(.0,.95,lamp)+.155*step(.0,sin(110.*p.x+clock)))
+   +weights[4]*(a*.61+.84*exp(-build*10.)+.61*(1.-smoothstep(.15,.37,section))+.15*step(.94,section))*smoothstep(.11,.15,section)
+   +weights[5]*(1.18*rim+.51*pow(max(0.,lamp),1.7)+.71*step(.98,cos(p.x*61.+p.z*16.+clock)))
+   +weights[6]*(1.85*pow(rim,1.58)+.15*pow(max(lamp,0.),3.))
    +weights[7]*(.88*rim+.58*a+.18*step(.94,cos(41.*p.z)))
    +weights[8]*a*(.4+.8*step(.17,cut))
-   +weights[9]*a*(.73+.68*grain)*smoothstep(.46,.58,grain-.36*p.x)
+   +weights[9]*(a+.57*rim)*smoothstep(.03,.62,grain+.53*p.z)
    +.055*morph;
  float fade=smoothstep(-1.44,-.65,p.y);
  float rimKey=.08+.92*smoothstep(.72,.92,abs(n.x));
  float highKey=smoothstep(.37,.91,p.y);
  float lit=mix(rimKey,1.,max(highKey,smoothstep(.72,1.08,-p.y)));
  lit*=.55+.45*smoothstep(.05,.61,abs(p.y));
- a=clamp(a*lit*1.06,0.,1.)*fade;
+ a=clamp(a*lit*1.06+glint,0.,1.)*fade;
+ ray+=glint*1.24;
  vec3 rgb=mix(vec3(.97,.975,.96),vec3(.79,1.,.38),clamp(ray,0.,1.));
  gl_FragColor=vec4(vec3(.022)+exposure*rgb*(a+.60*(grain-.5)*sqrt(a)),1.);}`,
     });
@@ -621,18 +631,24 @@ window.FTSculptures = (() => {
             float seed=hash(position*109.83);
             float u=fract(seed+clock*.103);
             vec3 p=position;
-            p+=normal*pow(u,2.)*.47;
-            p.x-=u*u*.81;
-            p.z-=u*u*1.23;
-            p.y+=u*.14*sin(37.*seed+clock)+.38*u*u;
+            // Threads leave the back of the profile, split by latitude,
+            // then drift apart. Keep the front of the face intact.
+            float pull=smoothstep(0.,1.,u);
+            float band=floor((p.y+1.8)*5.);
+            float wind=sin(band*1.67+clock*.67);
+            p+=normal*.085*pull;
+            p.z-=pull*(1.37+.55*wind);
+            p.y+=pull*(.36+.21*sin(band*.83+clock*.8+u*3.));
+            p.x+=pull*(.53*wind-.27);
+            p.y+=.055*pull*sin(11.*p.x+clock);
             vec4 mv=modelViewMatrix*vec4(p,1.);
             gl_Position=projectionMatrix*mv;
-            gl_PointSize=(1.3+2.5*seed)*(1.-.63*u);
-            alpha=amount*(.73-.66*u);
+            gl_PointSize=(1.2+2.4*seed)*(1.-.48*u);
+            alpha=amount*.72*(1.-smoothstep(.32,1.,u))*smoothstep(.0,.13,u);
           }`,
         fragmentShader: `varying float alpha;void main(){
           float d=length(gl_PointCoord-.5);
-          gl_FragColor=vec4(.93,.98,.86,alpha*(1.-smoothstep(.1,.5,d)));
+          gl_FragColor=vec4(mix(vec3(.56,1.,.12),vec3(.96,1.,.92),smoothstep(.09,.43,alpha)),alpha*(1.-smoothstep(.1,.5,d)));
         }`,
       });
       const cloud = attach(part, new T.Points(original.geometry, grains));
@@ -650,6 +666,66 @@ window.FTSculptures = (() => {
       return ring;
     });
     scene.userData.wires = wires;
+    // The moving instrument belongs to the lead orbit. Its graduations,
+    // sight and markers stay in perspective throughout a change of pose.
+    const instrument = mesh(
+      wires[0],
+      new T.PlaneGeometry(2.6, 2.6),
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        uniforms: mat.uniforms,
+        vertexShader: `varying vec2 point;
+        void main(){
+          point=position.xy;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+        fragmentShader: `
+        varying vec2 point;
+        uniform float weights[10], clock;
+        uniform vec3 pointer;
+        float line(float d,float width,float aa){
+          return 1.-smoothstep(width,width+aa,abs(d));
+        }
+        void main(){
+          float r=length(point);
+          float aa=clamp(fwidth(r),.003,.034);
+          float a=atan(point.y,point.x+.000001)/6.2831853;
+          float phase=fract(clock*.051+pointer.x*.32-a);
+          float edge=r-1.;
+          float bright=0.,ink=0.;
+          if(weights[2]>.001){
+            // Short-range sweep and a reticle in the Scout's lens.
+            float sweep=fract(clock*.24-a+pointer.y*.44);
+            vec2 crosshair=abs(point);
+            float crossline=line(min(crosshair.x,crosshair.y),.008,aa);
+            ink+=weights[2]*(crossline*(smoothstep(.41,.81,r)+1.-smoothstep(.13,.25,r))
+              +.55*line(r-.6,.007,aa))*(1.-smoothstep(1.18,1.24,r));
+            bright+=weights[2]*(.56*exp(-sweep*10.)+.86*exp(-sweep*180.))*(1.-smoothstep(.96,1.,r));
+            bright+=weights[2]*line(edge,.022,aa);
+          }
+          // A travelling packet, three waypoints and a slow calendar arc
+          // each use the same bearing as the orbit's moving light.
+          float packet=exp(-phase*14.);
+          float trail=weights[0]*packet+weights[1]*exp(-phase*6.)
+                     +weights[3]*exp(-phase*4.)+weights[5]*(.31+.69*exp(-phase*7.))
+                     +weights[6]*(1.-smoothstep(.17,.19,phase))+.43*weights[7]*packet;
+          bright+=trail*line(edge,.014,aa);
+          float places=abs(fract(3.*a+.17)-.5);
+          float stops=weights[5]*line(places,.005,.008);
+          bright+=stops*line(edge,.047,aa);
+          float scale=weights[0]+weights[4]+weights[6]+weights[8];
+          float period=abs(fract(72.*a+.5)-.5);
+          float major=1.-smoothstep(.04,.08,abs(fract(12.*a+.5)-.5));
+          float mark=line(period,.083,.082);
+          ink+=scale*mark*line(edge-.034,.024+major*.055,aa)*(.44+.55*major);
+          float alpha=clamp(bright+ink,0.,1.);
+          gl_FragColor=vec4(mix(vec3(.94,.96,.91),vec3(.59,1.,.067),min(1.,bright/(alpha+.001))),alpha);
+        }`,
+      }),
+    );
+
     // Short etched marks form a sight for the Scout and a meridian for the Keeper.
     const ticks = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), basic('#eceeea'), 120);
     const tick = new T.Object3D();
@@ -691,10 +767,10 @@ window.FTSculptures = (() => {
     const poses = [
       [0.81, -0.09, 0, 0, 0.96, 10],
       [-1.35, 0.22, 0.32, 0.1, 0.84, 6],
-      [1.36, -0.04, -0.06, -0.28, 1.28, 9],
+      [1.33, -0.055, -0.055, -0.21, 1.18, 9],
       [1.34, 0.05, -0.052, -0.05, 0.96, 10],
       [-0.82, 0.19, 0, 0, 0.89, 7],
-      [2.08, -0.44, -0.24, 0.19, 0.76, 11],
+      [1.78, -0.39, -0.23, 0.044, 0.89, 11],
       [0.02, -0.06, 0, -0.01, 0.91, 11],
       [-1.27, -0.2, 0.12, -0.1, 1.07, 2],
       [-0.59, 0, 0, 0.038, 0.69, 6],
@@ -702,10 +778,26 @@ window.FTSculptures = (() => {
     ];
     let animation = 1.32,
       lastTick = null;
-    const offsets = [0, -0.13, -0.26, 0.07, 0, 0.08, 0, -0.12, 0, 0.18];
-    const softness = [0.89, 1.23, 1, 0.98, 0.92, 1.23, 1.16, 1.12, 0.86, 1.38];
+    const offsets = [0, -0.13, -0.25, 0.07, 0, 0.08, 0, -0.12, 0, 0.18];
+    const softness = [0.89, 1.23, 1, 0.98, 0.92, 1.23, 1.16, 1.12, 0.86, 1.12];
     const tempos = window.FTIdentity.types.map((item) => item.pace);
-    return ({ w, h, t, turn, mx, my, hit, age, print, weights, stroke, still, ensemble = 1 }) => {
+    return ({
+      w,
+      h,
+      t,
+      turn,
+      mx,
+      my,
+      hover = 0,
+      hit,
+      age,
+      print,
+      thumb,
+      weights,
+      stroke,
+      still,
+      ensemble = 1,
+    }) => {
       const weighted = (values) => weights.reduce((n, a, i) => n + a * values[i], 0);
       const blendPose = (rows) => rows[0].map((_, k) => weights.reduce((n, a, i) => n + a * rows[i][k], 0));
       const cfg = blendPose(poses);
@@ -713,13 +805,13 @@ window.FTSculptures = (() => {
       // Integrate the change in pace. Re-scaling absolute time would spin the
       // portrait through many revolutions when browsing after a long session.
       const pace = weighted(tempos);
-      if (!still) {
+      if (!still && !thumb) {
         animation += max(0, min(0.065, t - (lastTick ?? t))) * pace;
         lastTick = t;
       }
-      const t1 = still ? t * pace : animation;
+      const t1 = still || thumb ? t * pace : animation;
       scene.userData.light = blendPose(direction);
-      const size = min(print ? 1.19 : 1.29, (w / h) * 2.6) * cfg[4];
+      const size = min(thumb ? 1.27 : print ? 1.19 : 1.29, (w / h) * 2.6) * cfg[4];
       const y = cfg[3] - 0.01 + 0.025 * sin(t1 * 1.1);
       // Sprinter has two receding afterimages, Switch two opposing profiles,
       // Regular three evenly spaced figures moving in time.
@@ -732,6 +824,8 @@ window.FTSculptures = (() => {
       body.position.y = y;
       body.position.x = size * (weighted(offsets) * min(1, w / h) - 0.046 * sin(cfg[0]) + 0.57 * cfg[2]);
       body.position.x -= size * spread * (0.69 * sprint + 0.62 * swap);
+      // Keep the Scout's eyepiece and both profiles of the Switch in frame.
+      body.position.x -= size * (1 - spread) * (0.245 * weights[2] + 0.15 * swap);
       body.rotation.set(
         my * 0.19,
         cfg[0] * 0.65 + 0.089 * sin(t1 * 0.66) + turn + mx * 0.49,
@@ -746,6 +840,7 @@ window.FTSculptures = (() => {
       );
       scene.userData.anchorHead();
       mat.uniforms.clock.value = t1;
+      mat.uniforms.pointer.value.set(mx, my, hover * (thumb ? 1 : 0.53));
       mat.uniforms.weights.value = weights;
       mat.uniforms.morph.value = stroke + 0.68 * jolt;
       partners.forEach(({ figure, exposure }, i) => {
@@ -775,6 +870,11 @@ window.FTSculptures = (() => {
         partnerHead.rotation.x += 0.18 * paired + 0.07 * sin(t1 - depth) * strength;
         exposure.value = 0.98 * paired + (0.77 - 0.26 * i) * sprint + 0.84 * regular;
       });
+      // One pulse travels across the trio at an even interval.
+      const beat = (offset) => 1 - 0.42 * regular * (0.5 - 0.5 * cos(t1 * 3.1 - offset));
+      mat.uniforms.exposure.value = beat(0);
+      partners[0].exposure.value *= beat(2.094);
+      partners[1].exposure.value *= beat(-2.094);
       for (const layer of fragments) {
         layer.visible = weights[9] > 0.001;
         layer.material.uniforms.clock.value = t1;
@@ -782,6 +882,7 @@ window.FTSculptures = (() => {
       }
       // One moving graduated scale, carried between the instruments. It
       // becomes a horizontal bearing, a viewfinder or a tilted orbital dial.
+      instrument.visible = weights[9] < 0.999;
       const marks = weights[0] + weights[2] + weights[3] + weights[6];
       ticks.visible = marks > 0.001;
       if (ticks.visible) {
@@ -790,15 +891,15 @@ window.FTSculptures = (() => {
           loyal = weights[3] / marks;
         ticks.material.opacity = 0.86 * marks;
         ticks.material.color.setRGB(1 - aim * 0.33, 1, 1 - aim * 0.85);
-        ticks.scale.setScalar(1.176 - 0.784 * aim + 0.124 * anchor + 0.184 * loyal);
-        ticks.position.set(0.73 * aim, 0.745 * aim - 0.65 * anchor + 0.12 * loyal, 0);
+        ticks.scale.setScalar(1.176 - 0.75 * aim + 0.124 * anchor + 0.184 * loyal);
+        ticks.position.set(0.665 * aim, 0.78 * aim - 0.65 * anchor + 0.12 * loyal, 0);
         ticks.rotation.set(1.21 * anchor + 0.49 * loyal, 0.16 + 0.03 * aim + 0.66 * loyal, 0, 'YXZ');
         ticks.rotateZ(0.094 * t1);
       }
       rig.position.copy(body.position);
       rig.scale.setScalar(size);
       rig.rotation.set(my * 0.13, turn * 0.28 + mx * 0.29, 0.13 * stroke);
-      const dustFactor = 0.082 + 0.918 * weights[9] + 0.358 * weights[5] + 0.208 * weights[1] + 0.19 * marks;
+      const dustFactor = 0.082 + 0.47 * weights[9] + 0.358 * weights[5] + 0.208 * weights[1] + 0.19 * marks;
       const N = Math.floor(min(1, dustFactor + 0.15 * stroke + 0.8 * jolt) * 6400);
       for (let i = 0; i < N; i++) {
         const b = i * 3,
@@ -851,20 +952,22 @@ window.FTSculptures = (() => {
               }
               break;
             case 1:
-              r = 1.07 + j * 0.8;
-              X = 1.522;
-              Z = -0.23;
-              y = 1.07 - j * 1.67;
+              // Slipstream follows the line of the three receding heads.
+              r = 1.16 + j * 0.62;
+              X = 1.501;
+              Z = -0.21;
+              y = 1.1 - j * 1.67 + 0.039 * sin(2.8 * t1 - i);
+
               x = 0.32;
               break;
             case 2:
               // A calibrated lens in front of the eye, traced back to
               // broader cross-sections through the same optical axis.
-              r = i < 4 ? 0.216 + i * 0.056 : 0.53 + (i - 4) * 0.135;
+              r = i < 4 ? 0.272 + i * 0.051 : 0.53 + (i - 4) * 0.135;
               Y = i < 4 ? 0.19 : 1.01 + 0.09 * j;
               Z = i < 4 ? 0 : -0.18;
-              x = i < 4 ? 0.73 : 0.62 - (i - 3) * 0.263;
-              y = i < 4 ? 0.745 : 0.56 - (i - 3) * 0.101;
+              x = i < 4 ? 0.665 : 0.62 - (i - 3) * 0.263;
+              y = i < 4 ? 0.78 : 0.56 - (i - 3) * 0.101;
               break;
             case 3:
               // Two families of nested paths with a shared focal point.
@@ -875,19 +978,23 @@ window.FTSculptures = (() => {
               y = 0.12;
               break;
             case 4:
-              r = 0.87 + 0.29 * cos(j * PI);
-              y = -0.91 + j * 1.64;
-              X = 1.37 + 0.1 * sin(p);
+              // A level rises to meet the lit slice on the silhouette.
+              y = i ? -1.17 + j * 2.18 : -0.96 + 1.06 * (1 - cos(t1 * 1.32));
+              r = 1.04 - 0.35 * y;
+              X = 1.39 + 0.032 * sin(t1);
               break;
             case 5:
-              r = 1.45 + 0.32 * sin(j * PI);
-              Y = j * PI + 0.58 * sin(t * 0.27);
-              Z = 0.34;
+              // A fixed route crosses a rotating family of meridians.
+              r = i ? 1.28 : 1.42;
+              X = i ? 0.23 : 0.96;
+              Y = i ? j * PI + t1 * 0.14 : 0.09;
+              Z = -0.59;
               break;
             case 6:
-              r = 1.25;
-              Y = 1.26;
-              Z = j * 0.83 - 0.41;
+              // The outer calendar surrounds a narrow fan of inner arcs.
+              r = i ? 1.15 : 1.18;
+              Y = i ? 1.26 : 0.16;
+              Z = i ? j * 0.88 - 0.45 : 0;
               break;
             case 7:
               r = 1.29;
@@ -895,8 +1002,8 @@ window.FTSculptures = (() => {
               X = 1.41;
               break;
             case 8:
-              r = 1.56;
-              X = 1.538;
+              r = 1.7;
+              X = 1.453;
               y = j * 2.13 - 1.1;
               break;
             case 9:
@@ -916,11 +1023,25 @@ window.FTSculptures = (() => {
         }
         g.visible = strength > 0.001;
         if (!g.visible) return;
-        g.material.opacity = (i ? 0.235 + 0.155 * marks : 0.88) * strength;
+        const level =
+          weights[4] * (1 - Math.min(1, Math.abs(v / strength + 0.96 - 1.06 * (1 - cos(t1 * 1.32)))));
+        g.material.opacity =
+          (i ? 0.235 + 0.155 * marks + 0.54 * level + 0.23 * (regular + sprint) : 0.88) * strength;
+        // The illuminated path passes from one profile to the other.
+        const swapPhase = 0.5 + 0.5 * sin(t1 * 1.17);
+        if (i < 2) {
+          const pulse = swap * (i ? swapPhase : 1 - swapPhase);
+          const lime = (i ? 0 : 1 - swap) + pulse;
+          g.material.color.setRGB(0.84 - 0.34 * lime, 0.84 + 0.16 * lime, 0.84 - 0.8 * lime);
+          g.material.opacity = mix(g.material.opacity, 0.29 + 0.62 * (i ? swapPhase : 1 - swapPhase), swap);
+        }
         g.position.set(u / strength, v / strength, 0);
         g.scale.setScalar((radius / strength) * (1 + 0.018 * sin(p) + 0.14 * jolt));
         g.rotation.set(pitch / strength, bend / strength, roll / strength, 'ZYX');
         g.children[0].position.set(cos(p), sin(p), 0);
+        g.children[0].scale.setScalar(
+          1 + weights[2] * 1.8 + weights[3] * 0.92 + weights[4] * 0.93 + regular * 0.89,
+        );
       });
     };
   }
