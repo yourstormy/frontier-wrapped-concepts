@@ -723,6 +723,7 @@ window.FTStudio = (() => {
       revision++;
       gl.compileAsync(scene, camera).catch(() => {});
     }
+    let casesReady;
     if (gl) {
       for (const event of ['webglcontextlost', 'webglcontextrestored']) {
         buffer.addEventListener(event, () => {
@@ -733,7 +734,7 @@ window.FTStudio = (() => {
       }
       build('token', emblem);
       build('style', portrait);
-      readPanels()
+      casesReady = readPanels()
         .then((panels) => {
           if (stopped) return;
           build('crates', (scene) => vault(scene, panels));
@@ -1036,35 +1037,31 @@ window.FTStudio = (() => {
       }
       return true;
     }
-    const fixed = { input: { turn: 0, px: 0, py: 0, hover: 0, hit: 0, age: 0 } };
-    function poster(ctx, kind) {
-      if (!['style', 'token', 'rhythm', 'crates'].includes(kind)) return false;
-      if (location.protocol === 'file:' && kind !== 'rhythm' && !scenes.has(kind)) return false;
-      ctx.save();
-      if (kind === 'rhythm') {
-        ctx.translate(540, 709);
-        draw(ctx, 1080, 1350, kind, 0, fixed, true);
-        ctx.restore();
-        return true;
+    // Take one settled frame and reuse it for both privacy settings. The
+    // story and share dialog never need separate WebGL contexts.
+    async function poster(kind) {
+      const matched = kind === 'recap';
+      if (matched) kind = 'style';
+      if (!['style', 'crates', 'token'].includes(kind)) return null;
+      if (kind === 'crates' && !scenes.has(kind)) await casesReady;
+      if (stopped) return null;
+      if (!scenes.has(kind) || gl.getContext().isContextLost()) {
+        // A local file from another opaque origin would block PNG export.
+        if (location.protocol === 'file:') return null;
+        const still = stillImage(kind, matched);
+        await still.decode();
+        return still;
       }
-      ctx.translate(540, 515);
-      if (kind === 'style' || kind === 'crates') {
-        const rect = ctx.createLinearGradient(0, -416, 0, 406);
-        rect.addColorStop(0, window.FTComponents.background);
-        rect.addColorStop(0.18, 'transparent');
-        rect.addColorStop(0.75, 'transparent');
-        rect.addColorStop(1, window.FTComponents.background);
-        ctx.beginPath();
-        ctx.rect(-540, -418, 1080, 836);
-        ctx.clip();
-        ctx.save();
-        draw(ctx, 1080, 836, kind, 0, fixed, true);
-        ctx.restore();
-        ctx.fillStyle = rect;
-        ctx.fillRect(-540, -418, 1080, 836);
-      } else draw(ctx, 924, 800, kind, 0, fixed, true);
-      ctx.restore();
-      return true;
+      const image = document.createElement('canvas');
+      const w = 1120,
+        h = kind === 'crates' ? 756 : 864;
+      image.width = w;
+      image.height = h;
+      const ctx = image.getContext('2d');
+      ctx.translate(w / 2, h / 2);
+      const turn = kind === 'crates' ? -0.19 : kind === 'token' ? -0.14 : 0;
+      draw(ctx, w, h, kind, 0, { input: { turn, px: 0, py: 0, hover: 0, hit: 0, age: 0 } }, true, matched);
+      return image;
     }
     function dispose() {
       stopped = true;

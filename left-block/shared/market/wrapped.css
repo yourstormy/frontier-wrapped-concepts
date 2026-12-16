@@ -2140,10 +2140,16 @@ h2 + .story-sub,
   flex-direction: column;
   align-items: center;
 }
+/* Blur the paused artwork directly. Some WebKit builds ignore
+   backdrop-filter on the native dialog backdrop. */
+.wrapped-stage:has(.share-preview[open]) :is(.story-top, .story-bottom) {
+  visibility: hidden;
+}
+.wrapped-stage:has(.share-preview[open]) :is(.story-orbit, .story-scroll) {
+  filter: blur(100px);
+}
 .share-preview::backdrop {
   background: rgb(0 0 0 / 70%);
-  -webkit-backdrop-filter: blur(100px);
-  backdrop-filter: blur(100px);
 }
 .share-logo {
   position: absolute;
@@ -2151,25 +2157,24 @@ h2 + .story-sub,
 }
 .share-box {
   margin-block: auto;
-  width: min(100%, 440px);
+  width: min(100%, 768px, max(420px, (100dvh - 2 * var(--edge) - 212px) * 40 / 21 + 48px));
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 .share-panel {
-  height: clamp(164px, calc(100dvh - 2 * var(--edge) - 81px), 327px);
-  padding: 24px;
+  --pad: clamp(14px, 3vw, 24px);
+  padding: var(--pad) var(--pad) calc(var(--pad) - 8px);
   display: grid;
-  grid-template-rows: auto 1fr;
   gap: 16px;
-  background: var(--ft-surface);
+  background: #151515;
   border-radius: var(--ft-control-radius);
   letter-spacing: -0.01em;
   font-weight: 450;
   line-height: 1;
 }
-.share-head {
+.share-head, .share-options {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
 }
 .share-head h2 {
@@ -2185,16 +2190,67 @@ h2 + .story-sub,
 .share-head .ft-close::before {
   content: '';
   position: absolute;
-  inset: -14px;
+  inset: -12px;
 }
 .share-placeholder {
-  place-self: center;
   display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding-top: 1px;
+  place-items: center;
+  aspect-ratio: 40 / 21;
+  background: #000;
+  width: 100%;
+  min-width: 0;
 }
-
+.share-placeholder canvas {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+}
+.share-options {
+  color: #aaa;
+  font: 400 14px/1.2 'ABC Schengen A', sans-serif;
+}
+.share-toggle {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  min-height: 42px;
+  color: #fff;
+  gap: 10px;
+  font-size: 16px;
+}
+.share-toggle input {
+  appearance: none;
+  border-radius: 12px;
+  height: 22px;
+  width: 38px;
+  border: 0;
+  display: block;
+  background: #565656;
+  padding: 3px;
+  cursor: pointer;
+  transition: background-color 180ms;
+}
+.share-toggle input::after {
+  content: '';
+  display: block;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  background: white;
+  transition: transform 260ms cubic-bezier(.22,.74,.21,1), background-color 180ms;
+}
+.share-toggle input:checked {
+  background: var(--ft-brand);
+}
+.share-toggle input:checked::after {
+  transform: translateX(16px);
+  background: #000;
+}
+.share-toggle input:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
 .share-buttons {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2203,11 +2259,34 @@ h2 + .story-sub,
 .share-preview .cta:focus-visible {
   outline-color: var(--ft-primary);
 }
+.share-preview .cta[aria-disabled] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .share-preview[open] .share-box {
+    animation: share-open 310ms cubic-bezier(.19,.72,.23,1);
+  }
+  @keyframes share-open {
+    from {opacity: 0; transform: translateY(10px);}
+  }
+}
+@media (max-width: 600px), (max-height: 600px) {
+  .share-options {font-size: 12px}
+  .share-panel {gap: 10px; --pad: 14px}
+  .share-toggle {font-size: 14px; gap: 8px}
+  .share-buttons .cta {height: 50px; font-size: 15px}
+}
 @media (max-height: 510px) {
   .share-preview {
-    --logo-top: max(12px, env(safe-area-inset-top));
-    --edge: calc(var(--logo-top) + 36px);
+    --edge: 10px;
   }
+  .share-logo {display: none}
+  .share-box {
+    width: min(100%, max(296px, (100dvh - 184px) * 40 / 21 + 28px));
+    gap: 8px;
+  }
+  .share-buttons .cta {height: 42px;}
 }
 @media (hover: hover) {
   .share-head .ft-close:hover {
@@ -2217,24 +2296,6 @@ h2 + .story-sub,
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-}
-.share-preview .share-panel {
-  height: min(560px, calc(100dvh - 2 * var(--edge) - 86px));
-  min-height: 230px;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.share-preview .share-placeholder {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.share-placeholder canvas {
-  display: block;
-  max-height: 100%;
-  max-width: 100%;
-  object-fit: contain;
 }
 /* Market and season selection follows the wallet form's 440 × 68 fields. */
 .ft-choices {

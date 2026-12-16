@@ -56,7 +56,7 @@ window.FTStoryArt = (() => {
         launch: opening < 1 ? { progress: opening, span: focus.scanWidth, y: focus.scanY } : null,
         landingArc,
         panX: 0,
-        panY: focus.preview ? -0.44 : thin ? 0.01 - 0.053 * zoomIn : -0.035 - zoomIn * 0.133,
+        panY: focus.preview === 'winner' ? -0.44 : thin ? 0.01 - 0.053 * zoomIn : -0.035 - zoomIn * 0.133,
         flat: 0,
         from: start,
         to: end,
@@ -392,19 +392,7 @@ window.FTStoryArt = (() => {
 
   function scene(ctx, w, h, kind, time, report, focus, alpha) {
     if (kind === 'venues') venueScene(ctx, w, h, report, focus, alpha, time);
-    else if (focus.studio) focus.studio.draw(ctx, w, h, kind, time, focus);
-    else {
-      const charts = window.FTPlates;
-      if (kind === 'rank') charts.rankScale(ctx, w * 0.46, -h * 0.28, h, report.season, 1, 1);
-      if (kind === 'return') charts.inside(ctx, w, h, charts.data(report), focus.input, time, 10, true, true);
-      if (kind === 'volume') charts.volume(ctx, w, h, charts.data(report), focus.input, time, 10, true, true);
-      if (kind === 'ranking') {
-        ctx.save();
-        ctx.translate(278, -406);
-        charts.ledger(ctx, 412, 356, charts.data(report), focus.input, time, 10, focus.lanes, [], true);
-        ctx.restore();
-      }
-    }
+    else focus.studio.draw(ctx, w, h, kind, time, focus);
   }
 
   const glide = (a, b, t) => move((t - a) / (b - a));
@@ -808,6 +796,7 @@ window.FTStoryArt = (() => {
     }
     const copy = sections.map((s) => s.firstElementChild);
     const shareButton = reel.parentElement.querySelector('.story-share');
+    const preview = reel.parentElement.querySelector('.share-preview');
     const gallery = [...reel.querySelectorAll('.highlight')];
     const previews = highlightPreviews(gallery, report, studio, camera, reduced, signal, invalidate);
     let growth = -1;
@@ -1079,7 +1068,7 @@ window.FTStoryArt = (() => {
 
     function render(now) {
       frame = 0;
-      if (document.hidden || signal.aborted || !w || !h) return;
+      if (document.hidden || signal.aborted || !w || !h || preview.open) return;
       const dt = !last || reduced.matches ? 0 : min(64, now - last) / 1000;
       last = now;
       elapsed += dt;
@@ -1257,6 +1246,7 @@ window.FTStoryArt = (() => {
     window.addEventListener('resize', resize, { signal });
     reduced.addEventListener('change', resize, { signal });
     document.addEventListener('visibilitychange', invalidate, { signal });
+    preview.addEventListener('close', invalidate, { signal });
     reel.addEventListener('scroll', invalidate, { signal });
     resize();
     cancelAnimationFrame(frame);
@@ -1435,21 +1425,6 @@ window.FTStoryArt = (() => {
     return { resize, draw };
   }
 
-  function print(ctx, w, h, kind, report) {
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    const focus = initialFocus(report);
-    if (['intro', 'winner'].includes(kind)) marketCamera(report, true)(ctx, w, h, 1.4, focus, 0, 1, 0.29);
-    else {
-      scene(ctx, w, h, kind, 1.4, report, focus, 0.29);
-      if (kind === 'rank' || kind === 'return' || kind === 'volume') {
-        ctx.fillStyle = tones.night.paper;
-        ctx.globalAlpha = 0.68;
-        ctx.fillRect(-w / 2, -h / 2, w, h);
-      }
-    }
-    ctx.restore();
-  }
   // A tile holds its last frame in a 2D canvas. The three solid models
   // borrow the reel's one WebGL renderer at a common resolution. Only the
   // current interaction (and its short release) needs further draws.
@@ -1573,5 +1548,5 @@ window.FTStoryArt = (() => {
       }
     };
   }
-  return { start, print, winningSeries };
+  return { start, marketCamera, venueDial, winningSeries };
 })();

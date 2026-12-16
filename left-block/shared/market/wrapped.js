@@ -315,7 +315,6 @@ window.FTWrapped = (() => {
         big: `<span>${lots.length} trades,</span><br>${lots.filter((d) => d.profit > 0).length} wins`,
         extra: `<p class="market-caption">${top.pair} · ${top.venue} · Daily candles, 2026</p>`,
         share: 'Your 2026, traded.',
-        public: archetype.name,
       },
       {
         kind: 'winner',
@@ -325,8 +324,6 @@ window.FTWrapped = (() => {
         extra: `<div class="price-history"><canvas class="trade-trace" aria-hidden="true"></canvas><input type="range" min="0" max="${top.end - top.start}" value="${top.end - top.start}" aria-label="Daily closing price"></div>
           <div class="trade-ends">${endpoint(top, true)}<span class="trade-day"></span>${endpoint(top, false)}</div>`,
         share: 'Biggest win',
-        public: top.pair,
-        detail: line(top),
       },
       {
         kind: 'style',
@@ -335,7 +332,6 @@ window.FTWrapped = (() => {
         sub: archetype.copy,
         extra: stepper,
         share: 'My Frontier archetype',
-        public: archetype.name,
       },
       {
         kind: 'crates',
@@ -344,7 +340,6 @@ window.FTWrapped = (() => {
         sub: season.crates.length + ' opened in Season 1',
         extra: tiers,
         share: 'My Frontier crates',
-        public: firstPair,
       },
       {
         kind: 'ranking',
@@ -356,8 +351,6 @@ window.FTWrapped = (() => {
             `${endpoint(t, true)}<span class="trade-yield">${percent.format(t.change)}</span>${endpoint(t, false)}`,
         ),
         share: 'Top 5 trades',
-        public: leader.map((t) => t.pair).join(' · '),
-        list: leader.map((t) => [t.pair, profit(t)]),
       },
       {
         kind: 'return',
@@ -367,8 +360,6 @@ window.FTWrapped = (() => {
         sub: best.pair + ' · ' + mult + ' in ' + (best.end - best.start) + ' days',
         extra: '<p class="price-pair">' + line(best) + '</p>',
         share: 'Best return',
-        public: best.pair,
-        detail: mult + ' in ' + (best.end - best.start) + ' days',
       },
       {
         kind: 'venues',
@@ -377,8 +368,6 @@ window.FTWrapped = (() => {
         switcher: chartModes,
         extra: '<div class="venue-list">' + byVolume + '</div>',
         share: 'Top venues',
-        public: venues[0][0],
-        list: venues.map(([venue, amount]) => [venue, usd.format(amount)]),
       },
       {
         kind: 'token',
@@ -386,8 +375,6 @@ window.FTWrapped = (() => {
         big: favorite[0],
         sub: favorite[1] + ' of your ' + lots.length + ' trades',
         share: 'Most-traded token',
-        public: favorite[0],
-        detail: favorite[1] + ' trades',
       },
       {
         kind: 'volume',
@@ -395,7 +382,6 @@ window.FTWrapped = (() => {
         big: usd.format(volume),
         sub: 'Across ' + venues.length + ' venues on Solana',
         share: 'Trading volume',
-        public: venues.length + ' venues',
       },
       {
         kind: 'rhythm',
@@ -403,7 +389,6 @@ window.FTWrapped = (() => {
         big: rhythm,
         extra: week,
         share: 'My trading rhythm',
-        public: rhythm,
       },
       {
         kind: 'leverage',
@@ -411,7 +396,6 @@ window.FTWrapped = (() => {
         big: report.peakLeverage + 'x',
         extra: '<button type="button" class="leverage-replay" aria-label="Replay peak leverage"></button>',
         share: 'Peak leverage',
-        public: report.peakLeverage + 'x',
       },
       {
         kind: 'rank',
@@ -426,25 +410,11 @@ window.FTWrapped = (() => {
         extra: `<p class="field-split">${integer.format(season.rank - 1)} ahead · ${integer.format(season.field - season.rank)} behind</p>`,
         table: `<table class="rank-table" aria-label="Season 1 leaderboard by percentile"><thead><tr><th scope="col">Percentile</th><th scope="col" colspan="2">Rank range</th></tr></thead><tbody>${standings}</tbody></table>`,
         share: 'Season 1 rank',
-        public: 'Frontier Season 1',
       },
       {
         kind: 'recap',
         heading: 'Your highlights',
-        list: [
-          ['Top trade', top.pair + ' ' + profit(top)],
-          ['Best return', best.pair + ' ' + percent.format(best.change)],
-          ['Trader type', archetype.name],
-          ['Frontier rank', rank],
-        ],
-        share: 'My 2026, traded.',
-        public: archetype.name,
-        safeList: [
-          ['Trader type', archetype.name],
-          ['Weekly rhythm', rhythm],
-          ['Most traded', favorite[0]],
-          ['Top venue', venues[0][0]],
-        ],
+        share: 'My highlights',
       },
     ];
   }
@@ -611,7 +581,6 @@ window.FTWrapped = (() => {
       navButtons[0].disabled = controls.type === 0;
       navButtons[2].disabled = controls.type === types.length - 1;
       typeItem.share = example ? 'Frontier archetypes' : 'My Frontier archetype';
-      typeItem.public = type.name;
       studio.changeType();
     }
     navButtons[0].onclick = () => chooseType(controls.type - 1);
@@ -648,7 +617,7 @@ window.FTWrapped = (() => {
       const pair = report.season.crates.slice(start, start + 2).join(' & ');
       const crates = items.find((item) => item.kind === 'crates');
       if (crates.big !== pair) {
-        crates.big = crates.public = pair;
+        crates.big = pair;
         q('.crates').dataset.pair = start / 2;
         const title = q('.crates .story-big');
         title.textContent = pair;
@@ -677,6 +646,7 @@ window.FTWrapped = (() => {
     let art;
     const tradeBtns = [...q('.trade-list').children];
     function inspectTrade(index) {
+      controls.trade = index;
       art?.select(index);
       tradeBtns.forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
       q('.trade-info').innerHTML = items.find((item) => item.kind === 'ranking').details[index];
@@ -697,6 +667,7 @@ window.FTWrapped = (() => {
     const panel = q('.venues');
     function setView(mode) {
       const view = mode.dataset.view;
+      controls.view = view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
       if (art) art.venueView(view);
       else panel.dataset.view = view;
@@ -708,6 +679,7 @@ window.FTWrapped = (() => {
     venues.forEach((button, i) => {
       button.onclick = button.onfocus = () => {
         venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
+        controls.venue = i;
         art.venue(i);
       };
       button.onpointerenter = (e) => {
@@ -722,7 +694,13 @@ window.FTWrapped = (() => {
     const { signal } = controller;
     chooseType(report.identity.match);
     weekday(report.identity.peak);
-    const shareBox = makeShare(stage, report, studio);
+    const shareBox = window.FTShare.create(stage, report, studio, controls, {
+      usd,
+      percent,
+      integer,
+      profit,
+      date,
+    });
     function go(i) {
       art.go(current, Math.max(0, Math.min(i, items.length - 1)));
     }
@@ -940,124 +918,5 @@ window.FTWrapped = (() => {
     scanFrame = requestAnimationFrame(scan);
   }
 
-  function makeShare(stage, report, studio) {
-    const dialog = document.createElement('dialog');
-    dialog.className = 'share-preview';
-    dialog.setAttribute('aria-labelledby', 'share-title');
-    dialog.innerHTML = `
-      <img class="share-logo" src="../../assets/chosen/share-lockup.svg" alt="Frontier Traders">
-      <div class="share-box">
-        <div class="share-panel">
-          <div class="share-head">
-            <h2 id="share-title">Share preview</h2>
-            <button type="button" class="ft-close" aria-label="Close preview">
-              <img src="../../assets/chosen/share-close.svg" alt="">
-            </button>
-          </div>
-          <div class="share-placeholder"></div>
-        </div>
-        <div class="share-buttons">
-          ${ui.button('Download PNG', 'tertiary', { arrow: false })}
-          ${ui.button('Share on X', 'secondary', { link: true, arrow: false })}
-        </div>
-      </div>`;
-    stage.append(dialog);
-    const q = (selector) => dialog.querySelector(selector);
-    const link = q('a');
-    // Preview and download always share the same privacy-safe render.
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1350;
-    canvas.setAttribute('role', 'img');
-    q('.share-placeholder').append(canvas);
-    const ctx = canvas.getContext('2d');
-    function paint(item, hide = true) {
-      const rows = item.kind === 'recap' && hide ? item.safeList : item.list;
-      const main = hide || !item.big || item.kind === 'intro' ? item.public : item.big.replace('<br>', ' ');
-      const copy = ['Frontier Wrapped 2026 · Demo', item.share];
-      ctx.fillStyle = ui.background;
-      ctx.fillRect(0, 0, 1080, 1350);
-      const leverage = item.kind === 'leverage';
-      if (leverage) {
-        ctx.save();
-        ctx.translate(540, 675);
-        window.FTPlates.leverage(
-          ctx,
-          1080,
-          1350,
-          report.peakLeverage,
-          window.FTPlates.leverageDuration,
-          1,
-          true,
-        );
-        ctx.restore();
-      }
-      const pulse = item.kind === 'rhythm';
-      const illustrated = !pulse && studio.poster(ctx, item.kind);
-      if (!illustrated && !pulse && !leverage) window.FTStoryArt.print(ctx, 1080, 1350, item.kind, report);
-      canvas.setAttribute('aria-label', item.share + ' · ' + main);
-      const lockup = stage.querySelector('.story-top .lockup');
-      // file:// images have opaque origins in Chrome. Use the wordmark fallback
-      // for local exports, and the official same-origin SVG on the deployed site.
-      if (location.protocol !== 'file:' && lockup.naturalWidth) {
-        ctx.save();
-        if (leverage) ctx.filter = 'brightness(0)';
-        ctx.drawImage(lockup, 64, 64, 292, 48);
-        ctx.restore();
-      } else write('Frontier Traders', 64, 105, 42, leverage ? ui.background : '#fff');
-      function write(text, x, y, size, color = '#fff', width = 952, right = false) {
-        ctx.fillStyle = color;
-        ctx.textAlign = right ? 'right' : 'left';
-        ctx.font = '450 ' + size + 'px "ABC Schengen A", sans-serif';
-        const fit = Math.min(1, width / ctx.measureText(text).width);
-        ctx.font = '450 ' + Math.floor(size * fit) + 'px "ABC Schengen A", sans-serif';
-        ctx.fillText(text, x, y);
-      }
-      write('Demo', 1016, 105, 36, leverage ? ui.background : '#ccc', 280, true);
-      if (!leverage) write(item.share, 64, illustrated ? 982 : rows ? 430 : 550, rows ? 92 : 60);
-      if (leverage) copy.push(main);
-      else if (rows) {
-        rows.forEach(([key, val], i) => {
-          const y = 565 + i * 108;
-          const value = hide && item.kind !== 'recap' ? '' : val;
-          write(key, 64, y, 46, i === 0 ? '#bbff3d' : '#fff', 440);
-          write(value, 1016, y, 46, i === 0 ? '#bbff3d' : '#fff', 490, true);
-          copy.push(i + 1 + '. ' + key + (value ? ' · ' + value : ''));
-        });
-      } else {
-        write(main, 64, illustrated ? 1142 : 740, 152, '#bbff3d');
-        copy.push(main);
-        if (!hide && item.detail) {
-          write(item.detail, 64, 846, 52);
-          copy.push(item.detail);
-        }
-      }
-      if (pulse) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'difference';
-        studio.poster(ctx, item.kind);
-        ctx.restore();
-      }
-      write('frontiertraders.com/wrapped', 64, 1280, 36, leverage ? ui.background : '#fff');
-      const intent = new URL('https://twitter.com/intent/tweet');
-      intent.searchParams.set('text', copy.join('\n') + '\n@joinfrontier');
-      intent.searchParams.set('url', 'https://www.frontiertraders.com/wrapped');
-      link.href = intent.href;
-    }
-    q('.ft-close').onclick = () => dialog.close();
-    dialog.onclick = (event) => {
-      if (event.target === dialog) dialog.close();
-    };
-    const download = document.createElement('a');
-    q('.share-buttons button').onclick = () => {
-      download.href = canvas.toDataURL('image/png');
-      download.click();
-    };
-    return (item) => {
-      paint(item);
-      download.download = 'frontier-wrapped-2026-demo-' + item.kind + '.png';
-      dialog.showModal();
-    };
-  }
   return { setup };
 })();
