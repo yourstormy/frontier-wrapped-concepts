@@ -663,6 +663,8 @@ window.FTWrapped = (() => {
     let art;
     const tradeBtns = [...q('.trade-list').children];
     function inspectTrade(index) {
+      if (controls.trade != null && controls.trade !== index)
+        sound.play('tooth', Math.sign(index - controls.trade));
       controls.trade = index;
       art?.select(index);
       tradeBtns.forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
@@ -696,6 +698,8 @@ window.FTWrapped = (() => {
     venues.forEach((button, i) => {
       button.onclick = button.onfocus = () => {
         venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
+        const previous = controls.venue ?? 0;
+        if (previous !== i) sound.play('tooth', Math.sign(i - previous));
         controls.venue = i;
         art.venue(i);
       };
@@ -724,7 +728,11 @@ window.FTWrapped = (() => {
     const slider = q('.price-history input'),
       readout = q('.trade-day');
     const winningChapter = items.find((item) => item.kind === 'winner');
+    const scrub = sound.dial(3);
+    let inspectedDay = null;
     function inspectDay(day = null) {
+      if (inspectedDay !== null && day !== null) scrub(day - inspectedDay);
+      inspectedDay = day;
       const { start, end, symbol } = report.top;
       const key = start + (day ?? end - start);
       const value = date(key) + ' · ' + formatPrice(market(symbol).candles[key][3], symbol);

@@ -1039,7 +1039,7 @@ window.FTPlates = (() => {
   // Four paired beats per pass. The sound and the fine vibration on
   // the trace share the same clock, including on a reverse scroll.
   const pulsePeriod = 0.85;
-  const pulseGap = 0.215;
+  const pulseGap = 0.276;
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
     const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
     const curve = flatten;

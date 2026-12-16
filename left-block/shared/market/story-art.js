@@ -676,6 +676,13 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
+    const rotation = window.FTSound.dial(TAU / 24);
+    const rotating = new Set(['intro', 'winner', 'ranking', 'return', 'volume', 'venues', 'token', 'crates']);
+    const redraw = window.FTSound.dial(0.2);
+    function rotate(index, step) {
+      inputs[index].turn += step;
+      if (index === active && abs(step) > 0.0001 && rotating.has(stops[index].kind)) rotation(step);
+    }
     const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
     const rankingList = sections[ranking].querySelector('.story-content');
     const readouts = ['return', 'volume'].map((kind) => {
@@ -757,11 +764,7 @@ window.FTStoryArt = (() => {
           if (drag.turned) {
             const input = inputs[active];
             const step = ((e.clientX - drag.lastX) * TAU) / w;
-            if (abs(e.clientX - (drag.brushedAt ?? drag.x)) >= 112) {
-              window.FTSound.play('brush', Math.sign(step));
-              drag.brushedAt = e.clientX;
-            }
-            input.turn += step;
+            rotate(active, step);
             input.velocity = reduced.matches
               ? 0
               : max(-5, min(5, (step * 1000) / max(12, e.timeStamp - drag.time)));
@@ -807,7 +810,7 @@ window.FTStoryArt = (() => {
       }
       if (!drag) {
         const coast = Math.exp(-dt * 5.6);
-        input.turn += (input.velocity * (1 - coast)) / 5.6;
+        if (input.velocity) rotate(index, (input.velocity * (1 - coast)) / 5.6);
         input.velocity *= coast;
       }
       input.age += dt;
@@ -1154,6 +1157,7 @@ window.FTStoryArt = (() => {
       // Rapid reversals follow the current phase without a second timer.
       const viewChanged = viewPhase !== previousView;
       if (viewChanged) {
+        if (!reduced.matches && stops[active].kind === 'venues') redraw(viewPhase - previousView);
         const layout = viewPhase >= 0.5 ? 'bubbles' : 'ring';
         if (venuePanel.dataset.view !== layout) venuePanel.dataset.view = layout;
       }

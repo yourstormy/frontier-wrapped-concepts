@@ -105,7 +105,7 @@ window.FTSound = (() => {
 
     function play(cue, v = 0) {
       const now = ctx.currentTime;
-      const gap = cue === 'brush' ? 0.48 : cue === 'pulse' ? 0.55 : 0.095;
+      const gap = cue === 'tooth' ? 0.084 : cue === 'pulse' ? 0.55 : 0.095;
       if (now - (times.get(cue) ?? -1) < gap || live.size > 42) return;
       times.set(cue, now);
       const t = now + 0.003;
@@ -117,7 +117,7 @@ window.FTSound = (() => {
         osc.frequency.exponentialRampToValueAtTime(end * drift, at + (span - attack) * 0.38 + attack);
         voice(osc, osc, at, span, peak, attack, pan);
       }
-      function air(delay, hz, end, span, peak, attack, pan = 0, q = 0.82) {
+      function air(delay, hz, end, span, peak, attack, pan = 0, q = 0.82, cutoff = 0) {
         const src = ctx.createBufferSource();
         src.buffer = noise;
         const band = filter('bandpass', hz, q);
@@ -125,7 +125,8 @@ window.FTSound = (() => {
         band.frequency.setValueAtTime(hz, at);
         band.frequency.exponentialRampToValueAtTime(end, at + attack + (span - attack) * 0.26);
         src.connect(band);
-        voice(src, band, at, span, peak, attack, pan);
+        const output = cutoff ? band.connect(filter('lowpass', cutoff, -1)) : band;
+        voice(src, output, at, span, peak, attack, pan);
       }
       // A muffled impact with most of its energy below the room return.
       function weight(delay, gain) {
@@ -138,13 +139,17 @@ window.FTSound = (() => {
         body(delay + 0.004, 1173 * tune, 1168 * tune, 0.27, 0.012 * gain, 0.01, -pan);
         air(delay, 1610 * tune, 840, 0.29, 0.18 * gain, 0.012, pan, 1.4);
       }
-      // Two different chest sounds. The first is longer and deeper. The
-      // shorter return has an audible midrange even on small speakers.
-      function heartbeat(delay, gain, tone, span) {
-        body(delay, 54 * tone, 51 * tone, span, 0.18 * gain, 0.022);
-        body(delay + 0.013, 89 * tone, 85 * tone, span * 0.81, 0.096 * gain, 0.018);
-        air(delay, 96 * tone, 77 * tone, span, 1.48 * gain, 0.019, 0, 1.45);
-        air(delay + 0.018, 178 * tone, 136 * tone, span * 0.85, 0.71 * gain, 0.014, 0, 1.1);
+      // A low rolling beat, then a tighter valve closure. Filter the noise
+      // before the envelope to keep hiss out of the gaps between beats.
+      function heartbeat(gap) {
+        body(0, 64, 48, 0.27, 0.14, 0.028);
+        body(0.032, 43, 41, 0.32, 0.078, 0.033);
+        air(0, 89, 56, 0.22, 1.86, 0.022, 0, 2.2, 220);
+        air(0.028, 156, 105, 0.18, 0.94, 0.018, 0, 1.7, 302);
+        air(0.041, 66, 43, 0.66, 0.83, 0.126, 0, 1.1, 162);
+        body(gap, 87, 79, 0.18, 0.065, 0.012);
+        air(gap, 103, 91, 0.16, 1.38, 0.011, 0, 1.85, 265);
+        air(gap + 0.017, 183, 159, 0.16, 0.65, 0.011, 0, 2, 338);
       }
       function fold(direction, gain, tune = 1) {
         const side = direction < 0 ? -0.38 : 0.38;
@@ -154,11 +159,16 @@ window.FTSound = (() => {
         body(0.04, 79 * tune, 65 * tune, 0.52, 0.055 * gain, 0.142);
       }
       switch (cue) {
-        case 'brush':
-          // Only a sustained drag moves enough air to be audible.
-          air(0, 470, 260, 0.38, 0.095, 0.116, -v * 0.22);
-          air(0.041, 1020, 540, 0.29, 0.034, 0.097, v * 0.22);
+        case 'tooth': {
+          // The short spring and the hollow body of the original chart dial.
+          const tune = 1.23 + v * 0.08;
+          const pan = v * 0.19;
+          air(0, 4700 * tune, 1860, 0.034, 0.068, 0.0008, pan);
+          body(0.0007, 1690 * tune, 1470 * tune, 0.027, 0.021, 0.0007, pan);
+          body(0.002, 470 * tune, 392 * tune, 0.06, 0.03, 0.001, pan);
+          air(0.003, 880 * tune, 415 * tune, 0.07, 0.082, 0.001, pan);
           break;
+        }
         case 'sample': {
           const side = (v - 0.5) * 0.72;
           // Overlap soft, narrow bands as the reader traverses the wallet.
@@ -206,8 +216,7 @@ window.FTSound = (() => {
           body(0.104, 506, 504, 0.65, 0.011, 0.065, v * 0.11);
           break;
         case 'pulse':
-          heartbeat(0, 0.77, 1, 0.26);
-          heartbeat(v, 0.51, 1.27, 0.19);
+          heartbeat(v);
           break;
         case 'land':
           weight(0, 0.62);
@@ -337,6 +346,23 @@ window.FTSound = (() => {
     if (enabled && engine && ctx.state === 'running') engine.pressure(value);
   }
 
+  // Accumulate signed movement, not pointer events. A reversal cancels
+  // small jitters. If a frame crosses several teeth, sound only the last.
+  function dial(spacing) {
+    let distance = 0;
+    let last = 0;
+    return (delta) => {
+      if (!delta) return;
+      const now = performance.now();
+      if (now - last > 200) distance = 0;
+      last = now;
+      distance += delta;
+      if (Math.abs(distance) < spacing) return;
+      play('tooth', Math.sign(distance));
+      distance %= spacing;
+    };
+  }
+
   // A real reversal has to leave the middle of the transition first.
   // The two crate cues follow the landing and the release of the lids.
   function follow() {
@@ -378,5 +404,5 @@ window.FTSound = (() => {
     };
   }
 
-  return { mount, play, pressure, follow };
+  return { mount, play, pressure, dial, follow };
 })();
