@@ -595,6 +595,11 @@ window.FTShare = (() => {
         };
         const tileColors = { winner: lime, token: grey, rank: grey, leverage: red };
         const cells = layout(selection.keys);
+        const dense = cells.length >= 7;
+        // Group sizes by the available height, keeping the same insets
+        // and baselines across adjacent cards, even with different artwork.
+        const pad = dense ? 20 : cells.length > 3 ? 24 : 28;
+        const labelSize = dense ? 20 : cells.length > 3 ? 22 : 24;
         const gap = 8,
           left = edge,
           y0 = 94;
@@ -620,7 +625,7 @@ window.FTShare = (() => {
           const h = round((y + rows) * row) - round(y * row) - gap;
           const bg = tileColors[key] || '#151515';
           const light = !!tileColors[key];
-          const fg = light ? black : white;
+          const captionColor = light ? '#000a' : '#ffffffa6';
           const label =
             key === 'ranking' && !hide
               ? 'Top 5 trades'
@@ -635,16 +640,15 @@ window.FTShare = (() => {
             c.roundRect(0, 0, w, h, 12);
             c.clip();
             box(0, 0, w, h, bg);
-            const pad = h < 160 || w < 240 ? 16 : 21;
             const tall = h >= 202;
             const wide = w > 1.48 * h;
             const imageTile = ['crates', 'style', 'token'].includes(key);
             const aside = wide && (imageTile || key === 'venues');
-            const labelSize = h >= 300 ? 31 : Math.min(26, h * 0.25);
-            let nameWidth = aside ? w * 0.49 : w - 2 * pad;
-            let baseline = h - pad - 5;
-            let size = Math.min(97, h * 0.454);
-            let number = light ? black : lime;
+            const textWidth = w - 2 * pad;
+            let nameWidth = aside ? w * 0.46 : textWidth;
+            let baseline = h - pad - 4;
+            let size = h < 120 ? 34 : h < 160 ? 40 : h < 300 ? 50 : 70;
+            const valueColor = light ? black : key === 'return' || key === 'venues' ? lime : white;
             if (key === 'winner') {
               if (tall) {
                 hero(w / 2, h * 0.82, w * 1.26, h * 1.52, true);
@@ -652,32 +656,36 @@ window.FTShare = (() => {
                 wash.addColorStop(0, lime);
                 wash.addColorStop(1, lime + '00');
                 box(0, 0, w, h, wash);
-                size = Math.min(h * 0.315, 94);
-                baseline = h > 300 ? 148 : h * 0.51;
+                size = h > 300 ? 66 : 50;
+                baseline = h > 300 ? 135 : 99;
               } else {
                 hero(w * 0.79, h * 0.6, w * 0.83, h * 1.77, true);
-                veil(w * 0.55, w * 0.74, lime);
-                nameWidth = w * 0.53;
+                veil(w * 0.56, w * 0.74, lime);
+                nameWidth = w * 0.49;
               }
             } else if (imageTile) {
-              const height = aside
-                ? Math.min(w * 0.81, h * (key === 'style' ? 1.02 : 1.29))
-                : Math.min(w * 1.2, h * 1.01);
-              const cy = key === 'style' ? h * 0.56 : h * 0.485;
-              object(aside ? w * 0.825 : w * 0.5, cy, height, image[key]);
-              if (aside) veil(w * 0.5, w * 0.69, bg);
+              // The narrow Solana and crate tiles have their own clear
+              // strip between the caption and value, with no text on art.
+              const narrow = w < 240;
+              const height = narrow
+                ? h * 0.74
+                : aside
+                  ? Math.min(w * 0.68, h * (key === 'style' ? 0.96 : 1.09))
+                  : Math.min(w * 1.18, h * 0.94);
+              const cy = key === 'style' ? h * 0.55 : h * 0.475;
+              object(aside ? w * 0.82 : w * 0.5, cy, height, image[key]);
+              if (aside) veil(w * 0.5, w * 0.7, bg);
               else {
                 const shade = c.createLinearGradient(0, 0, 0, h);
-                shade.addColorStop(0, bg);
-                shade.addColorStop(0.3, bg + '00');
-                shade.addColorStop(0.5, bg + '00');
-                shade.addColorStop(0.88, bg);
+                shade.addColorStop(narrow ? 0.18 : 0, bg);
+                shade.addColorStop(0.32, bg + '00');
+                shade.addColorStop(0.56, bg + '00');
+                shade.addColorStop(narrow ? 0.72 : 0.84, bg);
                 box(0, 0, w, h, shade);
               }
-              if (key !== 'token') number = white;
-              if (w < 245) size = key === 'token' ? 59 : 34;
+              if (narrow) size = key === 'token' ? 38 : 28;
             } else if (key === 'venues') {
-              const d = aside ? Math.min(w * 0.57, h * 1.72) : Math.min(h * 0.88, w * 0.99);
+              const d = aside ? Math.min(w * 0.51, h * 1.53) : Math.min(h * 0.88, w * 0.99);
               plot(aside ? w * 0.86 : w * 0.56, aside ? h * 0.63 : h * 0.45, () => {
                 c.rotate(-0.38);
                 art.venueDial(
@@ -699,7 +707,7 @@ window.FTShare = (() => {
                   chevrons(c);
                 });
               } else {
-                if (!wide) baseline = 146;
+                if (!wide) baseline = 135;
                 if (key === 'return') {
                   plot(wide ? w * 0.79 : w * 0.5, wide ? h * 0.54 : h * 0.74, () => {
                     plates.inside(
@@ -734,8 +742,10 @@ window.FTShare = (() => {
                   );
               }
             }
-            text(label, pad, pad + labelSize * 0.78, labelSize, fg, nameWidth, 400);
-            text(value, pad - 2, baseline, size, number, nameWidth + 2);
+            // Leave extra space after longer lines, especially the list of tickers.
+            if (w >= 360) nameWidth = Math.min(nameWidth, textWidth * 0.9);
+            text(label, pad, pad + labelSize * 0.75, labelSize, captionColor, textWidth, 400);
+            text(value, pad - 1, baseline, size, valueColor, nameWidth, 450, 'left', -0.027);
           });
         }
         break;
