@@ -746,7 +746,6 @@ window.FTStudio = (() => {
         .catch(() => invalidate());
     }
     function play(i, auto = false) {
-      if (!auto) window.FTSound.play('latch');
       action = { i, auto, start: performance.now(), last: cart.open.slice(), rare: cart.rare };
       controls.select(i);
       invalidate();

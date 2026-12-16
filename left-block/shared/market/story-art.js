@@ -757,9 +757,9 @@ window.FTStoryArt = (() => {
           if (drag.turned) {
             const input = inputs[active];
             const step = ((e.clientX - drag.lastX) * TAU) / w;
-            if (abs(e.clientX - (drag.detent ?? drag.x)) >= 22) {
-              window.FTSound.play('tooth', Math.sign(step));
-              drag.detent = e.clientX;
+            if (abs(e.clientX - (drag.brushedAt ?? drag.x)) >= 112) {
+              window.FTSound.play('brush', Math.sign(step));
+              drag.brushedAt = e.clientX;
             }
             input.turn += step;
             input.velocity = reduced.matches
@@ -836,6 +836,18 @@ window.FTStoryArt = (() => {
     const jumpDuration = 880;
     const leverageEnd = window.FTPlates.leverageDuration;
     focus.counter = 0;
+    let beats = 0;
+    function rhythm(input, visible) {
+      if (!visible) return;
+      input.pulseStart ??= elapsed;
+      const { pulsePeriod, pulseGap } = window.FTPlates;
+      const cycle = floor((elapsed - input.pulseStart) / pulsePeriod);
+      // One pass only. Let the visitor read in silence after the first sweep.
+      if (cycle >= beats && cycle < 4) {
+        window.FTSound.play('pulse', pulseGap);
+        beats = cycle + 1;
+      }
+    }
 
     function interrupt() {
       reel.classList.remove('travelling');
@@ -1115,7 +1127,10 @@ window.FTStoryArt = (() => {
 
     function render(now) {
       frame = 0;
-      if (document.hidden || signal.aborted || !w || !h || preview.open) return;
+      if (document.hidden || signal.aborted || !w || !h || preview.open) {
+        window.FTSound.pressure(0);
+        return;
+      }
       const dt = !last || reduced.matches ? 0 : min(64, now - last) / 1000;
       last = now;
       elapsed += dt;
@@ -1189,21 +1204,31 @@ window.FTStoryArt = (() => {
       if (reduced.matches) phase = Math.round(phase);
       const index = shortcut ? (phase < 0.5 ? i : j) : chapter;
       if (moving) cueTransition(stops[i].kind, stops[j].kind, phase);
+      const kind = stops[index].kind;
+      const distance = i === index ? phase : 1 - phase;
+      if (kind === 'rhythm' && !reduced.matches) {
+        if (index !== active) {
+          beats = 0;
+          inputs[index].pulseStart = null;
+        }
+        rhythm(inputs[index], distance < 0.08);
+      }
+      let fill = 0;
       // Begin counting once the ruler has settled. A reverse trip from
       // the ranking opens at the final value and can be replayed on tap.
       if (reduced.matches) focus.counter = leverageEnd;
-      else if (stops[index].kind === 'leverage') {
+      else if (kind === 'leverage') {
         if (index !== active) focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
         if (!shortcut && (i === index || phase > 0.86) && focus.counter < leverageEnd) {
-          const prev = focus.counter;
-          focus.counter = min(leverageEnd, prev + dt);
-          const mark = window.FTPlates.leveragePosition;
-          if (focus.counter === leverageEnd) window.FTSound.play('lock');
-          else if (floor(mark(prev, report.peakLeverage)) !== floor(mark(focus.counter, report.peakLeverage)))
-            window.FTSound.play('mark', focus.counter / leverageEnd);
+          focus.counter = min(leverageEnd, focus.counter + dt);
+          if (distance < 0.18) {
+            if (focus.counter === leverageEnd) window.FTSound.play('land');
+            else fill = focus.counter / leverageEnd;
+          }
         }
-      } else if (stops[index].kind === 'rhythm') focus.counter = 0;
-      else if (stops[index].kind === 'rank') focus.counter = leverageEnd;
+      } else if (kind === 'rhythm') focus.counter = 0;
+      else if (kind === 'rank') focus.counter = leverageEnd;
+      window.FTSound.pressure(fill);
       if (index !== active) {
         clearPointer();
         active = index;
@@ -1412,7 +1437,6 @@ window.FTStoryArt = (() => {
       go,
       stepBy,
       replayLeverage() {
-        window.FTSound.play('press');
         focus.counter = reduced.matches ? leverageEnd : 0;
         invalidate();
       },
@@ -1434,6 +1458,7 @@ window.FTStoryArt = (() => {
         invalidate();
       },
       stop() {
+        window.FTSound.pressure(0);
         controller.abort();
         observer.disconnect();
         cancelAnimationFrame(frame);

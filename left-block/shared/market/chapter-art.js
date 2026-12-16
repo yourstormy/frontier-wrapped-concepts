@@ -1036,6 +1036,10 @@ window.FTPlates = (() => {
   // A change of weekday runs left to right. The studio samples this
   // same curve when a second selection interrupts the first.
   const dayProgress = (age, month) => settle((age - month * 0.008) / 0.4);
+  // Four paired beats per pass. The sound and the fine vibration on
+  // the trace share the same clock, including on a reverse scroll.
+  const pulsePeriod = 0.85;
+  const pulseGap = 0.215;
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
     const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
     const curve = flatten;
@@ -1082,7 +1086,7 @@ window.FTPlates = (() => {
       // The labelled apex is always the measured value, including zero.
       const energy = (i) => {
         if (still) return 0;
-        const phase = tau(t / 3.4 - i / 12 + 0.24) - 0.24;
+        const phase = tau(t / (4 * pulsePeriod) - i / 12 + 0.24) - 0.24;
         return (
           (exp(-pow(phase * (phase < 0 ? 21 : 11), 2)) + 0.48 * exp(-pow((phase - 0.168) * 18, 2))) *
           strengthY
@@ -1090,13 +1094,13 @@ window.FTPlates = (() => {
       };
       // A small double impulse travels through the return stroke. Never
       // displace a measured high, a zero month or the labels above it.
-      const phase = tau(t / 1.27);
+      const phase = tau((t - (input.pulseStart ?? 0)) / pulsePeriod) * pulsePeriod;
       const impulse =
         still || guide || print
           ? 0
           : min(4, h * 0.0046) *
             strengthY *
-            (exp(-pow((phase - 0.18) * 22, 2)) - 0.48 * exp(-pow((phase - 0.3) * 28, 2)));
+            (exp(-pow((phase - 0.06) * 27, 2)) - 0.48 * exp(-pow((phase - pulseGap - 0.06) * 34, 2)));
       c.translate(0, baseline);
       if (!print && strengthY > 0.001) {
         for (let i = 0; i < 12; i++) {
@@ -1406,6 +1410,8 @@ window.FTPlates = (() => {
     bubbleLayout,
     foldCandle,
     dayProgress,
+    pulsePeriod,
+    pulseGap,
     week,
     standings,
     rankScale,

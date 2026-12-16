@@ -550,7 +550,6 @@ window.FTWrapped = (() => {
     const q = (selector) => stage.querySelector(selector);
     const frame = document.querySelector('.frame');
     sound.mount(q('.story-top'));
-    if (previewChapter == null && !reduced.matches) sound.play('scan');
     const before = window.scrollY;
     document.body.classList.add('scan-active');
     function finishScan() {
@@ -586,10 +585,7 @@ window.FTWrapped = (() => {
     q('.style .story-big').setAttribute('aria-live', 'polite');
     function chooseType(index) {
       const { types } = window.FTIdentity;
-      const before = controls.type;
       controls.type = (index + types.length) % types.length;
-      if (controls.type !== before && items[current]?.kind === 'style')
-        sound.play('morph', Math.sign(controls.type - before));
       const example = controls.type !== report.identity.match;
       const type = types[controls.type];
       q('.style .story-big').textContent = type.name;
@@ -609,7 +605,6 @@ window.FTWrapped = (() => {
     navButtons[1].onclick = () => chooseType(report.identity.match);
     const week = [...q('.week').children];
     function weekday(i) {
-      if (i !== controls.day && items[current]?.kind === 'rhythm') sound.play('pulse');
       controls.day = i;
       const amount = report.identity.week[i];
       const day = window.FTIdentity.days[i];
@@ -668,7 +663,6 @@ window.FTWrapped = (() => {
     let art;
     const tradeBtns = [...q('.trade-list').children];
     function inspectTrade(index) {
-      if (controls.trade != null && controls.trade !== index) sound.play('row', index);
       controls.trade = index;
       art?.select(index);
       tradeBtns.forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
@@ -690,7 +684,6 @@ window.FTWrapped = (() => {
     const panel = q('.venues');
     function setView(mode) {
       const view = mode.dataset.view;
-      if (controls.view && controls.view !== view) sound.play('turn', view === 'ring' ? -1 : 1);
       controls.view = view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
       if (art) art.venueView(view);
@@ -703,7 +696,6 @@ window.FTWrapped = (() => {
     venues.forEach((button, i) => {
       button.onclick = button.onfocus = () => {
         venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
-        if (controls.venue !== i) sound.play('row', i);
         controls.venue = i;
         art.venue(i);
       };
@@ -737,7 +729,6 @@ window.FTWrapped = (() => {
       const key = start + (day ?? end - start);
       const value = date(key) + ' · ' + formatPrice(market(symbol).candles[key][3], symbol);
       slider.setAttribute('aria-valuetext', value);
-      if (day != null && readout.textContent !== value) sound.play('tooth', day / (end - start));
       slider.value = key - start;
       readout.textContent = day === null ? '' : value;
       art?.inspectDay(day);
@@ -911,6 +902,7 @@ window.FTWrapped = (() => {
       lastCut = -1;
     const ease = (t) => t * t * (3 - 2 * t);
     const unit = (t) => Math.max(0, Math.min(1, t));
+    const batch = (count) => Math.floor((Math.max(0, count) * 6) / rows.length);
     function scan(now) {
       if (stopped) return;
       const ms = Math.max(0, now - start);
@@ -939,8 +931,8 @@ window.FTWrapped = (() => {
               ? '6 Aug · JTO/USDC'
               : date(row.end) + ' · ' + row.pair;
         secondVenue.hidden = n < 13;
-        // A light detent every three trades. Slow frames skip past old marks.
-        const crossed = Math.floor(n / 3) > Math.floor(Math.max(previous, 0) / 3);
+        // A soft sweep per batch, independent of the number of trades.
+        const crossed = batch(n) > batch(previous);
         if (previewChapter == null && !reduced.matches && crossed && n < rows.length)
           sound.play('sample', fraction);
         previous = n;
