@@ -229,7 +229,7 @@ window.FTPlates = (() => {
           if (k) c.lineTo(x, y);
           else c.moveTo(x, y);
         }
-        c.globalAlpha = (track === 0 ? 0.79 : 0.32) * (1 - ease(0.67, 1, move));
+        c.globalAlpha = wires.handoff * (track === 0 ? 0.79 : 0.32) * (1 - ease(0.67, 1, move));
         c.strokeStyle = track === 0 ? lime : ink;
         c.lineWidth = track === 0 ? 1.4 : 0.84;
         c.stroke();
@@ -1036,8 +1036,7 @@ window.FTPlates = (() => {
   // A change of weekday runs left to right. The studio samples this
   // same curve when a second selection interrupts the first.
   const dayProgress = (age, month) => settle((age - month * 0.008) / 0.4);
-  // Four paired beats per pass. The sound and the fine vibration on
-  // the trace share the same clock, including on a reverse scroll.
+  // Four paired beats travel along the trace on each pass.
   const pulsePeriod = 0.85;
   const pulseGap = 0.276;
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
@@ -1410,8 +1409,6 @@ window.FTPlates = (() => {
     bubbleLayout,
     foldCandle,
     dayProgress,
-    pulsePeriod,
-    pulseGap,
     week,
     standings,
     rankScale,

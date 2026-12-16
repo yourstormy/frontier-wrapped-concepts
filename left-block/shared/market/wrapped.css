@@ -568,46 +568,6 @@ body.show-story {
   border-radius: 8px;
   padding: 12px 16px;
 }
-.form-side .ft-sound,
-.story-top .ft-sound {
-  position: absolute;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  color: var(--muted, rgb(255 255 255 / 70%));
-  background: var(--glass, var(--ft-surface));
-  right: 0;
-}
-.form-side .ft-sound {
-  top: 13px;
-  right: 20px;
-}
-.ft-sound[aria-pressed='true'] .sound-muted,
-.ft-sound[aria-pressed='false'] .sound-live {
-  display: none;
-}
-@media (hover: hover) {
-  .ft-sound:hover {
-    color: var(--type, white);
-  }
-}
-@media (max-width: 900px), (max-width: 1000px) and (max-height: 540px) {
-  .form-side .ft-sound {
-    top: max(0px, 1.6svh - 9px);
-    right: 0;
-    height: clamp(30px, 4.75svh, 38px);
-    background: transparent;
-  }
-}
-@media (max-height: 540px) {
-  .story-top .ft-sound {
-    height: 32px;
-  }
-}
 .story-top .story-back {
   min-width: 96px;
   position: absolute;
@@ -622,15 +582,15 @@ body.show-story {
 }
 /* The plate changes from white to red and back before rank. Keep the
    control in dark ink through every colour stop, including a replay. */
-.wrapped-stage[data-scene='leverage'] .story-top button,
-.wrapped-stage[data-plate]:is([data-top='grey'], [data-top='lime']) .story-top button {
+.wrapped-stage[data-scene='leverage'] .story-top .story-back,
+.wrapped-stage[data-plate]:is([data-top='grey'], [data-top='lime']) .story-top .story-back {
   background-color: rgb(0 0 0 / 16%);
   color: #000;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   transition: none;
 }
-.wrapped-stage[data-scene='leverage'][data-top='night'] .story-top button {
+.wrapped-stage[data-scene='leverage'][data-top='night'] .story-top .story-back {
   /* Keep the label readable while the dark plate still crosses the corner. */
   background-color: #808080;
 }
@@ -754,8 +714,7 @@ body.show-story {
 .wrapped-stage.scanning {
   background: transparent;
 }
-.scanning .story-top > :not(.ft-sound),
-.scanning .story-orbit {
+.scanning :is(.story-top, .story-orbit) {
   display: none;
 }
 @media (min-width: 901px) {
@@ -1014,7 +973,7 @@ h2 + .story-sub,
   position: absolute;
   z-index: 1;
   top: max(var(--edge), env(safe-area-inset-top));
-  right: calc(var(--gutter) + 46px);
+  right: var(--gutter);
   display: flex;
   padding: 4px;
   background: #131313;

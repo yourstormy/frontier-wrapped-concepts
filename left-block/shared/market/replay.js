@@ -136,12 +136,8 @@ function mountMarketReplay(root, panel) {
     magnify = follower();
   let yaw = 0,
     hoverGoal = 0;
-  const rotation = window.FTSound.dial(Math.PI / 12);
-  const redraw = window.FTSound.dial(1 / 6);
-  const scrub = window.FTSound.dial(3);
   const pose = () => orbit.autoPose(dayAngle - (yaw * 365) / (2 * Math.PI));
   function rotateView(dx) {
-    rotation(dx);
     yaw += dx;
     hoverGoal = pan(yaw, yaw, 0, 0, true);
     orbit.view.copy(pose());
@@ -338,11 +334,7 @@ function mountMarketReplay(root, panel) {
         turn.follow += (cameraDay(cursor) - turn.follow) * chase;
       }
       const launch = start + carry * t;
-      const progress = travel(t, 0.31, 0.45);
-      // Only a series chosen by the visitor turns the ratchet. The tour
-      // and automatic replay of a custom range stay silent.
-      if (!lead && index !== null) redraw(progress - travel(before / duration, 0.31, 0.45));
-      dayAngle = launch + (turn.follow - launch) * progress;
+      dayAngle = launch + (turn.follow - launch) * travel(t, 0.31, 0.45);
       if (t === 1) turn = null;
     } else {
       trace(dt);
@@ -361,9 +353,7 @@ function mountMarketReplay(root, panel) {
       return;
     }
     if (!drag && !resetting && yaw !== hoverGoal) {
-      const previous = yaw;
       yaw = pan(yaw, hoverGoal, dt / 1000, 25, reduced.matches);
-      rotation(yaw - previous);
       orbit.view.copy(pose());
     }
     if (resetting) {
@@ -386,9 +376,7 @@ function mountMarketReplay(root, panel) {
       vx *= f;
       if (Math.abs(vx) < 0.00001) vx = 0;
     }
-    const wasFlat = flat;
     flat = unfold(flat, Number(unwrapped), dt / 1000, 10.5, reduced.matches);
-    if (canPlay()) redraw(flat - wasFlat);
     zoom = magnify(zoom, targetZoom, dt / 1000, 23, reduced.matches);
     // A stationary cursor can meet a new candle as the chart drifts.
     if (hover && !drag && !resetting && !vx) over = orbit.nearest(hover.x, hover.y, w < 475 ? 14 : 18);
@@ -550,9 +538,7 @@ function mountMarketReplay(root, panel) {
       anchor = -1;
     }
     if (unwrapped) {
-      const previous = a;
       moveTo(drag.mid + ((p.x - drag.origin) * end) / (w - (w < 475 ? 62 : 76)), drag.length);
-      scrub(a - previous);
     } else if (p.span) {
       zoomAt(p.span / drag.span);
     } else {
@@ -669,10 +655,8 @@ function mountMarketReplay(root, panel) {
       if (d?.id !== e.pointerId || d.node !== node) return;
       const delta = Math.round((e.clientX - d.x) / (w < 475 ? 4 : 6));
       if (delta) d.moved = true;
-      const previous = k ? d.right : d.left;
       if (k) d.right = clamp(d.left + 1, end, d.value + delta);
       else d.left = clamp(0, d.right - 1, d.value + delta);
-      scrub((k ? d.right : d.left) - previous);
       refresh();
     });
     function finishDate(e) {

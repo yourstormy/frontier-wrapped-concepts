@@ -3,7 +3,7 @@
 window.FTStoryArt = (() => {
   'use strict';
   const TAU = Math.PI * 2;
-  const { sin, cos, PI, abs, min, max, floor, sqrt, pow } = Math;
+  const { sin, cos, PI, abs, min, max, sqrt, pow } = Math;
   const clamp = (x) => max(0, min(1, x));
   const smooth = (x) => x * x * (3 - 2 * x);
   const { travel: move, ramp, settle, follower } = window.FTMotion;
@@ -655,7 +655,6 @@ window.FTStoryArt = (() => {
   });
 
   function start(canvas, reel, sections, reduced, report, onChapter, studio, scanLine) {
-    const cueTransition = window.FTSound.follow();
     const camera = marketCamera(
       report,
       document.getElementById('ft-market-replay').dataset.geometry !== 'helix',
@@ -676,12 +675,13 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
-    const rotation = window.FTSound.dial(TAU / 24);
-    const rotating = new Set(['intro', 'winner', 'ranking', 'return', 'volume', 'venues', 'token', 'crates']);
-    const redraw = window.FTSound.dial(0.2);
     function rotate(index, step) {
-      inputs[index].turn += step;
-      if (index === active && abs(step) > 0.0001 && rotating.has(stops[index].kind)) rotation(step);
+      const input = inputs[index];
+      // The mark swivels on its upright axis. Clamp the actual input, so
+      // reversing a long drag moves it back immediately without dead travel.
+      if (stops[index].kind === 'token') {
+        input.turn = max(-0.25, min(0.25, input.turn + step * 0.24));
+      } else input.turn += step;
     }
     const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
     const rankingList = sections[ranking].querySelector('.story-content');
@@ -839,18 +839,6 @@ window.FTStoryArt = (() => {
     const jumpDuration = 880;
     const leverageEnd = window.FTPlates.leverageDuration;
     focus.counter = 0;
-    let beats = 0;
-    function rhythm(input, visible) {
-      if (!visible) return;
-      input.pulseStart ??= elapsed;
-      const { pulsePeriod, pulseGap } = window.FTPlates;
-      const cycle = floor((elapsed - input.pulseStart) / pulsePeriod);
-      // One pass only. Let the visitor read in silence after the first sweep.
-      if (cycle >= beats && cycle < 4) {
-        window.FTSound.play('pulse', pulseGap);
-        beats = cycle + 1;
-      }
-    }
 
     function interrupt() {
       reel.classList.remove('travelling');
@@ -859,15 +847,17 @@ window.FTStoryArt = (() => {
       shortcut = null;
     }
 
-    // A new gesture can extend or reverse a move at any point. Advance from
-    // the visible interval on reversal, not from a previously requested stop.
+    // Keyboard commands can be repeated deliberately. A wheel stroke gets
+    // just the first stop ahead of the current position, never a queued step.
+    function nextStop(y, direction) {
+      return direction > 0
+        ? stops.findIndex((stop) => stop.top > y + 0.5)
+        : stops.findLastIndex((stop) => stop.top < y - 0.5);
+    }
     function stepBy(direction, pending = travel?.to) {
       if (!stops.length) return;
       const y = max(0, min(stops[stops.length - 1].top, reel.scrollTop));
-      const forward = direction > 0;
-      const ahead = forward
-        ? stops.findIndex((stop) => stop.top > y + 0.5)
-        : stops.findLastIndex((stop) => stop.top < y - 0.5);
+      const ahead = nextStop(y, direction);
       const continuing = pending != null && (stops[pending].top - y) * direction > 0;
       // Limit the lead to the next interval. A long flick shouldn't build
       // up a queue that keeps playing after the user has stopped scrolling.
@@ -887,36 +877,76 @@ window.FTStoryArt = (() => {
     const gestureGap = 80;
     let lastWheel = -Infinity,
       previousDelta = 0,
-      peak = 0;
+      peak = 0,
+      wheelDirection = 0;
+
+    function wheelStep(direction) {
+      // Reversing before the first frame should cancel, not skip back
+      // through the section that the viewer is still looking at.
+      const reversing = travel && wheelDirection === -direction;
+      const to = reversing ? travel.to + direction : nextStop(reel.scrollTop, direction);
+      wheelDirection = direction;
+      if (!stops[to]) {
+        if (scrub) interrupt();
+        return;
+      }
+      if (travel?.to !== to) go(to - direction, to, true);
+    }
+
     function wheel(e) {
-      if (e.ctrlKey || e.metaKey || !e.deltaY || !stops.length) return;
-      if (reel.parentElement.querySelector('dialog[open]')) return;
-      if (abs(e.deltaX) > abs(e.deltaY) && e.target.closest?.('.highlights')) return;
-      if (e.cancelable) e.preventDefault();
+      const mode = e.deltaMode;
       const dy = e.deltaY;
+      if (e.ctrlKey || e.metaKey || !dy || !stops.length || preview.open) return;
+      if (reel.parentElement.querySelector('dialog[open]')) return;
+      if (abs(e.deltaX) > abs(dy) && e.target.closest?.('.highlights')) return;
+      if (e.cancelable) e.preventDefault();
       const size = abs(dy);
       if (abs(e.deltaX) > size) return;
+      const direction = Math.sign(dy);
+      const gap = e.timeStamp - lastWheel;
       const reverse = dy * previousDelta < 0;
-      const pause = e.timeStamp - lastWheel > gestureGap;
+      const pause = gap > gestureGap;
       const renewed = abs(previousDelta) < peak * 0.5 && size > max(2, abs(previousDelta));
       const fresh = pause || reverse || renewed;
       lastWheel = e.timeStamp;
       previousDelta = dy;
       peak = fresh ? size : max(peak, size);
-      if (e.deltaMode !== 0 || reduced.matches) {
-        if (fresh) stepBy(Math.sign(dy));
-        return;
+
+      // Keep the whole burst on one destination, even with acceleration,
+      // coalesced events or momentum after the animation has finished.
+      if (wheelDirection) {
+        if (direction === wheelDirection && (travel || gap < 180)) return;
+        if (travel && reverse) return wheelStep(direction);
+        wheelDirection = 0;
       }
+      if (mode !== 0 || reduced.matches) return wheelStep(direction);
+
+      // Pixel mode is shared by mice and trackpads. Use the legacy notch
+      // signal only as a hint at the start, never midway through a swipe.
+      const wheelDelta = abs(e.wheelDeltaY || 0);
+      const notch = wheelDelta > 0 && wheelDelta % 120 === 0 && wheelDelta !== size * 3;
+      const vertical = e.deltaX === 0;
+      const discrete = Number.isInteger(size) && size >= 4;
+      const first = pause && vertical && (!scrub || gap > 180);
+      if (first && (notch || (discrete && size >= 80 && wheelDelta !== size * 3)))
+        return wheelStep(direction);
 
       const now = performance.now();
-      if (!scrub && !fresh && size < peak * 0.5) return;
+      if (!scrub && !fresh) return;
+      if (scrub?.candidate && !pause) {
+        // Fine wheels can report a few small, identical increments. A
+        // continuous swipe normally varies in magnitude or has lateral drift.
+        if (vertical && dy === scrub.candidate) {
+          if (gap >= 32 || ++scrub.repeats >= 2) return wheelStep(direction);
+        } else scrub.candidate = 0;
+      }
       // Only ignore the tail of a fast flick already headed to its stop.
       // Small deltas during a slow drag still count, even after a faster push.
       if (scrub && peak >= max(32, h * 0.05) && size <= 2) {
         const stop = stops[nearestStop(scrub.target)].top;
         if ((stop - scrub.target) * dy >= 0) return;
       }
-      if (!scrub || pause || (fresh && now - scrub.last >= gestureGap)) {
+      if (!scrub || pause) {
         const position = scrub?.position ?? reel.scrollTop;
         const anchor = nearestStop(position);
         const velocity = scrub?.velocity ?? (travel?.velocity ?? 0) * 1000;
@@ -926,6 +956,10 @@ window.FTStoryArt = (() => {
         scrub = {
           position,
           velocity,
+          // Let an ambiguous first sample move with the finger immediately.
+          // A second continuous sample disarms the single-notch fallback.
+          candidate: first && discrete ? dy : 0,
+          repeats: 0,
           target: position,
           low: stops[max(0, anchor - 1)].top,
           high: stops[min(stops.length - 1, anchor + 1)].top,
@@ -949,6 +983,10 @@ window.FTStoryArt = (() => {
     }
     function followWheel(now, dt) {
       const s = scrub;
+      if (s.candidate && now - s.last >= 58) {
+        wheelStep(Math.sign(s.candidate));
+        return s.position;
+      }
       const dest = stops[nearestStop(s.target)].top;
       const remaining = abs(dest - s.target);
       // Leave room to brake before reversing. A forward snap keeps the
@@ -956,7 +994,7 @@ window.FTStoryArt = (() => {
       const returning = (dest - s.target) * previousDelta < 0;
       const distance = remaining / h;
       const duration = returning ? 320 + 840 * distance : 220 + 700 * distance;
-      const release = clamp((now - s.last - s.interval) / duration);
+      const release = s.candidate ? 0 : clamp((now - s.last - s.interval) / duration);
       let goal = mix(s.target, dest, returning ? smooth(release) : release * (2 - release));
       // When another sample arrives during a forward snap, the visible
       // position can lead the raw target. Never chase that target backwards.
@@ -1130,10 +1168,7 @@ window.FTStoryArt = (() => {
 
     function render(now) {
       frame = 0;
-      if (document.hidden || signal.aborted || !w || !h || preview.open) {
-        window.FTSound.pressure(0);
-        return;
-      }
+      if (document.hidden || signal.aborted || !w || !h || preview.open) return;
       const dt = !last || reduced.matches ? 0 : min(64, now - last) / 1000;
       last = now;
       elapsed += dt;
@@ -1157,7 +1192,6 @@ window.FTStoryArt = (() => {
       // Rapid reversals follow the current phase without a second timer.
       const viewChanged = viewPhase !== previousView;
       if (viewChanged) {
-        if (!reduced.matches && stops[active].kind === 'venues') redraw(viewPhase - previousView);
         const layout = viewPhase >= 0.5 ? 'bubbles' : 'ring';
         if (venuePanel.dataset.view !== layout) venuePanel.dataset.view = layout;
       }
@@ -1176,15 +1210,14 @@ window.FTStoryArt = (() => {
       // Brief holds for reading, with no changes to scrollTop on release.
       const fraction = i === j ? 0 : (y - stops[i].top) / max(1, stops[j].top - stops[i].top);
       let phase = clamp((fraction - 0.014) / 0.972);
-      // Decelerate briefly at contact on the same timeline for a scrub,
-      // a button press, or a reversal. The pose still follows every frame.
-      if (stops[i].kind === 'style' && stops[j].kind === 'crates' && phase > 0 && phase < 1) {
+      // Keep the hand in lockstep with the fingers. Only the timed
+      // transition needs an extra slowdown as the hand touches the cases.
+      if (travel && stops[i].kind === 'style' && stops[j].kind === 'crates' && phase > 0 && phase < 1) {
         const d = phase - 0.575;
         phase -= 0.46 * d * Math.exp(-((d / 0.104) ** 2));
       }
       // Keep chapter inputs, animations and UI on the same side of the midpoint.
       const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
-      const moving = y !== previousScroll || shortcut;
       if (layoutChanged || y !== previousScroll || viewChanged) {
         layoutChanged = false;
         positionCopy(i, j, reduced.matches ? Math.round(phase) : phase);
@@ -1207,32 +1240,18 @@ window.FTStoryArt = (() => {
       }
       if (reduced.matches) phase = Math.round(phase);
       const index = shortcut ? (phase < 0.5 ? i : j) : chapter;
-      if (moving) cueTransition(stops[i].kind, stops[j].kind, phase);
-      const kind = stops[index].kind;
-      const distance = i === index ? phase : 1 - phase;
-      if (kind === 'rhythm' && !reduced.matches) {
-        if (index !== active) {
-          beats = 0;
-          inputs[index].pulseStart = null;
-        }
-        rhythm(inputs[index], distance < 0.08);
+      if (stops[index].kind === 'rhythm') {
+        if (index !== active) inputs[index].pulseStart = null;
+        if ((i === index ? phase : 1 - phase) < 0.08) inputs[index].pulseStart ??= elapsed;
       }
-      let fill = 0;
       // Begin counting once the ruler has settled. A reverse trip from
       // the ranking opens at the final value and can be replayed on tap.
       if (reduced.matches) focus.counter = leverageEnd;
-      else if (kind === 'leverage') {
+      else if (stops[index].kind === 'leverage') {
         if (index !== active) focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
-        if (!shortcut && (i === index || phase > 0.86) && focus.counter < leverageEnd) {
-          focus.counter = min(leverageEnd, focus.counter + dt);
-          if (distance < 0.18) {
-            if (focus.counter === leverageEnd) window.FTSound.play('land');
-            else fill = focus.counter / leverageEnd;
-          }
-        }
-      } else if (kind === 'rhythm') focus.counter = 0;
-      else if (kind === 'rank') focus.counter = leverageEnd;
-      window.FTSound.pressure(fill);
+        if (!shortcut && (i === index || phase > 0.86)) focus.counter = min(leverageEnd, focus.counter + dt);
+      } else if (stops[index].kind === 'rhythm') focus.counter = 0;
+      else if (stops[index].kind === 'rank') focus.counter = leverageEnd;
       if (index !== active) {
         clearPointer();
         active = index;
@@ -1371,11 +1390,14 @@ window.FTStoryArt = (() => {
     cancelAnimationFrame(frame);
     render(performance.now());
     function go(from, to, direct = false, release = null) {
+      // A fine mouse wheel may already have moved the precision spring.
+      // Continue from its fractional position and velocity (px/s to px/ms).
+      const previous = release ?? travel ?? (scrub && { position: scrub.position, velocity: scrub.velocity / 1000 });
       swipe = null;
       scrub = null;
       shortcut = null;
       const dest = stops[to].top;
-      const origin = release?.position ?? travel?.position ?? reel.scrollTop;
+      const origin = previous?.position ?? reel.scrollTop;
       if (reduced.matches || abs(to - from) > 1) {
         interrupt();
         if (!reduced.matches) {
@@ -1427,7 +1449,6 @@ window.FTStoryArt = (() => {
           ? min(duration, reach ? 1550 : 1000) * (0.2 + 0.72 * amount)
           : duration * min(1, amount);
         const ms = max(260, release ? min(time, 215 + 515 * amount) : time);
-        const previous = release ?? travel;
         const entry = previous
           ? Math.sign(delta) * min(max(0, Math.sign(delta) * previous.velocity), (2 * abs(delta)) / ms)
           : ((direct ? 0.32 : 0) * delta) / ms;
@@ -1462,7 +1483,6 @@ window.FTStoryArt = (() => {
         invalidate();
       },
       stop() {
-        window.FTSound.pressure(0);
         controller.abort();
         observer.disconnect();
         cancelAnimationFrame(frame);

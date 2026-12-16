@@ -2,7 +2,6 @@
 window.FTWrapped = (() => {
   'use strict';
   const { formatPrice, market } = window.FTHighlights;
-  const sound = window.FTSound;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const usd = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -141,7 +140,6 @@ window.FTWrapped = (() => {
 
   const ui = window.FTComponents;
   function setup(panel) {
-    sound.mount(panel);
     const form = panel.querySelector('form');
     const q = (sel) => form.querySelector(sel);
     const wallets = q('.ft-wallets'),
@@ -549,7 +547,6 @@ window.FTWrapped = (() => {
       </footer>`;
     const q = (selector) => stage.querySelector(selector);
     const frame = document.querySelector('.frame');
-    sound.mount(q('.story-top'));
     const before = window.scrollY;
     document.body.classList.add('scan-active');
     function finishScan() {
@@ -663,8 +660,6 @@ window.FTWrapped = (() => {
     let art;
     const tradeBtns = [...q('.trade-list').children];
     function inspectTrade(index) {
-      if (controls.trade != null && controls.trade !== index)
-        sound.play('tooth', Math.sign(index - controls.trade));
       controls.trade = index;
       art?.select(index);
       tradeBtns.forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
@@ -698,8 +693,6 @@ window.FTWrapped = (() => {
     venues.forEach((button, i) => {
       button.onclick = button.onfocus = () => {
         venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
-        const previous = controls.venue ?? 0;
-        if (previous !== i) sound.play('tooth', Math.sign(i - previous));
         controls.venue = i;
         art.venue(i);
       };
@@ -728,11 +721,7 @@ window.FTWrapped = (() => {
     const slider = q('.price-history input'),
       readout = q('.trade-day');
     const winningChapter = items.find((item) => item.kind === 'winner');
-    const scrub = sound.dial(3);
-    let inspectedDay = null;
     function inspectDay(day = null) {
-      if (inspectedDay !== null && day !== null) scrub(day - inspectedDay);
-      inspectedDay = day;
       const { start, end, symbol } = report.top;
       const key = start + (day ?? end - start);
       const value = date(key) + ' · ' + formatPrice(market(symbol).candles[key][3], symbol);
@@ -792,7 +781,6 @@ window.FTWrapped = (() => {
       studio.dispose();
       art?.stop();
       finishScan();
-      sound.mount(frame.querySelector('.form-side'));
       stage.remove();
       document.body.classList.remove('show-story');
       frame.inert = false;
@@ -863,7 +851,6 @@ window.FTWrapped = (() => {
         reel.addEventListener('scroll', () => copy.updatePlaybackRate(2), { once: true, signal });
       }
       update(startIndex);
-      if (previewChapter == null) sound.play('reveal');
       reel.focus({ preventScroll: true });
     }
     if (location.protocol !== 'file:') history.pushState({ ftWrapped: true }, '', location.href);
@@ -910,7 +897,6 @@ window.FTWrapped = (() => {
       lastCut = -1;
     const ease = (t) => t * t * (3 - 2 * t);
     const unit = (t) => Math.max(0, Math.min(1, t));
-    const batch = (count) => Math.floor((Math.max(0, count) * 6) / rows.length);
     function scan(now) {
       if (stopped) return;
       const ms = Math.max(0, now - start);
@@ -939,10 +925,6 @@ window.FTWrapped = (() => {
               ? '6 Aug · JTO/USDC'
               : date(row.end) + ' · ' + row.pair;
         secondVenue.hidden = n < 13;
-        // A soft sweep per batch, independent of the number of trades.
-        const crossed = batch(n) > batch(previous);
-        if (previewChapter == null && !reduced.matches && crossed && n < rows.length)
-          sound.play('sample', fraction);
         previous = n;
       }
       if (reduced.matches || ms >= 3060) {

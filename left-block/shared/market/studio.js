@@ -122,7 +122,7 @@ window.FTStudio = (() => {
         radius: 1.36 + rnd() * 0.76,
       };
     });
-    return ({ t, w, h, turn, mx, my, hover, hit, age, print, thumb, bridge }) => {
+    return ({ t, w, h, turn, mx, hover, hit, age, print, thumb, bridge }) => {
       const s = thumb ? 1.04 : print ? 1 : min(1.29, (w / h) * 1.02);
       const q = bridge?.q ?? 1;
       const outgoing = bridge?.reverse;
@@ -134,11 +134,10 @@ window.FTStudio = (() => {
       // the three plates sail past the lens, leaving the volume orbit behind.
       root.scale.setScalar(s);
       emblem.scale.setScalar(outgoing ? 1 + 0.32 * drift : max(0.001, emerge));
-      emblem.rotation.set(
-        0.31 + sin(t * 0.35) * 0.22 + my * 0.56 + spin * drift * 0.84,
-        -0.46 + sin(t * 0.44) * 0.32 + mx * 0.64 + turn - spin * drift * 1.57,
-        -0.16 + 0.12 * sin(t * 0.3) - spin * drift * 0.61,
-      );
+      // Keep the three plates on one vertical spindle, including on the
+      // way in and out. The loose rods still orbit independently.
+      const yaw = -0.17 + 0.06 * sin(t * 0.44) + mx * 0.22 + turn - spin * drift * 0.19;
+      emblem.rotation.y = max(-0.48, min(0.48, yaw));
       emblem.position.set(
         outgoing ? -drift * drift * 1.6 : 0,
         outgoing ? drift * drift * 4.15 : 0,
@@ -150,10 +149,10 @@ window.FTStudio = (() => {
           peel * 0.48 * spin,
           (1 - i) * (0.724 + (thumb ? hover * 0.122 : 0)),
           peel * 0.65 +
-            (thumb ? hover * (i - 1) * 0.205 : 0.07 * hover * cos(t + i)) +
-            flare * 0.48 * cos(age * 7 - i * 0.8),
+            (thumb ? hover * (i - 1) * 0.205 : 0.036 * hover * cos(t + i)) +
+            flare * 0.19 * cos(age * 7 - i * 0.8),
         );
-        m.rotation.y = peel * spin * 0.39 + (thumb ? (1 - i) * hover * 0.15 * sin(t * 2) : 0);
+        m.rotation.y = thumb ? (1 - i) * hover * 0.15 * sin(t * 2) : 0;
       });
       rods.forEach(({ obj, axis, a, phase, radius }, i) => {
         const u = travel((q - 0.139 - (i % 5) * 0.022) / 0.64, 0.26, 0.45);
@@ -411,13 +410,14 @@ window.FTStudio = (() => {
       dial.scale.setScalar(size * (w < h ? 0.8 : 0.99));
       dial.rotation.set(my * 0.19, turn * 0.21 + mx * 0.22, 0.056 * sin(t * 0.45));
       const liftOut = unspool?.lift || 0;
+      const wireOpacity = 1 - (unspool?.handoff ?? 0);
       specks.material.opacity = 0.58 * (1 - liftOut);
       specks.rotation.y = 0.083 * t;
       wires.forEach(({ item, bead }, i) => {
         const u = i / (wires.length - 1);
         const theta = t * 0.46 + i * 2.28;
         const r = 1.43 + u * 1.27;
-        item.visible = !unspool;
+        item.visible = wireOpacity > 0;
         item.position.y = 0.28 * lift + (0.5 - u) * 0.52;
         item.rotation.set(
           1.36 + 0.038 * cos(theta),
@@ -426,7 +426,7 @@ window.FTStudio = (() => {
           'ZYX',
         );
         item.scale.setScalar(r);
-        item.material.opacity = i === 0 ? 0.68 : 0.285 - 0.088 * u;
+        item.material.opacity = (i === 0 ? 0.68 : 0.285 - 0.088 * u) * wireOpacity;
         bead.position.set(cos(theta), sin(theta), 0);
       });
       stack.scale.setScalar(size * (1 - liftOut * 0.42));
@@ -746,25 +746,29 @@ window.FTStudio = (() => {
         .catch(() => invalidate());
     }
     function play(i, auto = false) {
-      action = { i, auto, start: performance.now(), last: cart.open.slice(), rare: cart.rare };
+      action = { i, auto, elapsed: 0, lastFrame: performance.now(), last: cart.open.slice(), rare: cart.rare };
       controls.select(i);
       invalidate();
     }
-    function moveLids(now, allowCycle) {
+    function moveLids(now, settled) {
       if (!action) return;
-      const { i, auto, start, last } = action;
-      const t = reduced.matches ? 10 : max(0, (now - start) * 0.001);
-      if (!auto && !action.released && t >= (last[i % 2] > 0.01 ? 0.61 : 0.38)) {
-        action.released = true;
-        if (allowCycle && t < 1) window.FTSound.play('lid', i);
+      // While scrolling, the hand and the projected orbits own the lid
+      // position. Resume this exact frame on return, even after a long pause.
+      if (!settled) {
+        action.lastFrame = null;
+        return;
       }
+      action.elapsed += min(64, now - (action.lastFrame ?? now));
+      action.lastFrame = now;
+      const { i, auto, elapsed, last } = action;
+      const t = reduced.matches ? 10 : elapsed * 0.001;
       cart.rare = blend(action.rare, Number(i >= 2), travel((t - 0.16) / 0.66));
       for (let j = 0; j < 2; j++) {
         const close = travel(t / 0.61, 0.31, 0.36);
         const open = travel((t - (last[j] > 0.01 ? 0.61 : 0.38)) / 1.19, 0.27, 0.56);
         cart.open[j] = last[j] * (1 - close) + (j === i % 2 ? open : 0);
       }
-      if (auto && allowCycle && !reduced.matches && t > 4.3)
+      if (auto && !reduced.matches && t > 4.3)
         play((i + 1) % report.season.crates.length, true);
     }
     // Preview lids have their own timeline. No tier selection, automatic
@@ -829,11 +833,12 @@ window.FTStudio = (() => {
       const { scene, update } = scenes.get(kind);
       const { turn, px, py, age, hover, hit } = input;
       if (kind === 'crates' && !print && !thumb) {
-        if (active === 'crates' && !action && input.encounter == null && !input.unspool) {
+        const settled = active === 'crates' && input.encounter == null && !input.unspool;
+        if (settled && !action) {
           play(controls.tier, true);
-          action.start -= 1900;
+          action.elapsed = 1900;
         }
-        moveLids(now, active === 'crates' && input.encounter == null && !input.unspool);
+        moveLids(now, settled);
       }
       const dpr =
         print || thumb ? 1 : min(1.65, devicePixelRatio || 1, 1440 / max(w, h), Math.sqrt(1100000 / (w * h)));
@@ -924,6 +929,7 @@ window.FTStudio = (() => {
     // centres when a user spins the cases or opens the other tier.
     function unspool(ctx, w, h, t, focus, phase, crateInput, rankingInput) {
       const guide = {
+        handoff: smooth(phase / 0.115),
         amount: travel((phase - 0.03) / 0.8),
         lift: travel((phase - 0.101) / 0.54),
         sweep: travel((phase - 0.34) / 0.61),
@@ -935,6 +941,7 @@ window.FTStudio = (() => {
       };
       if (!scenes.has('crates') || gl.getContext().isContextLost()) {
         // Still-image fallback when WebGL isn't available.
+        guide.handoff = 1;
         guide.point = (i, a) => [
           min(w, h) * (0.28 + i * 0.046) * cos(a),
           h * (0.072 * sin(a) + (i - 3) * 0.019),
