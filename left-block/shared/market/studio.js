@@ -441,7 +441,8 @@ window.FTStudio = (() => {
     // Unwrap the shortest arc across the -π / π boundary during a gesture.
     function continuous() {
       let last;
-      return (angle, reset) => (last = reset || last == null ? rotation(angle) : last + rotation(angle - last));
+      return (angle, reset) =>
+        (last = reset || last == null ? rotation(angle) : last + rotation(angle - last));
     }
     const faceTurn = continuous(),
       caseTurn = continuous();
@@ -466,7 +467,8 @@ window.FTStudio = (() => {
       const flex = 0.8 * (1 - ease(0.344, 0.544, p)) + 0.68 * ease(0.6, 0.825, p);
       uniforms.bend.value = flex;
       uniforms.contact.value = ignite;
-      uniforms.develop.value = ease(0.295 - 0.027 * thin, 0.482 - 0.018 * thin, p) * (1 - ease(0.757, 0.91, p));
+      uniforms.develop.value =
+        ease(0.295 - 0.027 * thin, 0.482 - 0.018 * thin, p) * (1 - ease(0.757, 0.91, p));
       // Align the distal pad to the projected join, without stretching the
       // fingers. On a portrait screen the forearm comes in from higher up.
       const length = min(2.23, 1.39 * span + 0.31);
@@ -591,7 +593,9 @@ window.FTStudio = (() => {
   function create(report, controls, reduced, invalidate) {
     const buffer = document.createElement('canvas');
     const context = buffer.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-    const gl = context ? new T.WebGLRenderer({ canvas: buffer, context, antialias: true, alpha: true }) : null;
+    const gl = context
+      ? new T.WebGLRenderer({ canvas: buffer, context, antialias: true, alpha: true })
+      : null;
     const camera = new T.PerspectiveCamera((2 * Math.atan(0.25) * 180) / PI, 1, 0.1, 35);
     camera.position.z = 8;
     const shutter = gl ? window.FTSculptures.exposure() : null;
@@ -629,6 +633,10 @@ window.FTStudio = (() => {
       // drags on the same surface available to the orbit controller.
       if (tap && active === 'crates' && Math.abs(px) * aspect < 0.26 && py > -0.18 && py < 0.25)
         play(py < 0.03 ? 1 : 0);
+      if (active === 'venues') {
+        const index = api.venueAt?.(px, py);
+        if (index >= 0) controls.inspectPlate(active, index);
+      }
       const areas = chartsToPick[active];
       if (areas) {
         let best = aspect < 1 ? 0.037 : 0.073;
@@ -642,10 +650,7 @@ window.FTStudio = (() => {
         }
         if (probePoint) controls.inspectPlate(active, probePoint[2]);
       }
-      if (
-        tap &&
-        (areas || active === 'rhythm' || active === 'volume' || active === 'return' || active === 'rank')
-      ) {
+      if (tap && (areas || active === 'rhythm' || active === 'volume' || active === 'return')) {
         held = { px, py, until: performance.now() + 2600 };
         invalidate();
       }
@@ -708,7 +713,7 @@ window.FTStudio = (() => {
           still,
           print,
         );
-      if (kind === 'rank') return charts.standings(ctx, w, h, report.season, probe, time, settle, still, print);
+      if (kind === 'rank') return charts.standings(ctx, w, h, report.season);
       if (kind === 'ranking')
         return charts.ledger(
           ctx,
@@ -741,7 +746,9 @@ window.FTStudio = (() => {
         }
         moveLids(now);
       }
-      const dpr = print ? 1 : min(1.65, devicePixelRatio || 1, 1440 / max(w, h), Math.sqrt(1100000 / (w * h)));
+      const dpr = print
+        ? 1
+        : min(1.65, devicePixelRatio || 1, 1440 / max(w, h), Math.sqrt(1100000 / (w * h)));
       const W = Math.round(w * dpr),
         H = Math.round(h * dpr);
       if (buffer.width !== W || buffer.height !== H) gl.setSize(W, H, false);
@@ -1020,7 +1027,7 @@ window.FTStudio = (() => {
       gl?.dispose();
       gl?.forceContextLoss();
     }
-    return {
+    const api = {
       book,
       canDrawToken: () => scenes.has('token') && !gl.getContext().isContextLost(),
       passage,
@@ -1055,6 +1062,7 @@ window.FTStudio = (() => {
         probePoint = null;
       },
     };
+    return api;
   }
   return { create };
 })();

@@ -28,33 +28,25 @@ window.FTStoryArt = (() => {
     const orbit = window.createMarketOrbit(series, [], months, '"ABC Schengen A", sans-serif', ring, null);
     const rotation = new window.FTThree.THREE.Euler();
     const center = (-(end + start) * PI) / (ring ? 365 : 136);
-    return (ctx, w, h, t, focus, zoomIn, gallery, opening, opacity, landingArc = null) => {
-      const { turn, hover, px, py, hit, age } = focus.input;
+    return (ctx, w, h, t, focus, zoomIn, opening, opacity, landingArc = null) => {
+      const { turn } = focus.input;
       const thin = w < h;
       const baseScale = orbit.lens(w, h);
-      const drift = sin(0.26 * t) * 0.26 + hover * px * 0.44;
-      const pitch = (ring ? (thin ? 0.78 : 0.64) : 1.412) + 0.044 * sin(0.34 * t) + hover * py * 0.18;
-      const roll = (ring ? (thin ? 0.12 : 0.21) : -0.066) + 0.062 * sin(0.28 * t);
-      rotation.set(
-        pitch - zoomIn * 0.064 + gallery * 0.04,
-        center + turn + drift * (1 - 0.7 * zoomIn) + 0.12 * zoomIn,
-        roll - zoomIn * 0.28 + gallery * 0.04,
-        'ZXY',
-      );
+      // Rotate the series around one plumb axis. The pitch changes only
+      // on the controlled push in from the overview to the winning trade.
+      const pitch = ring ? mix(thin ? 0.85 : 0.73, thin ? 0.78 : 0.565, zoomIn) : 1.412;
+      const yaw = turn + sin(0.21 * t) * (0.115 - 0.064 * zoomIn);
+      rotation.set(pitch, center + yaw, 0, 'ZXY');
       orbit.view.setFromEuler(rotation);
       const size = ring
         ? thin
           ? min(w * 0.84, h * 0.452)
-          : min(w * 0.492, h * 0.643)
+          : min(w * 0.45, h * 0.587)
         : thin
           ? min(w * 0.79, h * 0.35)
           : min(w * 0.456, h * 0.474);
       const zoom =
-        (size / baseScale) *
-        (1 + sin(0.36 * t) * 0.032 + hit * 0.09 * Math.exp(-age * 3)) *
-        (1 + zoomIn * (ring ? (thin ? 0.21 : 0.52) : 0.2) + gallery * 0.05) *
-        (1.28 - 0.28 * opening);
-      if (landingArc) landingArc.yaw = rotation.y;
+        (size / baseScale) * (1 + zoomIn * (ring ? (thin ? 0.21 : 0.52) : 0.2)) * (1.28 - 0.28 * opening);
       const over = zoomIn > 0.75 && focus.day != null ? start + focus.day : -1;
       ctx.save();
       ctx.translate(-w / 2, -h / 2);
@@ -62,12 +54,8 @@ window.FTStoryArt = (() => {
         zoom,
         launch: opening < 1 ? { progress: opening, span: focus.scanWidth, y: focus.scanY } : null,
         landingArc,
-        panX: ring ? -0.06 * zoomIn : 0,
-        panY: ring
-          ? thin
-            ? 0.006 + zoomIn * 0.017
-            : -0.065 - 0.227 * zoomIn - (focus.preview ? 0.2 : 0)
-          : (thin ? -0.035 : -0.092) - zoomIn * 0.084,
+        panX: 0,
+        panY: focus.preview ? -0.44 : thin ? 0.01 - 0.053 * zoomIn : -0.035 - zoomIn * 0.133,
         flat: 0,
         from: start,
         to: end,
@@ -75,88 +63,130 @@ window.FTStoryArt = (() => {
         over,
         story: true,
         preview: focus.preview,
-        opacity: opacity * (1 - 0.49 * gallery) * (thin ? 0.9 : 1),
+        opacity: opacity * (thin ? 0.9 : 1),
       });
       ctx.restore();
     };
   }
 
-  // Reframe the actual landing chart. Each shot retains the same daily candles,
-  // date ticks, volume track and price scale, including in the exported image.
-  const chartChapters = ['venues'];
-  function chartShots(report) {
-    const orbits = new Map();
-    const rotation = new window.FTThree.THREE.Euler();
-    const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
-    const venues = report.venues.map(([name]) => report.ranked.find((trade) => trade.venue === name));
-    function get(symbol) {
-      const key = symbol;
-      if (!orbits.has(key)) {
-        const market = window.FTHighlights.market(symbol);
-        const months = market.candles.map((_, i) => {
-          const d = new Date(Date.UTC(2026, 0, 1 + i));
-          return d.getUTCDate() === 1 ? month.format(d) : '';
-        });
-        orbits.set(
-          key,
-          window.createMarketOrbit(market, [], months, '"ABC Schengen A",sans-serif', true, null),
-        );
-      }
-      return orbits.get(key);
-    }
-    return (ctx, w, h, kind, t, focus, opacity = 1, landingArc = null) => {
-      const { turn, hover, px, py, hit, age } = focus.input;
-      const thin = w < h,
-        phi = t * 0.24;
-      const trade = venues[focus.venue];
-      const pitch = 1.31 + 0.12 * sin(phi),
-        roll = 0.2 * sin(phi * 0.86);
-      const yaw = 1.27 + focus.venue * 0.31,
-        radius = thin ? min(w * 1.05, h * 0.44) : min(w * 0.457, h * 0.72);
-      const cx = 0,
-        cy = 0.026;
-      const orbit = get(trade.symbol);
-      const mid = (-(trade.start + trade.end) * PI) / 365;
-      const endYaw = turn + yaw + sin(phi) * 0.36 + hover * px * 0.43;
-      const approach = landingArc?.tilt ?? 1;
-      const swivel = Math.atan2(sin(endYaw), cos(endYaw));
-      rotation.set(
-        mix(0.086, pitch + py * hover * 0.26, approach),
-        mid + swivel * approach + (landingArc?.fly ?? 0) * 0.93,
-        mix(-0.114, roll, approach) + (landingArc?.fly ?? 0) * 0.38,
-        'ZXY',
-      );
-      if (landingArc) landingArc.yaw = rotation.y;
-      orbit.view.setFromEuler(rotation);
-      ctx.save();
-      ctx.translate(-w / 2, -h / 2);
-      orbit.draw(ctx, w, h, {
-        landingArc,
-        zoom:
-          (radius / orbit.lens(w, h)) *
-          (landingArc?.size ?? 1) *
-          (1 + 0.044 * sin(t * 0.38) + 0.1 * hit * Math.exp(-age * 2.3)),
-        from: trade.start,
-        to: trade.end,
-        head: trade.end,
-        over: -1,
-        flat: 0,
-        panX: cx,
-        panY: cy - (landingArc ? (w < h ? 0.068 : 0.081) * (1 - approach) : 0),
-        story: true,
-        preview: focus.preview,
-        opacity,
-      });
-      ctx.restore();
+  // Each sector occupies its exact fraction of the turn. The opening
+  // between sectors is cut inside it, so small venues keep their place.
+  function venueDial(ctx, w, h, report, focus, opacity, bridge = {}) {
+    const compact = w <= h;
+    const thumb = !!focus.preview,
+      print = !focus.studio && !thumb;
+    const cx = (print || thumb || compact ? 0 : 0.229 * w) * (1 - (bridge.dive || 0));
+    const cy = (thumb || print ? 0 : compact ? -0.192 * h : -0.014 * h) * (1 - (bridge.dive || 0));
+    const r =
+      (thumb || print ? min(w, h) * 0.445 : compact ? min(w * 0.411, h * 0.214) : min(w * 0.221, h * 0.401)) *
+      (bridge.size ?? 1);
+    const squash = compact ? 0.756 : 0.79;
+    const axis = focus.input.turn - PI * 0.72;
+    const at = (u, d, y = 0) => {
+      const a = axis + TAU * u;
+      return [cx + r * d * sin(a), cy - r * (d * cos(a) * squash + y)];
     };
+    if (bridge.toVenue) {
+      // The near span of the price wall closes around the new hub.
+      bridge.project = (u, v, z = 0) => {
+        const span = mix(0.32, 0.93, bridge.amount);
+        return at(0.5 - axis / TAU + (0.5 - u) * span, 0.952 - 0.114 * v - z, v * 0.089);
+      };
+    }
+    if (!opacity) return;
+    const rows = report.venues;
+    if (focus.studio && !bridge.toVenue && !bridge.size) {
+      focus.studio.venueAt = (x, y) => {
+        const dx = (w * x - cx) / r,
+          dy = (cy - h * y) / (r * squash);
+        const distance = Math.hypot(dx, dy);
+        if (distance < 0.57 || distance > 1.17) return -1;
+        const u = (Math.atan2(dx, dy) - axis) / TAU;
+        let v = (u - Math.floor(u)) * report.volume;
+        return rows.findIndex(([, amount]) => (v -= amount) <= 0);
+      };
+    }
+    ctx.save();
+    const polygon = (points, color, alpha) => {
+      ctx.globalAlpha = alpha * opacity;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const p of points) ctx.lineTo(...p);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const rule = (p, q, alpha, width = 1) => {
+      ctx.globalAlpha = alpha * opacity;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(...p);
+      ctx.lineTo(...q);
+      ctx.stroke();
+    };
+    const count = compact && !thumb ? 120 : 200;
+    const ribs = [];
+    let cursor = 0;
+    rows.forEach(([, amount], i) => {
+      const part = amount / report.volume;
+      const n = max(1, Math.round(count * part));
+      const active = focus.shares?.[i] ?? Number(i === focus.venue);
+      const elevation = 0.038 + 0.068 * active;
+      const grey = i % 2 === 0 ? 194 : 130;
+      const color = 'rgb(' + [187, 255, 61].map((v) => Math.round(mix(grey, v, active))).join(',') + ')';
+      const gap = min(0.0045, part * 0.08);
+      const step = (part - gap * 2) / n;
+      for (let k = 0; k < n; k++) {
+        const a = cursor + gap + k * step,
+          b = a + step * 0.81;
+        const d = 0.725 - 0.087 * active;
+        const y = at(a, 1)[1];
+        ribs.push({ a, b, d, y, elevation, color });
+      }
+      rule(at(cursor, 0.58), at(cursor, 1.118), 0.58);
+      cursor += part;
+    });
+    ribs.sort((a, b) => a.y - b.y);
+    for (const { a, b, d, elevation: e, color } of ribs) {
+      const D = at(a, d, e),
+        A = at(a, 1, e),
+        B = at(b, 1, e),
+        C = at(b, d, e);
+      polygon([A, B, at(b, 1), at(a, 1)], color, 0.52);
+      polygon([C, D, at(a, d), at(b, d)], color, 0.32);
+      polygon([B, C, at(b, d), at(b, 1)], color, 0.22);
+      polygon([A, B, C, D], color, 1);
+    }
+    for (let k = 0; k < count; k++) {
+      const u = k / count;
+      rule(at(u, 1.06), at(u, k % 10 ? 1.083 : 1.122), k % 10 ? 0.36 : 0.86);
+      rule(at(u, 0.55), at((k + 1) / count, 0.55), 0.22, 0.8);
+    }
+    const centerInk = bridge.toVenue
+      ? glide(0.62, 0.98, bridge.amount)
+      : 1 - glide(1, 1.35, bridge.size ?? 1);
+    if (!print && !thumb && centerInk > 0) {
+      const [name, amount] = rows[focus.venue];
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = opacity * centerInk;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '450 ' + r * 0.276 + 'px "ABC Schengen A", sans-serif';
+      ctx.letterSpacing = -r * 0.009 + 'px';
+      ctx.fillText(Math.round((100 * amount) / report.volume) + '%', cx, cy - r * 0.079);
+      ctx.letterSpacing = '0px';
+      ctx.font = '400 ' + max(13, r * 0.079) + 'px "ABC Schengen A", sans-serif';
+      ctx.fillText(name, cx, cy + r * 0.121);
+    }
+    ctx.restore();
   }
 
   function scene(ctx, w, h, kind, time, report, focus, alpha) {
-    if (chartChapters.includes(kind)) focus.shots(ctx, w, h, kind, time, focus, alpha);
+    if (kind === 'venues') venueDial(ctx, w, h, report, focus, alpha);
     else if (focus.studio) focus.studio.draw(ctx, w, h, kind, time, focus);
     else {
       const charts = window.FTPlates;
-      if (kind === 'rank') charts.standings(ctx, w, h, report.season, focus.input, time, 10, true, true);
+      if (kind === 'rank') charts.rankScale(ctx, w * 0.46, -h * 0.28, h, report.season, 1, 1);
       if (kind === 'return') charts.inside(ctx, w, h, charts.data(report), focus.input, time, 10, true, true);
       if (kind === 'volume') charts.volume(ctx, w, h, charts.data(report), focus.input, time, 10, true, true);
       if (kind === 'ranking') {
@@ -194,41 +224,10 @@ window.FTStoryArt = (() => {
     };
   }
 
-  // Grow the lime paper outward from the actual silhouette of the ruler.
-  // Invert only the part outside the annulus in one pass. No second chart,
-  // full-frame texture, or per-candle gradient needs to be composited.
-  function drawRank(ctx, w, h, toolbars, amount, fold, paint) {
-    const dark = amount === 0;
-    toolbars('night', 'lime', glide(0.21, 0.45, amount));
-    ctx.fillStyle = dark ? tones.night.paper : tones.lime.paper;
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    fold.ink = dark ? '#abed2f' : '#10120e';
-    paint();
-    if (dark || amount === 1) return;
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'difference';
-    // Subtract the exact lime from itself so the revealed area is pure black.
-    ctx.fillStyle = tones.lime.paper;
-    ctx.beginPath();
-    ctx.rect(-w / 2, -h / 2, w, h);
-    const outer = 1 + amount * max(3, (2.5 * w) / h, (2.5 * h) / w);
-    for (const scale of [outer, 1 - amount]) {
-      for (let k = 0; k < 120; k++) {
-        const [x, y] = fold.outline((k * TAU) / 120);
-        if (k) ctx.lineTo(x * scale, y * scale);
-        else ctx.moveTo(x * scale, y * scale);
-      }
-      ctx.closePath();
-    }
-    ctx.fill('evenodd');
-    ctx.restore();
-  }
-
   function drawStage(ctx, w, h, t, toolbars, report, focus, camera, from, to, phase, opening, inputs, i, j) {
     const first = tone(from),
       second = tone(to);
-    const marketKind = (kind) => kind === 'intro' || kind === 'winner' || kind === 'recap';
+    const marketKind = (kind) => kind === 'intro' || kind === 'winner';
     const charts = window.FTPlates,
       studio = focus.studio,
       book = studio.book;
@@ -243,9 +242,9 @@ window.FTStoryArt = (() => {
     };
     const shot = (kind, index) => {
       if (kind === 'leverage') return multiplier();
+      if (kind === 'recap') return;
       focus.input = inputs[index];
-      if (marketKind(kind))
-        camera(ctx, w, h, t, focus, Number(kind === 'winner'), Number(kind === 'recap'), opening, 1);
+      if (marketKind(kind)) camera(ctx, w, h, t, focus, Number(kind === 'winner'), opening, 1);
       else scene(ctx, w, h, kind, t, report, focus, 1);
     };
     if (phase === 0 || phase === 1) {
@@ -260,8 +259,10 @@ window.FTStoryArt = (() => {
       const level = (kind) => mix(Number(from === kind), Number(to === kind), q);
       const model = {};
       for (const key of Object.keys(inputs[i])) model[key] = mix(inputs[i][key], inputs[j][key], q);
+      const delta = inputs[j].turn - inputs[i].turn;
+      model.turn = inputs[i].turn + Math.atan2(sin(delta), cos(delta)) * q;
       focus.input = model;
-      camera(ctx, w, h, t, focus, level('winner'), level('recap'), opening, 1);
+      camera(ctx, w, h, t, focus, level('winner'), opening, 1);
       return;
     }
     if (from === 'winner' && to === 'ranking') {
@@ -269,18 +270,7 @@ window.FTStoryArt = (() => {
       // The exact same 41 closes become the top band of the comparison.
       const source = { crop: glide(0.017, 0.41, phase), split: phase >= 0.26 };
       focus.input = inputs[i];
-      camera(
-        ctx,
-        w,
-        h,
-        t,
-        focus,
-        1 - 0.28 * glide(0, 0.51, phase),
-        0,
-        opening,
-        source.crop < 1 ? 1 : 0,
-        source,
-      );
+      camera(ctx, w, h, t, focus, 1 - 0.28 * glide(0, 0.51, phase), opening, source.crop < 1 ? 1 : 0, source);
       if (!source.split) return;
       const flight = { source, amount: 1 - glide(0.26, 0.73, phase), unfold: glide(0.29, 0.964, phase) };
       charts.ledger(ctx, w, h, book, inputs[j], t, 10, focus.lanes, studio.tradeAreas, false, flight);
@@ -299,20 +289,10 @@ window.FTStoryArt = (() => {
       return;
     }
     if (from === 'return' && to === 'venues') {
-      // Bend the price wall down to the selected venue arc. Only then
-      // unroll its neighboring days and turn the whole calendar overhead.
-      const flight = {
-        tilt: glide(0.34, 0.98, phase),
-        size: mix(w < h ? 0.705 : 1.025, 1, glide(0.67, 0.976, phase)),
-        amount: glide(0.035, 0.575, phase),
-        crop: 1 - glide(0.422, 0.953, phase),
-        split: phase < 0.575,
-        toVenue: true,
-        mute: phase > 0.135,
-      };
+      const flight = { amount: glide(0.014, 0.74, phase), toVenue: true, mute: phase > 0.13 };
       focus.input = inputs[j];
-      focus.shots(ctx, w, h, to, t, focus, flight.crop < 1 ? 1 : 0, flight);
-      if (flight.split) charts.inside(ctx, w, h, book, inputs[i], t, 10, false, false, flight);
+      venueDial(ctx, w, h, report, focus, glide(0.42, 0.86, phase), flight);
+      if (phase < 0.74) charts.inside(ctx, w, h, book, inputs[i], t, 10, false, false, flight);
       return;
     }
     // Carry the camera through the ring. The metal mark stays in one piece.
@@ -335,9 +315,9 @@ window.FTStoryArt = (() => {
           charts.volume(ctx, w, h, book, { ...inputs[j], bridge: { dive } }, t, 10, false);
         } else {
           focus.input = inputs[i];
-          focus.shots(ctx, w, h, from, t, focus, 1 - glide(0.43, 0.735, q), {
-            size: 1 + dive * 1.23,
-            fly: dive,
+          venueDial(ctx, w, h, report, focus, 1 - glide(0.43, 0.735, q), {
+            size: 1 + dive * 1.62,
+            dive,
           });
         }
       }
@@ -352,7 +332,11 @@ window.FTStoryArt = (() => {
       studio.portraitScan(ctx, w, h, t, focus, phase, inputs[i], inputs[j])
     )
       return;
-    if (from === 'style' && to === 'crates' && studio.passage(ctx, w, h, t, focus, phase, inputs[i], inputs[j]))
+    if (
+      from === 'style' &&
+      to === 'crates' &&
+      studio.passage(ctx, w, h, t, focus, phase, inputs[i], inputs[j])
+    )
       return;
     if (from === 'crates' && to === 'rhythm') {
       studio.unspool(ctx, w, h, t, focus, phase, inputs[i], inputs[j]);
@@ -366,29 +350,20 @@ window.FTStoryArt = (() => {
       return;
     }
     if (from === 'leverage' && to === 'rank') {
-      // Keep the plate in view. Its outer edge becomes the lower rim of the
-      // ranking, with the two metrics on opposite sides of the same move.
-      const exit = { phase, season: report.season, input: inputs[j], t };
-      const paperColor = charts.leverage(ctx, w, h, report.peakLeverage, focus.counter, 1, false, exit);
-      toolbars('lime', 'lime', 1, phase < 0.942 ? paperColor : null);
+      const exit = { phase, season: report.season };
+      const counter = mix(focus.counter, charts.leverageDuration, glide(0.004, 0.21, phase));
+      const paperColor = charts.leverage(ctx, w, h, report.peakLeverage, counter, 1, false, exit);
+      toolbars('lime', 'lime', 1, paperColor);
       return;
     }
     if (from === 'rank' && to === 'recap') {
-      if (phase >= 0.55) paper('night');
-      const market = { band: glide(0.55, 0.944, phase) };
-      focus.input = inputs[j];
-      camera(ctx, w, h, t, focus, 0, 1, opening, phase < 0.55 ? 0 : 1, market);
-      if (phase < 0.55) {
-        const fold = {
-          market,
-          travel: glide(0.055, 0.55, phase),
-          band: 1 - glide(0.128, 0.55, phase),
-          mute: phase > 0.18,
-        };
-        drawRank(ctx, w, h, toolbars, 1 - glide(0.16, 0.463, phase), fold, () => {
-          charts.standings(ctx, w, h, report.season, { ...inputs[i], fold }, t, 10, false);
-        });
-      }
+      const reveal = 1 - glide(0.1, 0.64, phase);
+      paper(reveal > 0 ? 'lime' : 'night');
+      const { height } = charts.plateSize(w, h);
+      const margin = (h - height) * reveal * 0.5;
+      const edge = max(16, min(32, h * 0.0356));
+      toolbars('night', 'lime', margin > edge + 18 ? 1 : 0);
+      charts.standings(ctx, w, h, report.season, reveal);
       return;
     }
     // Non-adjacent highlight jumps and still-image fallback.
@@ -422,7 +397,7 @@ window.FTStoryArt = (() => {
     return { rows, low, symbol, start, range: max(...rows.map((row) => row[1])) - low || 1 };
   }
   const initialFocus = (report) => ({
-    shots: chartShots(report),
+    shares: report.venues.map((_, i) => Number(i === 0)),
     series: winningSeries(report.top),
     day: null,
     venue: 0,
@@ -775,7 +750,9 @@ window.FTStoryArt = (() => {
       const rise = min(u, ramp);
       const fall = max(0, u - 1 + ramp);
       const offset =
-        entry * rise + ((speed - entry) * rise ** 2) / (2 * ramp) + speed * (u - rise - fall ** 2 / (2 * ramp));
+        entry * rise +
+        ((speed - entry) * rise ** 2) / (2 * ramp) +
+        speed * (u - rise - fall ** 2 / (2 * ramp));
       travel.velocity = mix(entry, speed, rise / ramp) - (speed * fall) / ramp;
       reel.scrollTop = u === 1 ? dest : origin + duration * offset;
       if (u === 1) interrupt();
@@ -793,10 +770,10 @@ window.FTStoryArt = (() => {
         const distance = i === j ? 0 : k === i ? phase : 1 - phase;
         const isRank = stops[k].kind === 'rank';
         if (!reduced.matches && isRank && stops[i].kind === 'leverage') {
-          // Bring the rank through the cutout once it clears the digits.
-          const reveal = glide(0.549, 0.833, phase);
+          const reveal = glide(0.36, 0.84, phase);
           node.style.opacity = String(reveal);
-          node.style.transform = reveal > 0 && reveal < 1 ? 'scale(' + mix(0.78, 1, reveal) + ')' : '';
+          node.style.transform =
+            reveal > 0 && reveal < 1 ? 'translateY(' + (1 - reveal) * 0.026 * h + 'px)' : '';
           continue;
         }
         const reach = stops[i].kind === 'style' && stops[j].kind === 'crates';
@@ -821,6 +798,10 @@ window.FTStoryArt = (() => {
         focus.lanes[i] = goal + (focus.lanes[i] - goal) * (reduced.matches ? 0 : Math.exp(-dt * 7));
       }
 
+      focus.shares.forEach((v, i) => {
+        const goal = Number(i === focus.venue);
+        focus.shares[i] = goal + (v - goal) * (reduced.matches ? 0 : Math.exp(-dt * 12));
+      });
       const y = visualScroll(now, dt);
       let i = max(
           0,
@@ -844,7 +825,8 @@ window.FTStoryArt = (() => {
         previousScroll = y;
       }
       if (stops[i].kind === 'winner' || stops[j].kind === 'winner') {
-        const reveal = stops[i].kind === 'winner' || reduced.matches ? 1 : smooth(clamp((phase - 0.59) / 0.41));
+        const reveal =
+          stops[i].kind === 'winner' || reduced.matches ? 1 : smooth(clamp((phase - 0.59) / 0.41));
         plot.draw(reveal, focus.day);
       }
       if (shortcut) {
@@ -865,6 +847,7 @@ window.FTStoryArt = (() => {
         if (index !== active) focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
         if (!shortcut && (i === index || phase > 0.86)) focus.counter = min(leverageEnd, focus.counter + dt);
       } else if (stops[index].kind === 'rhythm') focus.counter = 0;
+      else if (stops[index].kind === 'rank') focus.counter = leverageEnd;
       if (index !== active) {
         clearPointer();
         active = index;
@@ -1022,7 +1005,10 @@ window.FTStoryArt = (() => {
         canvas.height = height;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      points = prices.map((price, i) => [6 + ((w - 12) * i) / last, h - 8 - ((h - 16) * (price - low)) / span]);
+      points = prices.map((price, i) => [
+        6 + ((w - 12) * i) / last,
+        h - 8 - ((h - 16) * (price - low)) / span,
+      ]);
       lastFraction = null;
     }
     function draw(fraction, day) {
@@ -1057,10 +1043,22 @@ window.FTStoryArt = (() => {
         ctx.fillStyle = tones.night.paper;
         ctx.fill();
       }
-      ctx.fillStyle = '#bbff3d';
-      ctx.beginPath();
-      ctx.arc(x, y, 5, 0, TAU);
-      ctx.fill();
+      const pin = ([cx, cy], color) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, TAU);
+        ctx.fillStyle = tones.night.paper;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2, 0, TAU);
+        ctx.fillStyle = color;
+        ctx.fill();
+      };
+      pin(points[0], '#fff');
+      pin([x, y], '#bbff3d');
+      if (fraction === 1 && day !== null) pin(points[last], '#bbff3d');
     }
     return { resize, draw };
   }
@@ -1069,8 +1067,7 @@ window.FTStoryArt = (() => {
     ctx.save();
     ctx.translate(w / 2, h / 2);
     const focus = initialFocus(report);
-    if (['intro', 'recap', 'winner'].includes(kind))
-      marketCamera(report, true)(ctx, w, h, 1.4, focus, 0, 0, 1, 0.29);
+    if (['intro', 'winner'].includes(kind)) marketCamera(report, true)(ctx, w, h, 1.4, focus, 0, 1, 0.29);
     else {
       scene(ctx, w, h, kind, 1.4, report, focus, 0.29);
       if (kind === 'rank' || kind === 'return' || kind === 'volume') {
@@ -1085,14 +1082,13 @@ window.FTStoryArt = (() => {
   // never changes the view the trader returns to in the full-size story.
   function previews(report, book) {
     const winner = marketCamera(report, true);
-    const venues = chartShots(report);
     const charts = window.FTPlates;
     const t = 1.54;
     return {
       winner(c, input) {
         c.scale(0.74, 0.74);
         c.translate(-24, -103);
-        winner(c, 1440, 900, t, { input, preview: 'winner' }, 1, 0, 1, 1);
+        winner(c, 1440, 900, t, { input, preview: 'winner' }, 1, 1, 1);
       },
       return(c, input) {
         c.translate(-85, -4);
@@ -1105,18 +1101,14 @@ window.FTStoryArt = (() => {
         charts.volume(c, 1740, 1060, book, input, t, 10, true, true);
       },
       venues(c, input) {
-        c.translate(267, 240);
-        venues(c, 835, 819, 'venues', -4, {
-          input: { ...input, turn: input.turn - 3.15 },
-          preview: 'venues',
-          venue: 0,
-        });
+        c.translate(102, 65);
+        venueDial(c, 488, 488, report, { input, preview: true, venue: 0 }, 1);
       },
       rank(c, input) {
-        c.translate(479, 94);
-        c.rotate(0.22);
-        const pose = { ...input, turn: input.turn * 0.45 - 2.4, hover: 0 };
-        charts.standings(c, 1180, 810, report.season, pose, t, 10, true);
+        c.translate(135, 10);
+        for (let j = -2; j <= 2; j++) {
+          charts.rankScale(c, 184, j * 70, 1050, report.season, 1, j ? 0.32 : 1, true);
+        }
       },
     };
   }

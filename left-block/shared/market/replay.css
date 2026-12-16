@@ -184,7 +184,6 @@
   font-size: clamp(25px, 6.55cqw, 47px);
 }
 
-
 /* Light variants put the title and live readouts over the same full-frame plot. */
 .art.art-light {
   --market-paper: #dcdcdd;
@@ -221,7 +220,15 @@
 }
 
 @media (max-width: 900px) {
-  /* The heading provides a page-scroll surface while the plot handles gestures. */
+  /* Let a vertical swipe from anywhere on the plot reach the wallet.
+     Horizontal dragging and two-finger gestures stay on the chart. */
+  #ft-market-replay .ft-scene {
+    touch-action: pan-y;
+  }
+  .art {
+    height: clamp(478px, min(140vw, 78svh), 840px);
+    min-height: 0;
+  }
   .art-light .title {
     pointer-events: auto;
     touch-action: pan-y;

@@ -14,7 +14,11 @@ window.FTPlates = (() => {
   const mix = (a, b, t) => a + (b - a) * t;
   const ease = (a, b, x) => smooth((x - a) / (b - a));
   const between = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
-  const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const fmt = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  });
   const date = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const dayIndex = (n) => new Date(Date.UTC(2026, 0, n + 1));
@@ -125,7 +129,6 @@ window.FTPlates = (() => {
       days,
       best: report.best,
       pulses,
-      pulseClock: { last: 0, rate: 1, offset: 0 },
       peakEntries: max(1, ...pulses.map((row) => max(...row))),
     };
   }
@@ -173,15 +176,15 @@ window.FTPlates = (() => {
   // Compare five price paths on the outside of one open cylinder. The scale
   // within each band is local to that trade, so unlike quotes can be compared.
   function ledger(c, w, h, book, input, time, age, lanes, hitAreas, print = false, flight = null) {
-    const thin = w < 930 || w <= h,
-      { hover, px, py, turn, hit, age: clickAge } = input;
+    const thin = w <= h,
+      { turn, hit, age: clickAge } = input;
     const span = print
       ? h * 0.68
       : thin
         ? min(w * 0.814, h * (h < 716 ? 0.415 : 0.52))
-        : min(w * 0.432, h * 0.876);
+        : min(w * 0.41, h * 0.876);
     const H = print ? h * 0.51 : thin ? h * (h < 716 ? 0.188 : 0.224) : min(h * 0.573, span * 0.889);
-    const cx = print || thin ? 0 : w * 0.253,
+    const cx = print || thin ? 0 : w * 0.242,
       cy = print ? 0 : thin ? -(h < 716 ? 0.28 : 0.226) * h : 0;
     const push = flight?.push || 0,
       focus = flight?.focus || 0;
@@ -191,9 +194,8 @@ window.FTPlates = (() => {
     const lift = push * h * 0.91;
     const axis = book.bestBand - 2;
     const elevate = (v) => v * band + (v - axis) * lift;
-    const pitch = thin ? 0.076 : 0.196 + sin(time * 0.32) * 0.038 + hover * py * 0.095;
-    const roll = thin ? -0.056 : -0.13 + 0.044 * sin(time * 0.37) - 0.065 * px * hover;
-    const yaw = 0.18 * sin(time * 0.33) + 0.25 * hover * px + 0.59 * sin(turn);
+    const pitch = thin ? 0.076 : 0.165;
+    const yaw = 0.068 * sin(time * 0.33) + 0.59 * sin(turn);
     const spin = 0.08 * hit * exp(-clickAge * 2.4);
     const R = span * 0.452;
     const band = H / 5;
@@ -203,13 +205,9 @@ window.FTPlates = (() => {
       const Y = y * cos(pitch) + depth * sin(pitch);
       const z = depth * cos(pitch) - y * sin(pitch);
       const k = 1 / (1 - (0.213 * z) / R);
-      // Dolly towards the best return band as its axis levels out.
-      const tilt = roll * (1 - push);
       return [
-        cx * (1 - push) + (x * cos(tilt) - Y * sin(tilt)) * k * zoom,
-        cy * (1 - push) +
-          (Y * cos(tilt) + x * sin(tilt)) * k * zoom -
-          push * (R * sin(pitch) + band * (book.bestBand - 2)) * zoom,
+        cx * (1 - push) + x * k * zoom,
+        cy * (1 - push) + Y * k * zoom - push * (R * sin(pitch) + band * (book.bestBand - 2)) * zoom,
       ];
     }
 
@@ -342,7 +340,9 @@ window.FTPlates = (() => {
           const dot = pos(i, d.p);
           line(c, pos(i, -0.1), pos(i, 1.18), col, 0.57 * v, 0.9);
           circle(c, dot, thin ? 2.4 : 4.6, black, visible);
-          circle(c, dot, thin ? 1.5 : 3.2, col, visible);
+          const pin = i === 0 ? ink : col;
+          circle(c, dot, thin ? 1.5 : 3.2, pin, visible);
+          if (weight > 0.01 && !print) circle(c, dot, thin ? 3.8 : 7, pin, visible * weight, thin ? 1 : 1.45);
         }
       }
       if (weight > 0.45 && (!source || unfold > 0.75)) {
@@ -355,9 +355,9 @@ window.FTPlates = (() => {
           if (!thin) txt(c, '0' + (j + 1), [ref[0] - 10, ref[1]], min(16, band * 0.165), ink, 0.81, 'right');
           const d = rows[index],
             trade = book.leaders[j];
-          const caption = near
-            ? trade.pair + ' · ' + date.format(dayIndex(d.day))
-            : date.format(dayIndex(d.day));
+          const endLabel = index === 0 ? 'Entry' : index === n - 1 ? 'Exit' : '';
+          const prefix = endLabel || (near ? trade.pair : '');
+          const caption = (prefix ? prefix + ' · ' : '') + date.format(dayIndex(d.day));
           const number = near ? price(d, trade.symbol) : trade.pair;
           const fs = thin ? min(14, max(11, w * 0.031)) : min(19, max(14, span * 0.028));
           // Track the gap between the actual projected traces, including
@@ -397,15 +397,15 @@ window.FTPlates = (() => {
       n = trade.length,
       thin = w <= h,
       unit = min(w, h);
-    const { px, py, hover, hit, age: delay, turn } = input;
+    const { px, hover, hit, age: delay, turn } = input;
     const open = smooth(age / 1.23),
       burst = hit * exp(-delay * 3.1);
-    const orbit = 0.37 * sin(turn) + 0.093 * sin(t * 0.35);
+    const orbit = 0.37 * sin(turn) + 0.066 * sin(t * 0.35);
     const bend = 1.19 + 0.12 * orbit + 0.08 * (1 - open) + 0.038 * burst;
     const eye = 0.63 + 0.11 * orbit;
     const f = ((eye + cos(bend)) / sin(bend)) * (print ? 0.36 : 0.438);
-    const shift = 0.024 * hover * px + 0.036 * orbit;
-    const tilt = 0.075 + hover * py * 0.035 + 0.019 * sin(0.32 * t);
+    const shift = 0.04 * orbit;
+
     const y0 = thin && !print ? 0.102 : 0.002;
     const size = (thin && !print ? 0.314 : 0.492) * (0.85 + 0.15 * open);
     const project = (i, v, z = 0, origin = null) => {
@@ -413,7 +413,7 @@ window.FTPlates = (() => {
       const Z = eye + (1 - z) * cos(a);
       const x = (f * ((1 - z) * sin(a) + shift)) / Z;
       const y = ((0.5 - v) * size * (1 + eye)) / Z;
-      const wall = [x * w, h * (y0 + y - x * tilt + z * 0.36 + 0.024 * hover * py)];
+      const wall = [x * w, h * (y0 + y + z * 0.36)];
       if (!flight?.project || !flight.amount) return wall;
       const q = flight.amount;
       const foot = origin || flight.project(flight.toVenue ? i / (n - 1) : i, v, z);
@@ -426,13 +426,7 @@ window.FTPlates = (() => {
     const P = (i, p, field = 3, day = i) => {
       const v = 0.085 + 0.83 * p;
       if (carried) return project(i, v, 0, flight.price(i, p, field, day));
-      if (!flight?.toVenue) return project(i, v);
-      const u = day / (n - 1);
-      const index = flight.start + (flight.end - flight.start) * u;
-      const a = floor(index),
-        b = Math.ceil(index);
-      const value = flight.level(mix(flight.rows[a][field], flight.rows[b][field], index - a));
-      return project(i, mix(v, value, amount));
+      return project(i, flight?.toVenue ? mix(v, 0.5 + (p - 0.5) * 0.21, amount) : v);
     };
     // A calibrated outer scale and an inner lip cast through the same lens.
     if (wallDetail > 0)
@@ -500,8 +494,8 @@ window.FTPlates = (() => {
         (0.32 + 0.19 * d.v) * (carried ? 1 : wallDetail),
       );
     }
-    // A square-cut body on the price wall with a small, constant-screen
-    // chamfer. A world-depth extrusion used to engulf small intraday moves.
+    // Project a rear plane through the same cylinder lens as the front.
+    // Limit its depth by the local candle spacing at the edges of the frame.
     for (let i = 0; i < n; i++) {
       const d = trade[i],
         up = d.p >= d.o;
@@ -519,7 +513,7 @@ window.FTPlates = (() => {
               ',' +
               round(mix(230, 61, amber)) +
               ')';
-      const k = 0.89 + 0.1 * exp(-abs(head - i) * 0.65);
+      const k = (0.89 + 0.1 * exp(-abs(head - i) * 0.65)) * (flight?.toVenue ? 1 - ease(0.75, 1, amount) : 1);
       const r = 0.326;
       const wickHigh = P(i, d.h, 1, i),
         wickLow = P(i, d.l, 2, i);
@@ -529,15 +523,30 @@ window.FTPlates = (() => {
         rightEnd = P(i + r, d.p, 3, i);
       const width = Math.hypot(right[0] - left[0], right[1] - left[1]);
       const height = Math.hypot(leftEnd[0] - left[0], leftEnd[1] - left[1]);
-      const lip = min(2.2, width * 0.13, height * 0.21);
+      const depth = min(0.033, (width * 0.42) / (h * 0.36 + abs(i / (n - 1) - 0.5) * w * 0.48));
+      const back = (p, index, v) => {
+        const a = project(index, 0.085 + 0.83 * v, depth);
+        const b = project(index, 0.085 + 0.83 * v);
+        return [p[0] + a[0] - b[0], p[1] + a[1] - b[1]];
+      };
       if (hot === i && !flight?.mute) line(c, project(i, 1.2), project(i, -0.18), ink, 0.65, 0.87);
       line(c, wickHigh, wickLow, color, k, max(0.86, min(width * 0.14, 1.55)));
-      if (height < 1.65) {
-        line(c, between(left, leftEnd, 0.5), between(right, rightEnd, 0.5), color, k, 1.65);
-      } else {
-        face(c, left, right, rightEnd, leftEnd, color, k);
-        line(c, right, rightEnd, up ? shade : steel, 0.88, lip);
-        line(c, up ? leftEnd : left, up ? rightEnd : right, '#fff', 0.66, min(1, lip));
+      const A = up ? leftEnd : left,
+        B = up ? rightEnd : right;
+      const C = up ? right : rightEnd,
+        D = up ? left : leftEnd;
+      const hi = max(d.p, d.o),
+        lo = min(d.p, d.o);
+      const rearD = back(D, i - r, lo),
+        rearC = back(C, i + r, lo);
+      const side = up || amber > 0.5 ? shade : steel;
+      face(c, D, C, rearC, rearD, side, k * 0.78);
+      if (rearC[0] > C[0]) face(c, B, C, rearC, back(B, i + r, hi), side, k);
+      else face(c, A, D, rearD, back(A, i - r, hi), side, k);
+      if (height < 1.65) line(c, between(A, D, 0.5), between(B, C, 0.5), color, k, 1.65);
+      else {
+        face(c, A, B, C, D, color, k);
+        line(c, A, B, up ? '#dbff91' : '#fff', k, min(1.3, height * 0.24));
       }
     }
     if (print || flight?.mute) return;
@@ -724,17 +733,19 @@ window.FTPlates = (() => {
     const sign = anchor[1] < 0 ? -1 : 1;
     const tx = anchor[0] * 0.78;
     const ty =
-      sign * min(h * 0.5 - max(101, h * 0.125), max(min(h * 0.297, unit * 0.36), abs(anchor[1]) + font * 2.54));
+      sign *
+      min(h * 0.5 - max(101, h * 0.125), max(min(h * 0.297, unit * 0.36), abs(anchor[1]) + font * 2.54));
     quote(c, picked.name + ' · Volume', fmt.format(picked.total), anchor, tx, ty, font, -w * 0.47, w * 0.47);
   }
-  // The seven case orbits converge into the scrolling twelve-month trace.
+  // The seven case orbits converge into a twelve-month pulse trace.
   function week(c, w, h, book, selected, input, t, beat, still, print = false) {
     const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
     const curve = flatten;
     const unfurl = guide?.amount ?? 1;
     const flat = unfurl * (1 - curve);
-    const baseline = print ? 0 : h * (h <= 520 ? 0.032 : 0.058);
-    const height = print ? w * 0.079 : min((h <= 520 ? 0.066 : 0.078) * h, 0.146 * w);
+    const short = h <= 520;
+    const baseline = print ? 0 : h * mix(short ? 0.076 : 0.105, short ? 0.032 : 0.058, curve);
+    const height = print ? w * 0.097 : h * (short ? 0.105 : 0.123);
     const gap = w / 12;
     const trace = book.pulses[selected];
     const q = still ? 1 : smooth(beat / 0.34);
@@ -761,69 +772,70 @@ window.FTPlates = (() => {
     }
     const strength = guide?.sweep ?? 1;
     if (strength > 0.001) {
-      // The paper advances under the pen. Track time locally so hovering a
-      // month or leaving the scene never makes the chart skip ahead.
-      const clock = book.pulseClock;
-      const inspecting =
-        !print && curve === 0 && hover > 0.35 && abs(py - baseline / h) < 0.075 && strength > 0.98;
-      if (!still) {
-        const dt = min(0.065, max(0, t - clock.last));
-        clock.last = t;
-        clock.rate += ((inspecting ? 0 : 1) - clock.rate) * (1 - exp(-dt * 13));
-        clock.offset = (clock.offset + dt * 0.92 * clock.rate) % 12;
-      }
-      const shift = still ? 0 : clock.offset;
-      const xAt = (slot) => (slot + 0.5 - shift) * gap - w * 0.5;
-      const first = floor(shift);
-      const last = Math.ceil(shift + w / gap) - 1;
-      const selectedSlot = max(
-        Math.ceil(shift - 0.5),
-        min(floor(shift + w / gap - 0.5), floor(shift + ((px + 0.5) * w) / gap)),
-      );
-      const index = (slot) => (slot + 12) % 12;
-      // Retain the original filled lobes and signed monthly deviations.
-      // Move the whole year under the pointer instead of drawing a cursor.
-      let mean = 0;
-      for (let i = 0; i < 12; i++) mean += value(i) / 12;
-      const peak = (i) => ((height * strength * (value(i) - mean)) / book.peakEntries) * (1 - curve);
+      // One pulse per calendar month. Keep the sample positions and peaks
+      // fixed, animate the attack and recovery to preserve a readable scale.
+      const inspecting = !print && hover > 0.28 && abs(py - 0.048) < 0.125 && !guide && !curve;
+      const hot = inspecting ? min(11, max(0, floor((px + 0.5) * 12))) : -1;
+      const strengthY = strength * (1 - curve);
+      const fs = min(16, max(10, w / 76), h * 0.033);
+      const X = (i) => (i - 5.5) * gap;
+      const Y = (i) => (-height * strengthY * value(i)) / book.peakEntries;
+      const energy = (i) =>
+        still || inspecting ? 0 : exp(-pow((tau(t * 0.24 - i / 12 + 0.5) - 0.5) * 11, 2));
       c.translate(0, baseline);
-      c.globalAlpha = strength;
-      c.fillStyle = c.strokeStyle = lime;
-      c.lineWidth = print ? 3 : clamp(w / 1280) * 0.8 + 1.6;
-      c.lineJoin = 'round';
-      c.beginPath();
-      c.moveTo(xAt(first) - gap * 0.5, 0);
-      for (let slot = first; slot <= last; slot++) {
-        const i = index(slot),
-          x = xAt(slot);
-        const k = still || (inspecting && slot === selectedSlot) ? 0 : sin(4.5 * t - i * 1.57) * 0.56;
-        const a = peak(i) * (1 + 0.32 * k);
-        const tip = gap * (0.05 + 0.055 * abs(sin(i * 1.74))) * (1 - 0.33 * k);
-        // A long swell, narrow attack and a slower return to baseline.
-        c.bezierCurveTo(x - gap * 0.33, 0, x - gap * 0.31, -a * 0.32, x - gap * 0.21, -a * (0.39 - 0.126 * k));
-        c.bezierCurveTo(x - tip, -a * 0.48, x - tip * 0.48, -a * 0.56, x, -a);
-        c.bezierCurveTo(x + tip, -a * 0.25, x + gap * 0.29, -a * 0.15, x + gap * 0.5, 0);
+      if (!print && strengthY > 0.001) {
+        for (let i = 0; i < 12; i++) {
+          const x = X(i);
+          line(c, [x, 0], [x, -height], ink, (hot === i ? 0.37 : 0.095) * strengthY, 0.85);
+          for (let k = -2; k <= 2; k++) {
+            const u = x + (k * gap) / 5;
+            line(c, [u, 0], [u, (k ? 3 : 7) * strengthY], ink, (k ? 0.22 : 0.62) * strengthY);
+          }
+          txt(c, month[i], [x, fs * 1.56], fs, hot === i ? lime : ink, (hot === i ? 1 : 0.64) * strengthY);
+        }
       }
+      c.beginPath();
+      c.moveTo(-w / 2, 0);
+      for (let i = 0; i < 12; i++) {
+        const x = X(i),
+          y = Y(i);
+        const kick = energy(i);
+        const a = gap * (0.145 + kick * 0.127);
+        const b = gap * (0.32 - 0.08 * kick);
+        c.bezierCurveTo(x - b, 0, x - a, y * 0.06, x - gap * 0.115, y * (0.25 + 0.26 * kick));
+        c.bezierCurveTo(x - gap * 0.04, y * 0.54, x - gap * 0.03, y, x, y);
+        c.bezierCurveTo(x + gap * 0.044, y, x + a * 0.28, y * 0.42, x + gap * 0.16, y * 0.19);
+        c.bezierCurveTo(x + b, y * 0.06, x + b, 0, x + gap * 0.5, 0);
+      }
+      c.globalAlpha = strength;
+      c.lineWidth = print ? 4 : min(3, max(1.65, w / 540));
+      c.lineJoin = 'round';
+      c.strokeStyle = lime;
       c.stroke();
-      c.closePath();
+      const wash = c.createLinearGradient(0, -height, 0, 0);
+      wash.addColorStop(0, '#bbff3dfc');
+      wash.addColorStop(1, '#bbff3d20');
+      c.fillStyle = wash;
       c.fill();
-      if (inspecting) {
-        const i = index(selectedSlot);
-        const x = xAt(selectedSlot);
-        const y = -peak(i);
-        const count = trace[i];
-        const text = month[i] + ' · ' + count + (count === 1 ? ' entry' : ' entries');
-        const size = min(16, max(12, w * 0.013));
-        c.font = '450 ' + size + 'px "ABC Schengen A", sans-serif';
-        const half = c.measureText(text).width * 0.5 + 9,
-          edge = w / 2 - half - 4;
-        const tx = max(-edge, min(edge, x)),
-          ty = h <= 520 ? -h * 0.052 : min(h * 0.069, 66);
-        c.fillStyle = window.FTComponents.background;
-        c.fillRect(tx - half, ty - size, half * 2, size * 2);
-        txt(c, text, [tx, ty], size, ink);
-        circle(c, [x, y], 4.5, ink);
-        circle(c, [x, y], 2.1, black);
+      if (!print && strengthY > 0.001) {
+        for (let i = 0; i < 12; i++) {
+          const p = [X(i), Y(i)];
+          const glow = energy(i),
+            focus = hot === i;
+          if (glow > 0.01 && value(i))
+            circle(c, p, (6 + 9 * glow) * strengthY, lime, 0.22 * glow * strengthY);
+          circle(c, p, (focus ? 5 : 2.5 + 1.5 * glow) * strengthY, focus ? ink : lime, strengthY);
+          const count = round(value(i));
+          const label = focus && w > 820 ? count + (count === 1 ? ' entry' : ' entries') : String(count);
+          txt(
+            c,
+            label,
+            [p[0], p[1] - fs * 1.25],
+            fs * 1.16,
+            focus ? ink : lime,
+            strengthY * (focus || count ? 1 : 0.48),
+          );
+        }
       }
     }
     c.restore();
@@ -892,6 +904,11 @@ window.FTPlates = (() => {
     }
   }
 
+  function plateSize(w, h) {
+    const width = min(w * (w <= h ? 0.91 : 0.8), h * 1.44);
+    const height = max(100, min(w <= h ? w * 1.05 : w * 0.48, h * 0.695, h - max(146, h * 0.23)));
+    return { width, height, center: -min(11, h * 0.012) };
+  }
   function leverage(c, w, h, peak, age, reveal = 1, print = false, exit = null) {
     const t = print ? 1 : clamp((age - 0.07) / (leverageDuration - 0.07));
     // Front-load a little distance, keeping zero velocity at both ends.
@@ -904,15 +921,15 @@ window.FTPlates = (() => {
     const liftInk = ease(0.069, 0.335, turn);
     const red = 'rgb(' + tint.map((v) => round(mix(v, 255, liftInk))).join(',') + ')';
     const plateColor = window.FTComponents.background;
-    const width = print ? w * 0.9 : min(w * (w < h ? 0.91 : 0.8), h * 1.44);
-    const height = print ? h * 0.78 : min(w < h ? w * 1.05 : w * 0.48, h * 0.695, h - max(146, h * 0.23));
-    const H = max(100, height),
-      center = print ? 0 : -min(11, h * 0.012);
+    const {
+      width,
+      height: H,
+      center,
+    } = print ? { width: w * 0.9, height: h * 0.78, center: 0 } : plateSize(w, h);
     const r = ease(0, 1, reveal);
     const lift = 1 - (1 - r) ** 2;
     const paper = ease(0.085, 0.765, r);
-    // Run the boost paper through its starting white as the black surface
-    // pitches away. The lime belongs to the ranking, not to the multiplier.
+    // Keep the paper and its aperture registered while the scale changes.
     const rankInk = ease(0.316, 0.607, turn);
     const rankRGB = [187, 255, 61];
     const outer =
@@ -927,58 +944,25 @@ window.FTPlates = (() => {
     c.globalAlpha = 1;
     c.fillStyle = outer;
     c.fillRect(-w / 2, -h / 2, w, h);
+    c.beginPath();
+    c.roundRect(-sheetW / 2, panelT - sheetH / 2, sheetW, sheetH, radius);
+    c.fillStyle = plateColor;
+    c.fill();
     if (exit) {
-      // The panel becomes a foreshortened disc. Its final ellipse is also
-      // the first, orthographic pose of the ranking's lower face.
-      const rx = min(0.414 * w, 0.692 * h),
-        ry = min(0.229 * h, 0.795 * rx);
-      const base = -0.023 * min(w, h);
-      const roll = -0.111;
-      if (turn >= 0.32) {
-        const fold = {
-          plate: { turn, rx, ry, roll, outer },
-          band: ease(0.482, 0.851, turn),
-          mute: true,
-        };
-        standings(c, w, h, exit.season, { ...exit.input, fold }, exit.t, 10, false);
-        c.restore();
-        return outer;
-      }
-      const q = ease(0, 0.32, turn);
-      const W = mix(sheetW, rx * 2, q);
-      const D = mix(sheetH, ry * 2, q);
-      c.translate(0, mix(panelT, base, q));
-      c.rotate(roll * q);
-      c.beginPath();
-      c.roundRect(-W / 2, -D / 2, W, D, { x: mix(radius, W / 2, q), y: mix(radius, D / 2, q) });
-      c.fillStyle = 'rgb(' + [16, 18, 14].map((v) => round(v * q)).join(',') + ')';
-      c.fill();
-      c.clip();
-      // Start engraving before the numbers have left the surface. Intersect
-      // rays with the straight edges or the quarter circle at the corner.
-      const k = mix((2 * radius) / D, 1, q);
-      const imprint = (a, r) => {
-        const x = sin(a),
-          y = cos(a);
-        const u = abs(x),
-          v = abs(y);
-        const edge = max(u, v),
-          m = 1 - k;
-        const reach = min(u, v) <= m * edge ? 1 / edge : m * (u + v) + sqrt(max(0, k * k - (m * (u - v)) ** 2));
-        return [x * reach * r * W * 0.5, y * reach * r * D * 0.5];
-      };
-      const { t, input } = exit;
-      engrave(c, imprint, turn, outer, rankOrigin(t, input), w <= h ? 300 : 400, 0, 0);
-      // Fold the printed face into the centre before the aperture opens.
-      // The pitch shortens its vertical axis while the edge stays in place.
-      const rise = ease(0.093, 0.32, turn);
-      c.scale(1 - 0.54 * rise, (D / sheetH) * cos(0.5 * PI * rise));
-      c.translate(0, -panelT);
-    } else {
-      c.beginPath();
-      c.roundRect(-sheetW / 2, panelT - sheetH / 2, sheetW, sheetH, radius);
-      c.fillStyle = plateColor;
-      c.fill();
+      // The boost scale widens to the ruler above the ranking. The inner
+      // panel stays fixed throughout, including when dragging backwards.
+      const unfold = ease(0.18, 0.76, turn);
+      const extent = min(width * 0.36, H * 0.495);
+      const y = center - H * 0.304;
+      rankScale(
+        c,
+        mix(extent, width * 0.426, unfold),
+        mix(y, center - H * 0.382, unfold),
+        H,
+        exit.season,
+        unfold,
+        ease(0.09, 0.23, turn),
+      );
     }
     const barY = mix(h * (h <= 520 ? 0.032 : 0.058), center - H * 0.304, lift);
     const extent = min(width * 0.36, H * 0.495);
@@ -1040,207 +1024,50 @@ window.FTPlates = (() => {
     return outer;
   }
 
-  // The existing plate is the solid stock of the percentile ruler. Cut the
-  // middle out and engrave the same 100 divisions before lifting the bars.
-  function plateRim(c, plate, center, H, angle, n) {
-    const { turn, outer } = plate;
-    const open = ease(0.32, 0.684, turn);
-    const cut = ease(0.51, 0.766, turn);
-    const inner = 0.948 * open;
-    const at = (a, r) => center(a, 0.475 * H, r);
-    const angle0 = angle(0);
-    const interval = rankSpan(turn) / n;
+  function rankScale(c, half, y, height, season, reveal, opacity, dark = false) {
+    const edge = dark ? '#121410' : ink;
+    const ratio = season.rank / season.field;
+    const x = (fraction) => half * (2 * fraction - 1);
+    const size = min(height * 0.054, half * 0.065);
     c.save();
-    c.fillStyle = black;
-    c.globalAlpha = 1 - cut;
-    c.beginPath();
-    for (let j = 0; j <= n; j++) {
-      const p = at(angle0 + interval * j, 1);
-      if (j) c.lineTo(p[0], p[1]);
-      else c.moveTo(p[0], p[1]);
+    line(c, [-half, y], [half, y], edge, 0.46 * opacity);
+    const cursor = x(mix(1, ratio, reveal));
+    const accent = dark ? black : lime;
+    line(c, [-half, y], [cursor, y], accent, opacity, 2.2);
+    for (let i = 0; i <= 100; i++) {
+      const dx = x(i / 100);
+      const span = size * (i % 10 === 0 ? 1 : i % 5 === 0 ? 0.62 : 0.28);
+      const power = ease(i / 150, i / 150 + 0.32, reveal);
+      line(
+        c,
+        [dx, y - span * 0.5],
+        [dx, y + span * 0.5],
+        dx < cursor ? accent : edge,
+        opacity * power * (i % 5 ? 0.42 : 0.94),
+        i % 5 ? 0.85 : 1.35,
+      );
     }
-    for (let j = n; j >= 0; j--) {
-      const p = at(angle0 + interval * j, inner);
-      c.lineTo(p[0], p[1]);
-    }
-    c.closePath();
-    c.fill();
-    engrave(c, at, turn, outer, angle0, n, inner, cut);
+    const mark = max(3, min(8, size * 0.34));
+    circle(c, [cursor, y], mark, accent, opacity);
+    circle(c, [cursor, y], mark * 0.5, dark ? '#dcdcdd' : '#000', opacity);
     c.restore();
   }
-
-  const rankSpan = (turn) => T - 0.164 * ease(0.4, 0.577, turn);
-  const rankOrigin = (t, input) => 0.365 + 0.129 * sin(t * 0.23) + input.turn + 0.15 * input.hover * input.px;
-  function engrave(c, at, turn, outer, angle0, n, inner, cut) {
-    const stamp = ease(0.11, 0.377, turn);
-    const interval = rankSpan(turn) / n;
-    if (stamp > 0 && cut < 1) {
-      // Each engraving extends from the lip into the surface. Its direction
-      // and depth match the corresponding prism in the finished rank.
-      for (let j = 0; j < n; j++) {
-        const a = angle0 + j * interval;
-        const major = j % (n / 100) === 0;
-        const depth = major ? 0.044 + stamp * 0.142 : 0.017 + stamp * 0.043;
-        const end = max(inner, 1 - depth * stamp);
-        line(c, at(a, 1), at(a, end), outer, stamp * (1 - cut) * (major ? 0.92 : 0.54), major ? 1.33 : 0.82);
-      }
-    }
-  }
-
-  // A single open percentile ruler. Each long notch is 1% of the full field.
-  // Use the precise rank fraction for the pin, without rounding to a notch.
-  function standings(c, w, h, season, input, t, age, still, print = false) {
-    const { rank, field } = season,
-      unit = min(w, h),
-      thin = w <= h;
-    const { px, py, hover, hit, age: tap } = input;
-    const arrive = smooth(age / 1.37),
-      impact = hit * exp(-tap * 3.6);
-    const fold = input.fold;
-    const col = print ? lime : fold?.ink || black;
-    const band = fold?.band ?? 1;
-    const plate = fold?.plate;
-    const settle = plate ? ease(0.32, 0.884, plate.turn) : 1;
-    const finalRadius = min(w * (thin ? 0.57 : 0.455), h * 0.806) * (1 + 0.21 * (1 - arrive) + 0.042 * impact);
-    const radius = plate ? mix(plate.rx, finalRadius, settle) : finalRadius;
-    const pitch =
-      Math.asin(min(0.84, thin ? 0.795 : (0.306 * h) / finalRadius)) +
-      0.031 * sin(0.447 * t) +
-      0.088 * py * hover;
-    const roll = (thin ? -0.312 : -0.224) + 0.041 * sin(0.373 * t) + 0.083 * px * hover;
-    const center = cylinder(
-      radius,
-      plate ? mix(Math.asin(plate.ry / plate.rx), pitch, settle) : pitch,
-      plate ? mix(plate.roll, roll, settle) : roll,
-      (print ? 0 : -0.023) * unit,
-      0.153 * settle,
+  function standings(c, w, h, season, reveal = 1) {
+    const { width: W, height: H, center: y } = plateSize(w, h);
+    c.save();
+    c.globalAlpha = 1;
+    c.fillStyle = '#000';
+    c.beginPath();
+    c.roundRect(
+      -mix(w, W, reveal) / 2,
+      y * reveal - mix(h, H, reveal) / 2,
+      mix(w, W, reveal),
+      mix(h, H, reveal),
+      min(W, H) * 0.04 * reveal,
     );
-    const H = (thin ? 0.298 : 0.196) * unit * band;
-    const origin = rankOrigin(t, input) - 1.57 * (1 - arrive);
-    const span = plate ? rankSpan(plate.turn) : T - 0.164;
-    const a = (f) => origin + span * f;
-    const atAngle = (angle, v, r = 1) => {
-      const p = center(angle, v * H, 1 + (r - 1) * band);
-      if (!fold?.market) return p;
-      const dest = fold.market.rim(angle - fold.market.yaw, 0.33 / 0.755 - v * band * 0.3, (r - 1) * band);
-      return between(p, dest, fold.travel);
-    };
-    const P = (f, v, r = 1) => atAngle(a(f), v, r);
-    if (fold) fold.outline = (angle) => atAngle(angle, 0);
-    const pin = (rank - 0.5) / field;
-    // A finer measuring track sits above the blocks, and the lower edge
-    // has an inset return face. Both follow the same perspective as the pin.
-    const n = thin ? 300 : 400;
-    if (plate && plate.turn < 0.766) {
-      plateRim(c, plate, center, H, a, n);
-      if (band < 0.003) return;
-    }
-    if (!plate && band < 0.32) {
-      c.globalAlpha = 1 - ease(0, 0.32, band);
-      c.beginPath();
-      for (let i = 0; i <= 180; i++) {
-        const [x, y] = atAngle((i * T) / 180, 0);
-        if (i) c.lineTo(x, y);
-        else c.moveTo(x, y);
-      }
-      c.lineWidth = 1.65;
-      c.strokeStyle = col;
-      c.stroke();
-      if (band < 0.015) return;
-    }
-    // Draw connected rails as runs, avoiding thousands of separate strokes.
-    for (const v of [-0.472, -0.39, -0.201, 0, 0.2, 0.39, 0.473, 0.475]) {
-      const rim = abs(v) > 0.38;
-      for (let start = 0; start < n; start += 10) {
-        const opacity = 0.645 + 0.315 * cos(a((start + 5) / n));
-        c.strokeStyle = col;
-        c.lineWidth = rim ? 0.99 : 0.76;
-        c.globalAlpha = opacity * (rim ? 0.61 : 0.31);
-        c.beginPath();
-        for (let k = 0; k <= 10; k++) {
-          const q = P((start + k) / n, v, v === 0.475 ? 0.948 : 1);
-          if (k) c.lineTo(q[0], q[1]);
-          else c.moveTo(q[0], q[1]);
-        }
-        c.stroke();
-      }
-    }
-    let near = null,
-      least = 0.107 * unit;
-    for (let j = 0; j < n; j++) {
-      const f = j / n,
-        g = (j + 1) / n;
-      const front = 0.5 + 0.5 * cos(a(f)),
-        over = f < pin;
-      const opacity = 0.33 + 0.63 * front;
-      const major = j % (n / 100) === 0;
-      const decade = j % (n / 10) === 0;
-      const mark = decade ? -0.84 : major ? -0.637 : -0.55;
-      if (major) {
-        line(c, P(f, -0.47), P(f, 0.465), col, (decade ? 0.83 : 0.36) * opacity, 0.87);
-        if (decade) circle(c, P(f, mark), max(1.8, unit * 0.00335), col, opacity);
-      }
-      const ref = P(f, 0);
-      if (!print && hover > 0.35) {
-        const distance = Math.hypot(px * w - ref[0], py * h - ref[1]);
-        if (distance < least) {
-          near = f;
-          least = distance;
-        }
-      }
-      line(c, P(f, -0.47), P(f, mark), col, major ? 0.89 : opacity * 0.54, major ? 1.14 : 0.82);
-      face(
-        c,
-        P(f, 0.475),
-        P(g, 0.475),
-        P(g, 0.475, 0.948),
-        P(f, 0.475, 0.948),
-        col,
-        opacity * (major ? 0.36 : 0.1),
-      );
-      line(c, P(f, 0.475), P(f, 0.475, 0.948), col, opacity * 0.49, 0.68);
-      // Tangential prisms read as a contiguous run through the winning ranks.
-      const gleam = pow(0.5 + 0.5 * cos(a(f) * 3 - 0.66 * t), 4);
-      const start = f + 0.165 / n,
-        end = f + 0.835 / n;
-      const top = over ? -0.36 : major ? -0.229 : -0.14;
-      const bottom = over ? 0.36 : major ? 0.229 : 0.14;
-      const strength = over ? 1 : opacity * (major ? 0.93 : 0.48 + 0.24 * gleam);
-      const side = sin(a(f)) < 0 ? end : start;
-      face(c, P(side, top), P(side, bottom), P(side, bottom, 0.971), P(side, top, 0.971), col, strength * 0.49);
-      face(c, P(start, top), P(end, top), P(end, top, 0.971), P(start, top, 0.971), col, strength * 0.37);
-      face(c, P(start, top), P(start, bottom), P(end, bottom), P(end, top), col, strength);
-    }
-    for (const f of [0, 1]) line(c, P(f, -0.75), P(f, 0.53), col, 0.85, 1.13);
-    const point = P(pin, 0);
-    line(c, P(pin, -0.63), P(pin, 0.745), col, 1, 1.6);
-    const size = max(5.4, 0.011 * unit) * band;
-    if (band < 0.03) return;
-    circle(c, point, size * 1.7, col);
-    circle(c, point, size, print ? black : lime);
-    circle(c, point, size * 0.59, col);
-    if (!still) circle(c, point, size * (1.81 + tau(t * 0.6) * 2), col, 1 - tau(t * 0.6), 1);
-    if (!print && near !== null && !fold?.mute) {
-      const onPin = Math.hypot(px * w - point[0], py * h - point[1]) < max(19, unit * 0.039);
-      const index = onPin ? Math.ceil((rank * 100) / field) : max(1, round(near * 100));
-      const f = onPin ? pin : index / 100;
-      const ref = P(f, 0),
-        sign = ref[1] < 0 ? -1 : 1;
-      const y = sign * min(0.5 * h - 101, max(0.29 * h, abs(P(f, sign * 0.73)[1])));
-      const limit = onPin ? rank : Math.floor((index * field) / 100);
-      quote(
-        c,
-        'Top ' + index + '%',
-        '#' + limit.toLocaleString('en-US'),
-        ref,
-        ref[0],
-        y,
-        max(12, min(18, unit * 0.022)),
-        -w * 0.48,
-        w * 0.48,
-        true,
-      );
-    }
+    c.fill();
+    if (reveal > 0) rankScale(c, W * 0.426, y - H * 0.382, H, season, 1, reveal);
+    c.restore();
   }
-  return { data, ledger, inside, volume, week, standings, leverage, leverageDuration };
+  return { data, ledger, inside, volume, week, standings, rankScale, plateSize, leverage, leverageDuration };
 })();

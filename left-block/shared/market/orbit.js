@@ -43,15 +43,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   // V10 maps price to radius and advances one pitch every 136 days.
   function autoPose(day, time) {
     if (ring) {
-      // A slow arc keeps the comparison on the near side of the cylinder.
-      return tmp.setFromEuler(
-        euler.set(
-          0.475 + 0.118 * Math.sin(time * 0.00049),
-          (-day * TAU) / 365 + 0.74 * Math.sin(time * 0.000355),
-          0.205 - 0.16 * Math.sin(time * 0.00041),
-          'ZXY',
-        ),
-      );
+      // Only yaw follows the trade. Manual camera offsets remain in screen space.
+      return tmp.setFromEuler(euler.set(0.505, (-day * TAU) / 365, 0.12, 'ZXY'));
     }
     return tmp.setFromEuler(
       euler.set(
@@ -73,19 +66,13 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
   // The animated offset is expressed in the same units as manual pan, so grabbing
   // the chart mid-flight doesn't jump to a different orbit centre.
   function framing(w, h, day, price, time, rotation, userZoom) {
-    const z = userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
+    // The origin belongs to the instrument, never the active candle. Only
+    // explicit pan and pinch gestures can move it (see replay.panBy).
+    if (ring) return { zoom: userZoom ?? 1, x: 0, y: 0 };
+    const z =
+      userZoom ?? 2.62 + 0.54 * Math.sin(time * 0.00037 - 0.6) + 0.17 * Math.sin(time * 0.00082 + 0.9);
     const angle = (day * TAU) / daysPerTurn,
       radius = priceR(price);
-    if (ring) {
-      // At high magnification, track only enough to keep the active close
-      // inside the viewport. Never change the chosen inclination or scale.
-      const zoom = userZoom ?? 1;
-      spot.set(Math.sin(angle), (radius - 1.065) * 0.93, Math.cos(angle)).applyQuaternion(rotation);
-      const k = (lens(w, h) * zoom * dist) / (dist - spot.z);
-      const x = 0.5 + (spot.x * k) / w;
-      const y = 0.448 - (spot.y * k) / h;
-      return { zoom, x: clamp(0.12, 0.88, x) - x, y: clamp(0.24, 0.79, y) - y };
-    }
     spot
       .set(Math.sin(angle) * radius, ((day - last / 2) / daysPerTurn) * pitch, Math.cos(angle) * radius)
       .applyQuaternion(rotation);
@@ -363,7 +350,13 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       if (i < last && normal > 0.001) {
         const next = strip[i + 1].point;
         for (const radius of ring ? [floor, 1.49] : [floor, 0.7, 1.49]) {
-          line(point(radius), next(radius), rule, 0.75, normal * intensity * (radius === floor ? 0.32 : 0.17));
+          line(
+            point(radius),
+            next(radius),
+            rule,
+            0.75,
+            normal * intensity * (radius === floor ? 0.32 : 0.17),
+          );
         }
         if (ring || magnify > 1.18)
           for (const price of ticks) {
@@ -403,7 +396,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       if (fadeBack && q.p.z >= 0) {
         fadeBack = false;
         // Keep the far side of the cylinder behind the return readout.
-        const fog = c.createRadialGradient(originX, originY, 0, originX, originY, Math.min(w * 0.29, h * 0.39));
+        const fog = c.createRadialGradient(
+          originX,
+          originY,
+          0,
+          originX,
+          originY,
+          Math.min(w * 0.29, h * 0.39),
+        );
         fog.addColorStop(0, '#0d0d0d');
         fog.addColorStop(0.54, 'rgba(13,13,13,.97)');
         fog.addColorStop(1, 'rgba(13,13,13,0)');

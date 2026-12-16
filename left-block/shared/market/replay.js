@@ -8,7 +8,8 @@
   // Swap just the chart. The review URL, wallet fields and scroll position survive.
   ui.nav.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-variant]');
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
     event.preventDefault();
     if (link.dataset.variant === root.dataset.variant) return;
     stop();
@@ -246,6 +247,7 @@ function mountMarketReplay(root, panel) {
   }
   function framing(rotation) {
     const frame = orbit.framing(w, h, focusDay, focusPrice, clock, rotation, userZoom);
+    if (ring) return frame;
     if (coverWeight) {
       const base = orbit.framing(w, h, focusDay, focusPrice, clock, orbit.autoPose(dayAngle, clock), null);
       const scale = light ? 1 : 0.8;
@@ -765,6 +767,7 @@ function mountMarketReplay(root, panel) {
       dx = p.x - drag.x,
       dy = p.y - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved && e.pointerType === 'touch' && innerWidth <= 900 && Math.abs(dy) > Math.abs(dx)) return;
     if (!drag.moved) {
       steer();
       drag.moved = true;
@@ -813,7 +816,8 @@ function mountMarketReplay(root, panel) {
     over = -1;
     refresh();
   }
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) scene.addEventListener(name, finish);
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    scene.addEventListener(name, finish);
   scene.addEventListener('pointerleave', () => {
     hover = null;
     over = -1;

@@ -260,14 +260,30 @@ window.FTWrapped = (() => {
       .join('');
     const byVolume = venues
       .map(
-        (
-          [venue, amount],
-          i,
-        ) => `<button type="button" aria-pressed="${i === 0}" style="--portion:${(100 * amount) / volume}%">
-      <b>${venue}</b><span>${usd.format(amount)}</span></button>`,
+        ([venue, amount], i) =>
+          `<button type="button" aria-pressed="${i === 0}">
+          <b>${venue}</b><small>${Math.round((100 * amount) / volume)}%</small><span>${usd.format(amount)}</span>
+        </button>`,
       )
       .join('');
+    const endpoint = (t, entry) => {
+      const day = entry ? t.start : t.end;
+      const stamp =
+        date(day) + (t.start < 0 ? ' ' + new Date(Date.UTC(2026, 0, day + 1)).getUTCFullYear() : '');
+      return `<span class="trade-point"><span>${entry ? 'Entry' : 'Exit'} · ${stamp}</span><b>${formatPrice(entry ? t.entry : t.exit, t.symbol)}</b></span>`;
+    };
     const rank = '#' + season.rank;
+    // Use ranges from the size of the field. No assumed peer wallets or PnLs.
+    const bucket = Math.ceil((100 * season.rank) / season.field);
+    const firstBucket = Math.min(96, Math.max(1, bucket - 2));
+    const standings = Array.from({ length: 5 }, (_, i) => {
+      const n = firstBucket + i;
+      const start = Math.floor(((n - 1) * season.field) / 100) + 1;
+      const end = Math.floor((n * season.field) / 100);
+      if (start > end) return '';
+      return `<tr${n === bucket ? ' aria-current="true"' : ''}><th scope="row">Top ${n}%</th>
+        <td>${n === bucket ? 'You' : ''}</td><td>#${integer.format(start)} – #${integer.format(end)}</td></tr>`;
+    }).join('');
     const { types, days } = window.FTIdentity;
     const archetype = types[identity.match];
     const rhythm = identity.title;
@@ -290,7 +306,8 @@ window.FTWrapped = (() => {
         kind: 'intro',
         heading: `${name}${count > 1 ? ' · ' + count + ' wallets' : ''}`,
         big: `<span>${lots.length} trades,</span><br>${lots.filter((d) => d.profit > 0).length} wins`,
-        extra: `<button class="intro-link" type="button">Up next · Your biggest win on ${top.pair}</button>`,
+        extra: `<p class="market-caption">${top.pair} · ${top.venue} · Daily candles, 2026</p>
+          <button class="intro-link" type="button">Highlighted · Your biggest win ${ui.icon('ui-chevron', 14, 14)}</button>`,
         share: 'Your 2026, traded.',
         public: archetype.name,
       },
@@ -299,12 +316,8 @@ window.FTWrapped = (() => {
         heading: 'Your biggest win',
         big: profit(top),
         sub: `${top.pair} · ${top.venue} · ${date(top.start)} – ${date(top.end)}`,
-        extra:
-          `<div class="price-history"><canvas class="trade-trace" aria-hidden="true"></canvas><input type="range" min="0" max="${top.end - top.start}" value="${top.end - top.start}" aria-label="Daily closing price"></div><div class="trade-ends"><span>Entry ` +
-          formatPrice(top.entry, top.symbol) +
-          '</span><span class="trade-day"></span><span>Exit ' +
-          formatPrice(top.exit, top.symbol) +
-          '</span></div>',
+        extra: `<div class="price-history"><canvas class="trade-trace" aria-hidden="true"></canvas><input type="range" min="0" max="${top.end - top.start}" value="${top.end - top.start}" aria-label="Daily closing price"></div>
+          <div class="trade-ends">${endpoint(top, true)}<span class="trade-day"></span>${endpoint(top, false)}</div>`,
         share: 'Biggest win',
         public: top.pair,
         detail: line(top),
@@ -313,7 +326,11 @@ window.FTWrapped = (() => {
         kind: 'ranking',
         heading: 'Your top 5 trades',
         sub: 'Ranked by realized profit',
-        extra: `<div class="trade-list">${rows}</div><p class="trade-info" aria-live="polite"></p>`,
+        extra: `<div class="trade-list">${rows}</div><div class="trade-info" aria-live="polite"></div>`,
+        details: leader.map(
+          (t) =>
+            `${endpoint(t, true)}<span class="trade-yield">${percent.format(t.change)}</span>${endpoint(t, false)}`,
+        ),
         share: 'Top 5 trades',
         public: leader.map((t) => t.pair).join(' · '),
         list: leader.map((t) => [t.pair, profit(t)]),
@@ -321,7 +338,7 @@ window.FTWrapped = (() => {
       {
         kind: 'return',
         heading: 'Your biggest return',
-        caption: 'Ranked by realized profit',
+        caption: 'Ranked by percentage gain',
         big: percent.format(best.change),
         sub: best.pair + ' · ' + mult + ' in ' + (best.end - best.start) + ' days',
         extra: '<p class="price-pair">' + line(best) + '</p>',
@@ -400,6 +417,7 @@ window.FTWrapped = (() => {
           integer.format(season.field) +
           ' traders in Season 1',
         extra: `<p class="field-split">${integer.format(season.rank - 1)} ahead · ${integer.format(season.field - season.rank)} behind</p>`,
+        table: `<table class="rank-table" aria-label="Season 1 leaderboard by percentile"><tbody>${standings}</tbody></table>`,
         share: 'Season 1 rank',
         public: 'Frontier Season 1',
       },
@@ -433,16 +451,16 @@ window.FTWrapped = (() => {
     const thumbnail = (w = 520, h = 520) => `<canvas width="${w}" height="${h}"></canvas>`;
     const venueShare = venues[0][1] / volume;
     const peaks = Array.from(identity.pulses[identity.peak]);
-    const mean = peaks.reduce((a, b) => a + b, 0) / peaks.length;
+    const peak = Math.max(1, ...peaks);
     const beat = svg(
       384,
       66,
       peaks
         .map((v, i) => {
           const x = i * 32 + 16,
-            y = 33 - (30 * (v - mean)) / Math.max(1, ...peaks);
-          const a = 33 + (y - 33) * 0.32;
-          return `<path class="beat" style="--i:${i}" fill="currentColor" stroke="currentColor" stroke-width="2" d="M${x - 16} 33 C${x - 6} 33 ${x - 2} ${a} ${x} ${y} Q${x + 2} 33 ${x + 16} 33Z"/>`;
+            y = 60 - (54 * v) / peak;
+          const a = 60 + (y - 60) * 0.32;
+          return `<path class="beat" style="--i:${i}" fill="currentColor" stroke="currentColor" stroke-width="2" d="M${x - 16} 60 C${x - 6} 60 ${x - 2} ${a} ${x} ${y} Q${x + 2} 60 ${x + 16} 60Z"/>`;
         })
         .join(''),
     );
@@ -551,6 +569,7 @@ window.FTWrapped = (() => {
         ${item.sub ? '<p class="story-sub">' + item.sub + '</p>' : ''}${item.extra || ''}`;
       let content = copy;
       if (item.kind === 'recap') content = `<div class="highlight-title">${copy}</div>${highlights(report)}`;
+      if (item.kind === 'rank') content = `<div class="rank-summary">${copy}</div>${item.table}`;
       const block = `<div class="story-content">${content}</div>`;
       section.innerHTML =
         item.kind === 'recap'
@@ -673,18 +692,8 @@ window.FTWrapped = (() => {
     const tradeBtns = [...q('.trade-list').children];
     function inspectTrade(index) {
       art?.select(index);
-      const t = report.ranked[index];
       tradeBtns.forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
-      q('.trade-info').textContent =
-        date(t.start) +
-        ' – ' +
-        date(t.end) +
-        '  ·  ' +
-        formatPrice(t.entry, t.symbol) +
-        ' → ' +
-        formatPrice(t.exit, t.symbol) +
-        '  ·  ' +
-        percent.format(t.change);
+      q('.trade-info').innerHTML = items.find((item) => item.kind === 'ranking').details[index];
     }
     tradeBtns.forEach((button, i) => {
       button.onclick = button.onfocus = () => inspectTrade(i);
@@ -693,14 +702,19 @@ window.FTWrapped = (() => {
       };
     });
     controls.inspectPlate = (kind, index) => {
+      if (kind === 'venues' && venues[index]?.getAttribute('aria-pressed') === 'false')
+        venues[index].onclick();
       if (kind === 'ranking' && tradeBtns[index]?.getAttribute('aria-pressed') === 'false')
         inspectTrade(index);
     };
     const venues = [...q('.venue-list').children];
     venues.forEach((button, i) => {
-      button.onclick = () => {
+      button.onclick = button.onfocus = () => {
         venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
         art.venue(i);
+      };
+      button.onpointerenter = (e) => {
+        if (e.pointerType === 'mouse') button.onclick();
       };
     });
     let current = -1,
@@ -725,7 +739,7 @@ window.FTWrapped = (() => {
       slider.setAttribute('aria-valuetext', value);
       slider.value = key - start;
       readout.textContent = day === null ? '' : value;
-      art.inspectDay(day);
+      art?.inspectDay(day);
     }
     slider.oninput = () => inspectDay(slider.valueAsNumber);
     slider.onpointermove = (e) => {
@@ -811,7 +825,7 @@ window.FTWrapped = (() => {
         studio,
         scanLine,
       );
-      inspectTrade(1);
+      inspectTrade(0);
       if (!reduced.matches) {
         const incoming = [
           { opacity: 0, transform: 'translateY(22px)' },

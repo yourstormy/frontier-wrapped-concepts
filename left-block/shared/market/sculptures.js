@@ -522,9 +522,9 @@ window.FTSculptures = (() => {
   // The same head and shoulders drive both the primary and the ensemble.
   function portrait(scene) {
     const direction = [
-      [0.057, -0.04, 1.18],
+      [0.083, -0.049, 1.38],
       [0.167, -0.025, 1.48],
-      [0.077, -0.048, 1.24],
+      [0.089, -0.066, 1.42],
       [0.046, 0.098, 1.47],
       [-0.07, 0.012, 1.11],
       [-0.108, -0.058, 1.61],
@@ -735,10 +735,10 @@ window.FTSculptures = (() => {
     dust.frustumCulled = false;
     // Angle, head pitch, body lean, pose height, size, number of instruments.
     const poses = [
-      [0.81, -0.09, 0, 0, 1, 6],
+      [0.81, -0.09, 0, 0, 0.96, 10],
       [-1.35, 0.22, 0.32, 0.1, 0.84, 6],
-      [1.36, -0.04, -0.06, -0.36, 1.46, 4],
-      [1.34, 0.05, -0.052, -0.06, 0.96, 3],
+      [1.36, -0.04, -0.06, -0.28, 1.28, 9],
+      [1.34, 0.05, -0.052, -0.05, 0.96, 10],
       [-0.82, 0.19, 0, 0, 0.89, 7],
       [2.08, -0.44, -0.24, 0.19, 0.76, 11],
       [0.02, -0.06, 0, -0.01, 0.91, 11],
@@ -824,19 +824,25 @@ window.FTSculptures = (() => {
         layer.material.uniforms.clock.value = t1;
         layer.material.uniforms.amount.value = weights[9];
       }
-      const marks = weights[2] + weights[6];
+      // One moving graduated scale, carried between the instruments. It
+      // becomes a horizontal bearing, a viewfinder or a tilted orbital dial.
+      const marks = weights[0] + weights[2] + weights[3] + weights[6];
       ticks.visible = marks > 0.001;
       if (ticks.visible) {
-        const aim = weights[2] / marks;
-        ticks.material.opacity = 0.58 * marks;
-        ticks.scale.setScalar(1.176 - 0.8 * aim);
-        ticks.position.set(0.63 * aim, 0.627 * aim, 0);
-        ticks.rotation.set(0, 0.16 + 0.03 * aim, 0.08 * t1);
+        const anchor = weights[0] / marks,
+          aim = weights[2] / marks,
+          loyal = weights[3] / marks;
+        ticks.material.opacity = 0.86 * marks;
+        ticks.material.color.setRGB(1 - aim * 0.33, 1, 1 - aim * 0.85);
+        ticks.scale.setScalar(1.176 - 0.784 * aim + 0.124 * anchor + 0.184 * loyal);
+        ticks.position.set(0.73 * aim, 0.745 * aim - 0.65 * anchor + 0.12 * loyal, 0);
+        ticks.rotation.set(1.21 * anchor + 0.49 * loyal, 0.16 + 0.03 * aim + 0.66 * loyal, 0, 'YXZ');
+        ticks.rotateZ(0.094 * t1);
       }
       rig.position.copy(body.position);
       rig.scale.setScalar(size);
       rig.rotation.set(my * 0.13, turn * 0.28 + mx * 0.29, 0.13 * stroke);
-      const dustFactor = 0.082 + 0.918 * weights[9] + 0.358 * weights[5] + 0.208 * weights[1];
+      const dustFactor = 0.082 + 0.918 * weights[9] + 0.358 * weights[5] + 0.208 * weights[1] + 0.19 * marks;
       const N = Math.floor(min(1, dustFactor + 0.15 * stroke + 0.8 * jolt) * 6400);
       for (let i = 0; i < N; i++) {
         const b = i * 3,
@@ -877,10 +883,16 @@ window.FTSculptures = (() => {
             Z = 0;
           switch (now) {
             case 0:
-              r = 0.54 + 1.08 * j;
-              X = 1.26 + 0.056 * sin(p * 0.6);
-              y = -0.34 - 0.61 * j;
-              Z = -0.19;
+              // Waterline and keel, with two meridians pinned to the head.
+              if (i === 0 || i > 7) {
+                r = 1.31 + (i === 8 ? 0.098 : i === 9 ? -0.085 : 0);
+                Y = 1.19 + (i - 1) * 0.056;
+                Z = 0.14;
+              } else {
+                r = 0.67 + 1.14 * j;
+                X = 1.21 + 0.025 * sin(p * 0.6);
+                y = -0.32 - 0.64 * j;
+              }
               break;
             case 1:
               r = 1.07 + j * 0.8;
@@ -890,16 +902,21 @@ window.FTSculptures = (() => {
               x = 0.32;
               break;
             case 2:
-              r = 0.26 + j * 0.147;
-              Y = 0.3;
-              Z = 0.058 * sin(p);
-              x = 0.63;
-              y = 0.627;
+              // A calibrated lens in front of the eye, traced back to
+              // broader cross-sections through the same optical axis.
+              r = i < 4 ? 0.216 + i * 0.056 : 0.53 + (i - 4) * 0.135;
+              Y = i < 4 ? 0.19 : 1.01 + 0.09 * j;
+              Z = i < 4 ? 0 : -0.18;
+              x = i < 4 ? 0.73 : 0.62 - (i - 3) * 0.263;
+              y = i < 4 ? 0.745 : 0.56 - (i - 3) * 0.101;
               break;
             case 3:
-              r = 0.66 + j * 0.69;
-              X = 0.21 + j * 0.4;
-              Z = (i ? 1 : -1) * (0.48 + 0.27 * sin(0.47 * t));
+              // Two families of nested paths with a shared focal point.
+              r = 1.02 + j * 0.38;
+              X = (i % 2 ? 0.52 : -0.52) + 0.18 * j;
+              Y = 0.54 + 0.4 * j;
+              Z = 0.47 + 0.12 * sin(t1 * 0.41);
+              y = 0.12;
               break;
             case 4:
               r = 0.87 + 0.29 * cos(j * PI);
@@ -943,7 +960,7 @@ window.FTSculptures = (() => {
         }
         g.visible = strength > 0.001;
         if (!g.visible) return;
-        g.material.opacity = (i ? 0.205 : 0.78) * strength;
+        g.material.opacity = (i ? 0.235 + 0.155 * marks : 0.88) * strength;
         g.position.set(u / strength, v / strength, 0);
         g.scale.setScalar((radius / strength) * (1 + 0.018 * sin(p) + 0.14 * jolt));
         g.rotation.set(pitch / strength, bend / strength, roll / strength, 'ZYX');
