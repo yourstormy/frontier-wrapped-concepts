@@ -448,13 +448,30 @@ window.FTWrapped = (() => {
     ];
   }
 
-  // The six crops are the art-directed stills from the highlights frame.
-  // Keep figures and the extra detail for keyboard/pointer inspection live.
+  // The captions and compact summaries are visible without a pointer.
+  // Focus and hover expand the underlying fills and amounts.
   function highlights(report) {
     const { top, best, ranked, venues, volume, favorite, season, identity, lots } = report;
     const five = ranked.slice(0, 5);
     const buys = lots.reduce((sum, t) => sum + t.entry * t.units, 0);
     const weekday = window.FTIdentity.days[identity.peak];
+    const buyShare = Math.round((100 * buys) / volume);
+    const summary = {
+      return: `<span class="tile-quotes">
+        <span>${date(best.start)}<b>${formatPrice(best.entry, best.symbol)}</b></span>
+        <span>${date(best.end)}<b>${formatPrice(best.exit, best.symbol)}</b></span>
+      </span>`,
+      ranking: `<span class="tile-leaders">${five
+        .slice(0, 3)
+        .map(
+          (t, i) => `
+        <span><b>0${i + 1}</b>${t.pair}</span>`,
+        )
+        .join('')}</span>`,
+      volume: `<span class="tile-split" style="--buys:${buyShare}%">
+        <span>Buys<b>${buyShare}%</b></span><span>Sells<b>${100 - buyShare}%</b></span>
+      </span>`,
+    };
     const cards = [
       ['winner', 'Biggest win', profit(top), top.pair + ' · ' + date(top.start) + ' – ' + date(top.end)],
       [
@@ -497,14 +514,14 @@ window.FTWrapped = (() => {
       [
         'leverage',
         'Leverage',
-        report.peakLeverage + 'x',
+        report.peakLeverage + '<sup>x</sup>',
         '',
         [['Perpetuals', report.peakLeverage + 'x peak']],
       ],
       [
         'rank',
         'Frontier rank',
-        '#' + season.rank,
+        '#' + season.rank + '<small> / ' + integer.format(season.field) + '</small>',
         'Top ' + Math.ceil((season.rank / season.field) * 100) + '%',
         [['Season 1', integer.format(season.field) + ' traders']],
       ],
@@ -516,10 +533,13 @@ window.FTWrapped = (() => {
           <span class="highlight-label">${label}${ui.icon(['winner', 'rank', 'leverage'].includes(key) ? 'ui-primary' : 'ui-open')}</span>
           <span class="highlight-value">${value}</span>
           ${pair ? `<span class="highlight-pair">${pair}</span>` : ''}
+          ${summary[key] ? `<span class="highlight-facts">${summary[key]}</span>` : ''}
           ${
-            detail
-              ? `<span class="highlight-more">${detail.map(([label, number]) => `<span>${label}<b>${number}</b></span>`).join('')}</span>`
-              : `<img class="highlight-art" src="../../assets/chosen/bento/${key}.png" alt="" decoding="async" fetchpriority="low">`
+            key === 'venues'
+              ? '<canvas class="highlight-art" aria-hidden="true"></canvas>'
+              : detail
+                ? `<span class="highlight-more">${detail.map(([label, number]) => `<span>${label}<b>${number}</b></span>`).join('')}</span>`
+                : `<img class="highlight-art" src="../../assets/chosen/bento/${key}.png" alt="" decoding="async" fetchpriority="low">`
           }
         </button>`,
       )
@@ -667,13 +687,12 @@ window.FTWrapped = (() => {
       const view = mode.dataset.view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
       panel.dataset.view = view;
+      window.FTStoryArt.venueTile(q('[data-chapter="venues"] canvas'), report, view);
       art?.venueView(view);
     }
     for (const mode of modes) mode.onclick = () => setView(mode);
-    if (previewChapter === 'venues') {
-      const view = new URLSearchParams(location.search).get('view');
-      setView(modes.find((tab) => tab.dataset.view === view) || modes[0]);
-    }
+    const preferredView = previewChapter != null && new URLSearchParams(location.search).get('view');
+    setView(modes.find((tab) => tab.dataset.view === preferredView) || modes[0]);
     const venues = [...q('.venue-list').children];
     venues.forEach((button, i) => {
       button.onclick = button.onfocus = () => {

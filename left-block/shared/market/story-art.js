@@ -34,9 +34,9 @@ window.FTStoryArt = (() => {
       const baseScale = orbit.lens(w, h);
       // Rotate the series around one plumb axis. The pitch changes only
       // on the controlled push in from the overview to the winning trade.
-      const pitch = ring ? mix(thin ? 0.94 : 0.87, thin ? 0.71 : 0.535, zoomIn) : 1.412;
+      const pitch = ring ? mix(thin ? 0.94 : 0.65, thin ? 0.71 : 0.5, zoomIn) : 1.412;
       const yaw = turn + sin(0.21 * t) * (0.115 - 0.064 * zoomIn);
-      rotation.set(pitch, center + yaw, ring ? mix(0.28, 0.16, zoomIn) : 0, 'ZXY');
+      rotation.set(pitch, center + yaw, 0, 'ZXY');
       orbit.view.setFromEuler(rotation);
       const size = ring
         ? thin
@@ -88,16 +88,12 @@ window.FTStoryArt = (() => {
       const a = axis + TAU * u;
       return [cx + r * d * sin(a), cy - r * (d * cos(a) * squash + y)];
     };
-    if (bridge.toVenue) {
-      // The near span of the price wall closes around the new hub.
-      bridge.project = (u, v, z = 0) => {
-        const span = mix(0.32, 0.93, bridge.amount);
-        return at(0.5 - axis / TAU + (0.5 - u) * span, 0.952 - 0.114 * v - z, v * 0.089);
-      };
-    }
+    const winding = bridge.candles && bridge.amount < 1;
+    const marks = glide(0.68, 1, bridge.amount ?? 1);
+    const split = glide(0.42, 0.69, bridge.amount ?? 1);
     if (!opacity) return;
     const rows = report.venues;
-    if (focus.studio && !bridge.toVenue && !bridge.size) {
+    if (focus.studio && !winding && !bridge.size) {
       focus.studio.venueAt = (x, y) => {
         const dx = (w * x - cx) / r,
           dy = (cy - h * y) / (r * squash);
@@ -109,8 +105,9 @@ window.FTStoryArt = (() => {
       };
     }
     ctx.save();
+    const ribOpacity = opacity * glide(0, 0.29, split);
     const polygon = (points, color, alpha) => {
-      ctx.globalAlpha = alpha * opacity;
+      ctx.globalAlpha = alpha * ribOpacity;
       ctx.fillStyle = color;
       ctx.beginPath();
       for (const p of points) ctx.lineTo(...p);
@@ -118,7 +115,8 @@ window.FTStoryArt = (() => {
       ctx.fill();
     };
     const rule = (p, q, alpha, width = 1) => {
-      ctx.globalAlpha = alpha * opacity;
+      if (!marks) return;
+      ctx.globalAlpha = alpha * opacity * marks;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = width;
       ctx.beginPath();
@@ -135,7 +133,8 @@ window.FTStoryArt = (() => {
       const active = focus.shares?.[i] ?? Number(i === focus.venue);
       const elevation = squash * (0.034 + 0.062 * active);
       const grey = [220, 169, 104][i % 3];
-      const color = 'rgb(' + [187, 255, 61].map((v) => Math.round(mix(grey, v, active))).join(',') + ')';
+      const rgb = [187, 255, 61].map((v) => Math.round(mix(grey, v, active)));
+      const color = 'rgb(' + rgb.join(',') + ')';
       const gap = min(0.0045, part * 0.08);
       const step = (part - gap * 2) / n;
       for (let k = 0; k < n; k++) {
@@ -143,11 +142,67 @@ window.FTStoryArt = (() => {
           b = a + step * 0.81;
         const d = 0.83 - 0.087 * active;
         const y = at(a, 1)[1];
-        ribs.push({ a, b, d, y, elevation, color });
+        ribs.push({ a, b, d, y, elevation, color, rgb });
       }
       rule(at(cursor, 0.687), at(cursor, 1.092), 0.58);
       cursor += part;
     });
+    if (winding) {
+      // Unwrap at the far edge of the dial. Each price candle owns one
+      // contiguous group of ribs, even after the user has rotated the ring.
+      const fold = glide(0, 0.42, bridge.amount);
+      const span = mix(0.38, 1, glide(0.28, 0.96, bridge.amount));
+      const bars = bridge.candles;
+      const seam = -axis / TAU;
+      const wind = (u) => seam + 0.5 + (u - seam - 0.5) * span;
+      for (const rib of ribs) {
+        const offset = Math.floor((rib.a + rib.b) / 2 - seam);
+        rib.a -= offset;
+        rib.b -= offset;
+      }
+      ribs.sort((l, r) => r.a - l.a);
+      const groups = [];
+      for (let i = 0; i < bars.length; i++) {
+        const start = Math.round((i * ribs.length) / bars.length);
+        const end = Math.round(((i + 1) * ribs.length) / bars.length);
+        const weight = (i + 0.5) / bars.length;
+        const center = seam + 0.5 + (0.5 - weight) * span;
+        const half = (span * 0.38) / bars.length;
+        const rib = ribs[Math.floor((start + end) / 2)];
+        if (split < 0.49) {
+          const a = center - half,
+            b = center + half,
+            d = rib.d,
+            e = rib.elevation;
+          window.FTPlates.foldCandle(
+            ctx,
+            bars[i],
+            fold,
+            [at(b, d, e), at(a, d, e), at(a, 1, e), at(b, 1, e), at(a, 1), at(b, 1)],
+            rib.rgb,
+            1 - glide(0, 0.49, split),
+          );
+          if (!split) continue;
+        }
+        const left = (j) => center + half - (2 * half * (j - start)) / (end - start);
+        for (let k = start; k < end; k++) {
+          const child = ribs[k];
+          const a = mix(left(k + 1), wind(child.a), split);
+          const b = mix(left(k), wind(child.b), split);
+          const rgb = rib.rgb.map((v, j) => Math.round(mix(v, child.rgb[j], split)));
+          groups.push({
+            a,
+            b,
+            y: at(a, 1)[1],
+            d: mix(rib.d, child.d, split),
+            elevation: mix(rib.elevation, child.elevation, split),
+            color: 'rgb(' + rgb.join(',') + ')',
+          });
+        }
+      }
+      ribs.length = 0;
+      ribs.push(...groups);
+    }
     ribs.sort((a, b) => a.y - b.y);
     for (const { a, b, d, elevation: e, color } of ribs) {
       const D = at(a, d, e),
@@ -159,11 +214,12 @@ window.FTStoryArt = (() => {
       polygon([B, C, at(b, d), at(b, 1)], color, 0.22);
       polygon([A, B, C, D], color, 1);
     }
-    for (let k = 0; k < count; k++) {
-      const u = k / count;
-      rule(at(u, 1.06), at(u, k % 10 ? 1.083 : 1.122), k % 10 ? 0.36 : 0.86);
-      rule(at(u, 0.68), at((k + 1) / count, 0.68), 0.22, 0.8);
-    }
+    if (marks)
+      for (let k = 0; k < count; k++) {
+        const u = k / count;
+        rule(at(u, 1.06), at(u, k % 10 ? 1.083 : 1.122), k % 10 ? 0.36 : 0.86);
+        rule(at(u, 0.68), at((k + 1) / count, 0.68), 0.22, 0.8);
+      }
     // Place index marks on the same radial as the midpoint of each arc.
     if (!still) {
       cursor = 0;
@@ -171,7 +227,7 @@ window.FTStoryArt = (() => {
         const share = amount / report.volume;
         const [x, y] = at(cursor + share / 2, 0.877, squash * 0.05);
         const size = min(16, max(10, w * 0.025), h * 0.029);
-        const show = glide(0.56, 0.95, bridge.amount ?? 1) * (1 - glide(1, 1.3, bridge.size ?? 1));
+        const show = glide(0.89, 1, bridge.amount ?? 1) * (1 - glide(1, 1.3, bridge.size ?? 1));
         ctx.globalAlpha = opacity * show;
         ctx.fillStyle = '#000';
         ctx.beginPath();
@@ -188,14 +244,12 @@ window.FTStoryArt = (() => {
     ctx.restore();
   }
 
-  // Keep the ring as the shared geometric handoff to the neighbouring
-  // chapters. The chosen breakdown opens inside this single scroll stop.
   function venueScene(ctx, w, h, report, focus, alpha, time, bridge = {}) {
     if (!focus.studio) return venueDial(ctx, w, h, report, focus, alpha, bridge);
     const { studio, views } = focus;
-    const settle = bridge.toVenue ? glide(0.66, 0.986, bridge.amount) : 1 - glide(0, 0.3, bridge.dive || 0);
+    const settle = 1 - glide(0, 0.3, bridge.dive || 0);
     const ring = 1 - settle * (1 - views.ring);
-    if (ring > 0.001 || bridge.toVenue) venueDial(ctx, w, h, report, focus, alpha * ring, bridge);
+    if (ring > 0.001) venueDial(ctx, w, h, report, focus, alpha * ring, bridge);
     const reveal = glide(0.14, 0.977, settle * views.bubbles);
     if (reveal > 0.002) {
       const pick = window.FTPlates.bubbles(ctx, w, h, studio.book.links, focus, reveal);
@@ -265,7 +319,7 @@ window.FTStoryArt = (() => {
       const { height, center } = charts.plateSize(w, h);
       const progress = smooth(amount);
       const margin = ((h - height) * progress * (2 - progress)) / 2 + center * progress;
-      toolbars('night', 'grey', margin >= edge + 6 && progress > 0.28 ? 1 : 0, sheet);
+      toolbars('night', 'grey', margin >= edge + 6 && progress > 0.46 ? 1 : 0, sheet);
     };
     const shot = (kind, index) => {
       if (kind === 'leverage') return multiplier();
@@ -316,10 +370,17 @@ window.FTStoryArt = (() => {
       return;
     }
     if (from === 'return' && to === 'venues') {
-      const flight = { amount: glide(0.014, 0.74, phase), toVenue: true, mute: phase > 0.13 };
       focus.input = inputs[j];
-      venueScene(ctx, w, h, report, focus, glide(0.42, 0.86, phase), t, flight);
-      if (phase < 0.74) charts.inside(ctx, w, h, book, inputs[i], t, 10, false, false, flight);
+      const amount = clamp((phase - 0.058) / 0.86);
+      if (!amount) return shot(from, i);
+      if (amount === 1) {
+        venueScene(ctx, w, h, report, focus, 1, t);
+        return;
+      }
+      const flight = { amount, candles: [], mute: phase > 0.125 };
+      charts.inside(ctx, w, h, book, inputs[i], t, 10, false, false, flight);
+      if (focus.view === 'bubbles') charts.bubbles(ctx, w, h, book.links, focus, 1, flight);
+      else venueDial(ctx, w, h, report, focus, 1, flight);
       return;
     }
     // Carry the camera through the ring. The metal mark stays in one piece.
@@ -1205,5 +1266,20 @@ window.FTStoryArt = (() => {
     }
     ctx.restore();
   }
-  return { start, print, winningSeries };
+  // One high-resolution still per view, using the live volume fractions.
+  // The tile always highlights the leader, independent of the inspected row.
+  function venueTile(canvas, report, view) {
+    const bubbles = view === 'bubbles';
+    canvas.width = 640;
+    canvas.height = bubbles ? 400 : 640;
+    const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    const focus = { input: { turn: 1.13 }, venue: 0, shares: report.venues.map((_, i) => Number(i === 0)) };
+    if (bubbles) {
+      const charts = window.FTPlates;
+      charts.bubbles(ctx, canvas.width, canvas.height, charts.venueLinks(report), focus, 1, null, true);
+    } else venueDial(ctx, canvas.width, canvas.height, report, focus, 1);
+    canvas.dataset.view = view;
+  }
+  return { start, print, winningSeries, venueTile };
 })();

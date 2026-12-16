@@ -507,6 +507,23 @@ body.show-story {
 .wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top .story-back {
   color: #000;
 }
+/* The plate changes from white to red and back before rank. Keep the
+   control in dark ink through every colour stop, including a replay. */
+.wrapped-stage[data-scene='leverage'] .story-top .story-back,
+.wrapped-stage[data-plate]:is([data-top='grey'], [data-top='lime']) .story-top .story-back {
+  background-color: rgb(0 0 0 / 16%);
+  color: #000;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: none;
+}
+.wrapped-stage[data-scene='leverage'][data-top='night'] .story-top .story-back {
+  /* Keep the label readable while the dark plate still crosses the corner. */
+  background-color: #808080;
+}
+.wrapped-stage[data-scene='leverage'] .story-top .story-back img {
+  filter: brightness(0);
+}
 .story-bottom .story-share {
   background: var(--type);
   color: var(--contrast, #000);
@@ -1765,13 +1782,13 @@ h2 + .story-sub,
 .highlight[data-chapter='rank'] .highlight-more {
   color: black;
 }
-.highlight:has(.highlight-more) :is(.highlight-value, .highlight-pair, .highlight-more) {
+.highlight:has(.highlight-more) :is(.highlight-value, .highlight-pair, .highlight-more, .highlight-facts) {
   transition:
     opacity 0.16s,
     transform 0.28s cubic-bezier(0.2, 0.74, 0.25, 1);
 }
 @media (hover: hover) {
-  .highlight:has(.highlight-more):hover :is(.highlight-pair, .highlight-value) {
+  .highlight:has(.highlight-more):hover :is(.highlight-pair, .highlight-value, .highlight-facts) {
     transform: translateY(-5px);
     opacity: 0;
   }
@@ -1781,7 +1798,7 @@ h2 + .story-sub,
     transition-delay: 0.12s;
   }
 }
-.highlight:has(.highlight-more):focus-visible :is(.highlight-pair, .highlight-value) {
+.highlight:has(.highlight-more):focus-visible :is(.highlight-pair, .highlight-value, .highlight-facts) {
   transform: translateY(-5px);
   opacity: 0;
 }
@@ -1839,7 +1856,175 @@ h2 + .story-sub,
 .highlight[data-chapter='return'] .highlight-value {
   color: var(--ink);
 }
-/* Percentages preserve the six individual crops on the 1136 × 580 layout. */
+/* Price notes, the three leading pairs and the turnover split are part
+   of the default tile. Keep the complete figure legible on small tiles. */
+.highlight-facts {
+  position: absolute;
+  right: var(--inside);
+  bottom: var(--inside);
+  pointer-events: none;
+  line-height: 1;
+  font-size: min(14px, 3.76cqw, 12cqh);
+  letter-spacing: -0.015em;
+}
+.highlight-facts b {
+  font-weight: 450;
+}
+.tile-quotes {
+  display: grid;
+  gap: 0.61em;
+}
+.tile-quotes > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.95em;
+  align-items: baseline;
+  color: #999;
+}
+.tile-quotes b {
+  color: #fff;
+  font-size: 1.17em;
+  font-variant-numeric: tabular-nums;
+}
+.tile-quotes span + span {
+  padding-top: 0.58em;
+  border-top: 1px solid #fff3;
+}
+.tile-leaders {
+  display: grid;
+  gap: 0.49em;
+  min-width: 9.25em;
+}
+.tile-leaders b {
+  display: inline-block;
+  width: 2em;
+  color: #929292;
+  font-variant-numeric: tabular-nums;
+}
+.tile-leaders span:first-child {
+  color: var(--ft-brand);
+}
+.tile-split {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  width: 9.3em;
+  color: #aaa;
+  padding-bottom: 0.93em;
+}
+.tile-split::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--ft-brand) calc(var(--buys) - 1px),
+    transparent calc(var(--buys) - 1px) calc(var(--buys) + 1px),
+    #888 calc(var(--buys) + 1px)
+  );
+}
+.tile-split b {
+  display: block;
+  margin-top: 0.25em;
+  font-size: 1.42em;
+  letter-spacing: -0.03em;
+  color: white;
+}
+.tile-split span:first-child b {
+  color: var(--ft-brand);
+}
+.tile-split span + span {
+  text-align: right;
+}
+.highlight-value sup {
+  font-size: 0.63em;
+  vertical-align: top;
+  line-height: 1;
+  margin-left: 0.042em;
+}
+.highlight-value small {
+  color: #555;
+  font-size: 0.48em;
+  font-weight: 400;
+  white-space: nowrap;
+  letter-spacing: -0.035em;
+}
+.highlight[data-chapter='leverage'] .highlight-value {
+  width: calc(100% - 2 * var(--inside));
+}
+.highlight[data-chapter='leverage'] .highlight-value::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 calc(100% + min(14px, 10cqh));
+  height: min(7px, 6cqh);
+  background: currentColor;
+  clip-path: polygon(
+    0 41%,
+    calc(100% - 6px) 41%,
+    calc(100% - 6px) 0,
+    100% 50%,
+    calc(100% - 6px) 100%,
+    calc(100% - 6px) 59%,
+    0 59%
+  );
+}
+@container (width >= 282px) and (height >= 100px) {
+  .highlight[data-chapter='return'] .highlight-value {
+    font-size: min(42px, 11.2cqw, 32cqh);
+    letter-spacing: -0.04em;
+  }
+}
+@container (width < 282px) and (height >= 90px) {
+  .highlight-facts {
+    font-size: min(12px, 5.82cqw, 10.64cqh);
+    letter-spacing: -0.025em;
+  }
+  .highlight[data-chapter='return'] .highlight-facts {
+    bottom: calc(var(--inside) + min(12px, 8.64cqh) + min(14px, 7.9cqw, 12.6cqh));
+  }
+  .tile-quotes {
+    gap: 0.36em;
+    text-align: right;
+  }
+  .tile-quotes > span {
+    display: block;
+    font-size: 0;
+  }
+  .tile-quotes b {
+    font-size: min(12px, 5.82cqw, 10.64cqh);
+  }
+  .tile-quotes span + span {
+    border: 0;
+  }
+  .tile-leaders {
+    min-width: auto;
+    letter-spacing: -0.04em;
+  }
+  .tile-leaders b {
+    width: 1.55em;
+  }
+  .tile-split {
+    width: 6.6em;
+  }
+  .tile-split b {
+    font-size: 1.12em;
+  }
+  .tile-split::after {
+    height: 2px;
+  }
+}
+@container (width < 159px) or (height < 90px) {
+  .highlight-facts {
+    display: none;
+  }
+}
+@container (height < 113px) {
+  .highlight[data-chapter='leverage'] .highlight-value::before {
+    display: none;
+  }
+}
+/* Percentages preserve the five individual crops on the 1136 × 580 layout. */
 .highlight[data-chapter='winner'] .highlight-art {
   left: -39.95%;
   top: -10.49%;
@@ -1854,11 +2039,16 @@ h2 + .story-sub,
   mix-blend-mode: screen;
 }
 .highlight[data-chapter='venues'] .highlight-art {
-  left: 18.5%;
-  top: -103.6%;
-  width: 115.82%;
-  height: 240.29%;
-  mix-blend-mode: screen;
+  width: min(47cqw, 113cqh);
+  right: 10%;
+  top: 51%;
+  translate: 0 -50%;
+  height: auto;
+}
+.highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
+  width: min(48cqw, 130cqh);
+  right: 10%;
+  top: 50%;
 }
 .highlight[data-chapter='token'] .highlight-art {
   left: -45.36%;
@@ -1958,11 +2148,19 @@ h2 + .story-sub,
     left: auto;
     object-fit: contain;
   }
-  .highlight[data-chapter='venues'] .highlight-art {
-    top: 0;
-    right: -23%;
-    height: 102%;
-    width: 106%;
+  .highlights .highlight[data-chapter='venues'] .highlight-art {
+    top: 62%;
+    right: 1%;
+    width: min(48cqw, 87cqh);
+    mask-image: none;
+  }
+  .highlights .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
+    top: 62%;
+    right: 4%;
+    width: min(43cqw, 95cqh);
+  }
+  .highlights .highlight[data-chapter='ranking'] .highlight-value {
+    font-size: min(24px, 9.45cqw, 22cqh);
   }
   .highlights .highlight[data-chapter='leverage'] .highlight-value {
     font-size: min(46px, 25cqw, 42cqh);
@@ -2006,6 +2204,19 @@ h2 + .story-sub,
     grid-template-areas: 'winner return ranking style venues venues' 'token volume rhythm crates leverage rank';
     height: calc(100dvh - 160px);
   }
+  .highlights .highlight:is([data-chapter='rhythm'], [data-chapter='winner']) .highlight-pair {
+    font-size: min(12px, 6.63cqw);
+  }
+  .highlights .highlight[data-chapter='crates'] .highlight-art {
+    top: 10%;
+    left: 0;
+    width: 100%;
+    height: 60%;
+    object-fit: contain;
+  }
+  .highlights .highlight[data-chapter='crates'] .highlight-value {
+    font-size: min(21px, 14cqw, 17cqh);
+  }
   .story-bottom .story-share {
     --final-height: 38px;
     --font-step: 0px;
@@ -2022,6 +2233,11 @@ h2 + .story-sub,
   .highlights .highlight[data-chapter] .highlight-value {
     bottom: var(--inside);
     font-size: min(18px, 11.5cqw, 29cqh);
+  }
+  .highlights .highlight[data-chapter='venues'] .highlight-art {
+    top: 56%;
+    right: 9%;
+    width: min(42cqw, 100cqh);
   }
   .highlight .highlight-art {
     opacity: 0.65;

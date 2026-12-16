@@ -417,17 +417,17 @@ window.FTPlates = (() => {
       const wall = [x * w, h * (y0 + y + z * 0.36)];
       if (!flight?.project || !flight.amount) return wall;
       const q = flight.amount;
-      const foot = origin || flight.project(flight.toVenue ? i / (n - 1) : i, v, z);
+      const foot = origin || flight.project(i, v, z);
       return [wall[0] + q * (foot[0] - wall[0]), wall[1] + q * (foot[1] - wall[1])];
     };
     const amount = flight?.amount || 0;
     const carried = flight?.price ? amount : 0;
-    const wallDetail = flight?.price ? 1 - ease(0.53, 1, amount) : 1 - ease(0.32, 1, amount);
+    const wallDetail = flight?.candles ? 1 - ease(0, 0.36, amount) : 1 - ease(0.53, 1, carried);
     // Match the four prices independently: wicks and bodies never exchange roles.
     const P = (i, p, field = 3, day = i) => {
       const v = 0.085 + 0.83 * p;
       if (carried) return project(i, v, 0, flight.price(i, p, field, day));
-      return project(i, flight?.toVenue ? mix(v, 0.5 + (p - 0.5) * 0.21, amount) : v);
+      return project(i, v);
     };
     // A calibrated outer scale and an inner lip cast through the same lens.
     if (wallDetail > 0)
@@ -500,7 +500,7 @@ window.FTPlates = (() => {
     for (let i = 0; i < n; i++) {
       const d = trade[i],
         up = d.p >= d.o;
-      const amber = ease(0.35, 0.85, amount);
+      const amber = ease(0.35, 0.85, carried);
       const color = up
         ? lime
         : amber === 0
@@ -514,7 +514,7 @@ window.FTPlates = (() => {
               ',' +
               round(mix(230, 61, amber)) +
               ')';
-      const k = (0.89 + 0.1 * exp(-abs(head - i) * 0.65)) * (flight?.toVenue ? 1 - ease(0.75, 1, amount) : 1);
+      const k = 0.89 + 0.1 * exp(-abs(head - i) * 0.65);
       const r = 0.326;
       const wickHigh = P(i, d.h, 1, i),
         wickLow = P(i, d.l, 2, i);
@@ -531,7 +531,7 @@ window.FTPlates = (() => {
         return [p[0] + a[0] - b[0], p[1] + a[1] - b[1]];
       };
       if (hot === i && !flight?.mute) line(c, project(i, 1.2), project(i, -0.18), ink, 0.65, 0.87);
-      line(c, wickHigh, wickLow, color, k, max(0.86, min(width * 0.14, 1.55)));
+
       const A = up ? leftEnd : left,
         B = up ? rightEnd : right;
       const C = up ? right : rightEnd,
@@ -541,6 +541,25 @@ window.FTPlates = (() => {
       const rearD = back(D, i - r, lo),
         rearC = back(C, i + r, lo);
       const side = up || amber > 0.5 ? shade : steel;
+      const weight = max(0.86, min(width * 0.14, 1.55));
+      // Hand off the projected faces, not a second estimate of the price path.
+      if (flight?.candles) {
+        const rightSide = rearC[0] > C[0];
+        const backTop = rightSide ? back(B, i + r, hi) : back(A, i - r, hi);
+        flight.candles.push({
+          points: [A, B, C, D, rearC, rearD],
+          rightSide,
+          backTop,
+          height,
+          wickHigh,
+          wickLow,
+          weight,
+          up,
+          k,
+        });
+        continue;
+      }
+      line(c, wickHigh, wickLow, color, k, weight);
       face(c, D, C, rearC, rearD, side, k * 0.78);
       if (rearC[0] > C[0]) face(c, B, C, rearC, back(B, i + r, hi), side, k);
       else face(c, A, D, rearD, back(A, i - r, hi), side, k);
@@ -750,18 +769,49 @@ window.FTPlates = (() => {
     return 'rgb(' + [187, 255, 61].map((v) => round(mix(neutral, v, active))).join(',') + ')';
   }
 
+  // First bend each OHLC body onto a short arc. Keeping the left-to-right
+  // order on the near side prevents bars crossing when the ends wrap round.
+  function foldCandle(c, bar, t, corners, rgb, opacity = 1) {
+    const [A, B, C, D, backC, backD] = corners.map((p, i) => between(bar.points[i], p, t));
+    const source = bar.up ? [187, 255, 61] : [231, 232, 230];
+    const col = 'rgb(' + rgb.map((v, i) => round(mix(source[i], v, t))).join(',') + ')';
+    const k = mix(bar.k, 1, t) * opacity;
+    const target = between(between(corners[0], corners[1], 0.5), between(corners[3], corners[2], 0.5), 0.5);
+    const wick = ease(0, 0.8, t);
+    line(
+      c,
+      between(bar.wickHigh, target, t),
+      between(bar.wickLow, target, t),
+      col,
+      k * (1 - wick),
+      bar.weight,
+    );
+    const side = bar.up ? shade : steel;
+    if (t < 1) {
+      const backTop = between(bar.backTop, corners[bar.rightSide ? 1 : 0], t);
+      if (bar.rightSide) face(c, B, C, backC, backTop, side, k * (1 - t));
+      else face(c, A, D, backD, backTop, side, k * (1 - t));
+    }
+    face(c, D, C, backC, backD, side, k * 0.78 * (1 - t));
+    face(c, D, C, backC, backD, col, k * 0.52 * t);
+    face(c, A, B, C, D, col, k);
+    if (bar.height < 1.65) line(c, between(A, D, 0.5), between(B, C, 0.5), col, (1 - t) * k, 1.65);
+    else line(c, A, B, bar.up ? '#dbff91' : '#fff', (1 - t) * k, min(1.3, bar.height * 0.24));
+  }
+
   // Area is proportional to volume. Fit the entire triplet between the
   // title and the action, with the smaller two circles tangent to the first.
-  function bubbles(c, w, h, rows, focus, reveal) {
+  function bubbleLayout(w, h, rows, tile = false) {
     const portrait = w <= h;
     const edge = h <= 540 ? 10 : min(32, max(16, h * 0.0356));
-    const top =
-      edge +
-      (portrait ? 96 : h <= 540 ? 36 : 54) +
-      min(28, w * 0.057, h * 0.052) +
-      20 +
-      max(12, min(16, h * 0.0185));
-    const bottom = h - edge - (h <= 540 ? 39 : 55);
+    const top = tile
+      ? 0
+      : edge +
+        (portrait ? 96 : h <= 540 ? 36 : 54) +
+        min(28, w * 0.057, h * 0.052) +
+        20 +
+        max(12, min(16, h * 0.0185));
+    const bottom = tile ? h : h - edge - (h <= 540 ? 39 : 55);
     const length = portrait ? bottom - top : w;
     const breadth = portrait ? w : bottom - top;
     const unit = rows.map((row) => sqrt(row.share / rows[0].share));
@@ -771,11 +821,54 @@ window.FTPlates = (() => {
     const extent = max(along(unit[1], unit[2]) + unit[1], along(unit[2], unit[1]) + unit[2]);
     const radius = min((breadth - 2 * gap) / 2 / max(1, split), (length - 3 * gap) / (1 + extent));
     const center = (length - radius * (extent - 1) - gap) / 2;
-    const disks = unit.map((ratio, i) => {
+    return unit.map((ratio, i) => {
       const v = i === 0 ? 0 : i === 1 ? -unit[2] * radius - gap / 2 : unit[1] * radius + gap / 2;
       const u = center + (i === 0 ? 0 : sqrt((radius * (1 + ratio) + gap) ** 2 - v ** 2));
       return { x: portrait ? w / 2 + v : u, y: top + (portrait ? u : breadth / 2 + v), r: ratio * radius };
     });
+  }
+
+  // Split the price strip by the cumulative shares. The three arcs close
+  // around their own centres and fill inwards, in either scroll direction.
+  function windDisk(c, disk, bars, amount, active, grey) {
+    const { x, y, r } = disk;
+    const fold = ease(0, 0.43, amount);
+    const wrap = ease(0.24, 0.76, amount);
+    const fill = ease(0.46, 0.82, amount);
+    const span = mix(0.35, 1, wrap);
+    const inside = 0.71 * (1 - fill);
+    const step = (T * span) / bars.length;
+    const rgb = [187, 255, 61].map((v) => round(mix(grey, v, active)));
+    const at = (a, d) => [x + sin(a) * d * r, y - cos(a) * d * r];
+    const half = step * mix(0.369, 0.5, fill) + (0.8 * fill) / r;
+    for (let k = 0; k < bars.length; k++) {
+      const a = PI + (bars.length / 2 - k - 0.5) * step;
+      const l = a + half,
+        right = a - half;
+      if (fold < 1) {
+        foldCandle(
+          c,
+          bars[k],
+          fold,
+          [at(l, inside), at(right, inside), at(right, 1), at(l, 1), at(right, 1), at(l, 1)],
+          rgb,
+        );
+      } else {
+        c.fillStyle = 'rgb(' + rgb.join(',') + ')';
+        c.globalAlpha = 1;
+        c.beginPath();
+        c.arc(x, y, r, right - PI / 2, l - PI / 2);
+        c.arc(x, y, r * inside, l - PI / 2, right - PI / 2, true);
+        c.closePath();
+        c.fill();
+      }
+    }
+  }
+
+  function bubbles(c, w, h, rows, focus, reveal, flight = null, tile = false) {
+    const disks = bubbleLayout(w, h, rows, tile);
+    let shareEnd = 0,
+      first = 0;
     c.save();
     c.translate(-w / 2, -h / 2);
     disks.forEach(({ x, y, r }, i) => {
@@ -783,6 +876,19 @@ window.FTPlates = (() => {
       if (t < 0.01) return;
       const { name, total, share, trades } = rows[i];
       const active = focus.shares[i];
+      if (flight && flight.amount < 0.82) {
+        shareEnd += share;
+        const n = flight.candles.length;
+        const last = max(first + 1, min(n - rows.length + i + 1, round(n * shareEnd)));
+        const bars = flight.candles.slice(first, last);
+        // The wall is centred on the viewport, the disks use page coordinates.
+        c.save();
+        c.translate(w / 2, h / 2);
+        windDisk(c, { x: x - w / 2, y: y - h / 2, r }, bars, flight.amount, active, i === 2 ? 176 : 220);
+        c.restore();
+        first = last;
+        return;
+      }
       const small = r < 115;
       const figure = r * (small ? 0.5 : 0.566);
       const label = min(38, r * (small ? 0.205 : 0.153));
@@ -795,27 +901,46 @@ window.FTPlates = (() => {
       circle(c, [0, 0], r, color);
       // The graduated rim repeats the volume share. Only the selected
       // slice of the scale carries full ink, with a precise endpoint.
+      const marks = flight ? ease(0.82, 1, flight.amount) : 1;
       const end = share * ease(0.18, 0.96, t);
       const at = (u, d) => [sin(T * u) * r * d, -cos(T * u) * r * d];
       for (let k = 0; k < count; k++) {
         const u = k / count;
         const major = k % (count / 10) === 0;
-        line(c, at(u, major ? 0.852 : 0.89), at(u, 0.932), black, u < end ? 0.9 : 0.225, major ? 1.4 : 1);
+        line(
+          c,
+          at(u, major ? 0.852 : 0.89),
+          at(u, 0.932),
+          black,
+          marks * (u < end ? 0.9 : 0.225),
+          major ? 1.4 : 1,
+        );
       }
       const pin = at(end, 0.894);
-      circle(c, pin, max(2, r * 0.023), black);
-      circle(c, pin, max(0.9, r * 0.01), color);
+      circle(c, pin, max(2, r * 0.023), black, marks);
+      circle(c, pin, max(0.9, r * 0.01), color, marks);
+      if (tile) {
+        c.restore();
+        return;
+      }
       const showCount = r >= 105;
       const baseline = showCount ? -r * 0.044 : 0;
       c.letterSpacing = -label * 0.025 + 'px';
-      txt(c, name, [0, baseline - figure * 0.53 - label * 0.67], label, black);
+      txt(c, name, [0, baseline - figure * 0.53 - label * 0.67], label, black, marks);
       c.letterSpacing = -figure * 0.047 + 'px';
-      txt(c, round(share * 100) + '%', [0, baseline], figure, black);
+      txt(c, round(share * 100) + '%', [0, baseline], figure, black, marks);
       c.letterSpacing = -amount * 0.015 + 'px';
-      txt(c, fmt.format(total), [0, baseline + figure * 0.54 + amount * 0.56], amount, black);
+      txt(c, fmt.format(total), [0, baseline + figure * 0.54 + amount * 0.56], amount, black, marks);
       if (showCount) {
         const fs = min(19, r * 0.096);
-        txt(c, trades + ' trades', [0, baseline + figure * 0.54 + amount + fs * 0.95], fs, black, 0.66);
+        txt(
+          c,
+          trades + ' trades',
+          [0, baseline + figure * 0.54 + amount + fs * 0.95],
+          fs,
+          black,
+          0.66 * marks,
+        );
       }
       c.restore();
     });
@@ -1168,6 +1293,8 @@ window.FTPlates = (() => {
     inside,
     volume,
     bubbles,
+    venueLinks,
+    foldCandle,
     week,
     standings,
     rankScale,
