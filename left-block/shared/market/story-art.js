@@ -675,14 +675,6 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
-    function rotate(index, step) {
-      const input = inputs[index];
-      // The mark swivels on its upright axis. Clamp the actual input, so
-      // reversing a long drag moves it back immediately without dead travel.
-      if (stops[index].kind === 'token') {
-        input.turn = max(-0.25, min(0.25, input.turn + step * 0.24));
-      } else input.turn += step;
-    }
     const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
     const rankingList = sections[ranking].querySelector('.story-content');
     const readouts = ['return', 'volume'].map((kind) => {
@@ -764,7 +756,7 @@ window.FTStoryArt = (() => {
           if (drag.turned) {
             const input = inputs[active];
             const step = ((e.clientX - drag.lastX) * TAU) / w;
-            rotate(active, step);
+            input.turn += step;
             input.velocity = reduced.matches
               ? 0
               : max(-5, min(5, (step * 1000) / max(12, e.timeStamp - drag.time)));
@@ -810,7 +802,7 @@ window.FTStoryArt = (() => {
       }
       if (!drag) {
         const coast = Math.exp(-dt * 5.6);
-        if (input.velocity) rotate(index, (input.velocity * (1 - coast)) / 5.6);
+        input.turn += (input.velocity * (1 - coast)) / 5.6;
         input.velocity *= coast;
       }
       input.age += dt;

@@ -122,7 +122,7 @@ window.FTStudio = (() => {
         radius: 1.36 + rnd() * 0.76,
       };
     });
-    return ({ t, w, h, turn, mx, hover, hit, age, print, thumb, bridge }) => {
+    return ({ t, w, h, turn, mx, my, hover, hit, age, print, thumb, bridge }) => {
       const s = thumb ? 1.04 : print ? 1 : min(1.29, (w / h) * 1.02);
       const q = bridge?.q ?? 1;
       const outgoing = bridge?.reverse;
@@ -134,10 +134,11 @@ window.FTStudio = (() => {
       // the three plates sail past the lens, leaving the volume orbit behind.
       root.scale.setScalar(s);
       emblem.scale.setScalar(outgoing ? 1 + 0.32 * drift : max(0.001, emerge));
-      // Keep the three plates on one vertical spindle, including on the
-      // way in and out. The loose rods still orbit independently.
-      const yaw = -0.17 + 0.06 * sin(t * 0.44) + mx * 0.22 + turn - spin * drift * 0.19;
-      emblem.rotation.y = max(-0.48, min(0.48, yaw));
+      // Spin the whole mark freely. Limit only the tilt toward the viewer
+      // to eight degrees, keeping the axis upright even after a half turn.
+      const pitch = 0.14 * sin(my * PI);
+      const yaw = turn - 0.17 + 0.06 * sin(t * 0.44) + mx * (thumb ? 0.22 : 0.78) - spin * drift * 0.19;
+      emblem.rotation.set(pitch, yaw, 0, 'XYZ');
       emblem.position.set(
         outgoing ? -drift * drift * 1.6 : 0,
         outgoing ? drift * drift * 4.15 : 0,
@@ -640,6 +641,11 @@ window.FTStudio = (() => {
       : null;
     const camera = new T.PerspectiveCamera((2 * Math.atan(0.25) * 180) / PI, 1, 0.1, 35);
     camera.position.z = 8;
+    // A longer lens preserves the mark's size but keeps the outer bars
+    // nearly parallel when the viewer turns it sideways.
+    const tokenCamera = camera.clone();
+    tokenCamera.zoom = 2.25;
+    tokenCamera.position.z *= tokenCamera.zoom;
     const shutter = gl ? window.FTSculptures.exposure() : null;
     let revision = 0;
     const scenes = new Map(),
@@ -845,8 +851,9 @@ window.FTStudio = (() => {
       const W = Math.round(w * dpr),
         H = Math.round(h * dpr);
       if (buffer.width !== W || buffer.height !== H) gl.setSize(W, H, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      const lens = kind === 'token' && !print && !thumb ? tokenCamera : camera;
+      lens.aspect = w / h;
+      lens.updateProjectionMatrix();
       const weights = thumb ? matchedPose : print ? unitPose(selected) : poseAt(now);
       // Energy is continuous even when several choices are made mid-morph.
       const stroke = sat(2 * (1 - weights.reduce((sum, x) => sum + x * x, 0)));
@@ -922,7 +929,7 @@ window.FTStudio = (() => {
           crate ? 0 : stroke,
           input.develop,
         );
-      } else gl.render(scene, camera);
+      } else gl.render(scene, lens);
       ctx.drawImage(buffer, -w / 2, -h / 2, w, h);
     }
     // Carry the projected tori into the trading ledger. Keep the orbit
