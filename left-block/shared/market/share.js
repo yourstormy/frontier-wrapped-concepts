@@ -29,6 +29,192 @@ window.FTShare = (() => {
     'I trade on my own schedule.',
   ];
 
+  function chevrons(c) {
+    for (let i = 0; i < 29; i++) {
+      const x = -(i * 11 + 0.25 * i * i),
+        stroke = Math.max(1, 38 - i * 4.15);
+      c.fillStyle = black;
+      c.globalAlpha = Math.max(0.1, 1 - i / 27);
+      c.beginPath();
+      c.moveTo(x, 0);
+      c.lineTo(x - 360, -360);
+      c.lineTo(x - 360 - stroke, -360);
+      c.lineTo(x - stroke, 0);
+      c.lineTo(x - 360 - stroke, 360);
+      c.lineTo(x - 360, 360);
+      c.fill();
+    }
+  }
+
+  // Orthographic projection of an engraved Frontier medal. The grooves
+  // follow the edge of the disc, with one bright cut for each percentile.
+  function medal(c, x, y, radius, percentile) {
+    const tau = Math.PI * 2;
+    c.save();
+    c.translate(x, y);
+    c.rotate(0.45);
+    c.scale((radius / 300) * 0.8, radius / 300);
+    const paint = (g, stops) => {
+      stops.forEach((color, i) => g.addColorStop(i / (stops.length - 1), color));
+      return g;
+    };
+    const metal = paint(c.createLinearGradient(-170, -200, 160, 245), [
+      '#767779',
+      '#fafafa',
+      '#a2a3a4',
+      '#535457',
+      '#ececed',
+      '#a5a6a7',
+      '#fff',
+    ]);
+    const reflection = paint(c.createLinearGradient(0, -300, 0, 300), [
+      '#151516',
+      '#828383',
+      '#242426',
+      '#070708',
+      '#39393a',
+      '#ccccce',
+      '#585858',
+      '#161616',
+      '#000',
+    ]);
+    const disc = (r, fill, dx = 0) => {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.arc(dx, 0, r, 0, tau);
+      c.fill();
+    };
+    const depth = 52;
+    disc(300, '#000', depth);
+    for (let i = depth - 2; i >= 0; i -= 2) disc(299, reflection, i);
+    for (let i = -90; i <= 90; i++) {
+      const a = (i * tau) / 360;
+      c.fillStyle = i % 5 ? '#0009' : '#000e';
+      c.fillRect(300 * Math.cos(a) + 2, 300 * Math.sin(a), depth - 6, Math.cos(a) * 2.4);
+    }
+    disc(300, metal);
+    disc(296, black);
+    disc(290, metal);
+    disc(288, '#111112');
+    for (let i = 0; i < 100; i++) {
+      c.save();
+      c.rotate((i * tau) / 100);
+      c.fillStyle = i < percentile ? lime : metal;
+      c.fillRect(-4, -282, 8, i % 10 ? 29 : 40);
+      c.fillRect(6, -282, 1, 17);
+      c.restore();
+    }
+    disc(232, metal);
+    disc(230, black);
+    disc(219, metal);
+    disc(215, '#070707');
+    const face = paint(c.createLinearGradient(-95, -212, 94, 212), [
+      '#101011',
+      '#39393b',
+      '#111112',
+      '#070707',
+      '#212123',
+    ]);
+    disc(211, face);
+    c.lineWidth = 0.9;
+    c.strokeStyle = '#ffffff15';
+    for (let r = 16; r < 210; r += 3) {
+      c.beginPath();
+      c.arc(0, 0, r, 0, tau);
+      c.stroke();
+    }
+    // Use the same proportions as the five bars of the FT lockup.
+    const stamp = new Path2D(
+      'M16.494 24H14.25V13.286H16.494Z M2.245 17.193H0V4.237H2.245Z M13.537 11.23H4.65V8.987H13.537Z M26.087 11.23H17.207V8.987H26.087Z M14.359 2.243H3.638V0H14.359Z',
+    );
+    c.save();
+    c.scale(11.8, 11.8);
+    c.translate(-12.85, -11.4);
+    c.fillStyle = black;
+    c.fill(stamp);
+    c.translate(-1.15, 0);
+    c.fillStyle = paint(c.createLinearGradient(4, 1, 20, 22), ['#aaa', '#fff', '#c8c8c8', '#fff']);
+    c.fill(stamp);
+    c.restore();
+    c.restore();
+  }
+
+  // Order and labels mirror the interactive grid. Columns are measured in
+  // the same six units as Highlights so we can repack without empty cells.
+  const labels = {
+    winner: 'Biggest win',
+    return: 'Best return',
+    ranking: 'Top trades',
+    venues: 'Top venue',
+    token: 'Most traded',
+    volume: 'Spot volume',
+    style: 'Trader type',
+    crates: 'Crates',
+    rhythm: 'Trading rhythm',
+    leverage: 'Leverage',
+    rank: 'Frontier rank',
+  };
+  const presets = {
+    All: Object.keys(labels),
+    Trades: ['winner', 'return', 'ranking', 'volume', 'leverage', 'rank'],
+    Profile: ['style', 'token', 'venues', 'crates', 'rhythm'],
+  };
+
+  function layout(keys) {
+    const ordered = [
+      'winner',
+      'style',
+      'token',
+      'crates',
+      'venues',
+      'return',
+      'ranking',
+      'rhythm',
+      'volume',
+      'leverage',
+      'rank',
+    ].filter((k) => keys.has(k));
+    const count = ordered.length;
+    if (count === presets.All.length)
+      return [
+        ['winner', 0, 0, 2, 2],
+        ['return', 2, 0, 2, 1],
+        ['ranking', 2, 1, 2, 1],
+        ['style', 4, 0, 2, 2],
+        ['token', 0, 2, 1, 2],
+        ['volume', 1, 2, 2, 1],
+        ['rhythm', 1, 3, 2, 1],
+        ['venues', 3, 2, 2, 1],
+        ['leverage', 3, 3, 1, 1],
+        ['rank', 4, 3, 1, 1],
+        ['crates', 5, 2, 1, 2],
+      ];
+    const cells = [];
+    // Preserve a portrait column for the profile and a double-height
+    // price chart for the performance cut.
+    if (count >= 3 && count <= 6) {
+      const feature = ordered.shift();
+      const right = feature === 'style';
+      const width = count === 3 ? 3 : 2;
+      cells.push([feature, right ? 6 - width : 0, 0, width, 4]);
+      const rows = count === 3 ? [1, 1] : count === 4 ? [1, 2] : count === 5 ? [2, 2] : [1, 2, 2];
+      let y = 0;
+      for (const n of rows) {
+        const h = 4 / rows.length;
+        for (let j = 0; j < n; j++)
+          cells.push([ordered.shift(), (right ? 0 : width) + (j * (6 - width)) / n, y, (6 - width) / n, h]);
+        y += h;
+      }
+      return cells;
+    }
+    const rows = count <= 2 ? [count] : [count > 8 ? 3 : 2, count > 7 ? 3 : 2, count === 10 ? 4 : 3];
+    rows.forEach((n, i) => {
+      for (let j = 0; j < n; j++)
+        cells.push([ordered.shift(), (j * 6) / n, (i * 4) / rows.length, 6 / n, 4 / rows.length]);
+    });
+    return cells;
+  }
+
   function compose(c, report, book, selection, fmt, logo, image, hide) {
     const { kind, type, trade, day, tier, view, venue } = selection;
     const { profit, date, percent, usd, integer } = fmt;
@@ -38,8 +224,9 @@ window.FTShare = (() => {
     const ink = bg === black ? white : black;
     const accent = bg === black ? lime : black;
     const muted = bg === black ? '#bdbdbd' : '#000b';
-    const edition = hide ? 'Wrapped' : 'Wrapped 2026';
+    const edition = 'Wrapped 2026';
     const lines = ['Frontier ' + edition + ' · Demo'];
+    const compact = [lines[0]];
     const share = (...rows) => lines.push(...rows);
     const plot = (x, y, draw) => {
       c.save();
@@ -81,16 +268,16 @@ window.FTShare = (() => {
       shade.addColorStop(1, color + '00');
       box(0, 0, end, H, shade);
     }
-    function object(x, y, height) {
-      if (!image) {
+    function object(x, y, height, bitmap = image) {
+      if (!bitmap) {
         // Offline browsers without a GPU cannot export local bitmap files.
         plot(x, y, () =>
           art.marketCamera(report, true)(c, 890, 820, 1, { input: normal, preview: 'orbit' }, 0, 1, 1),
         );
         return;
       }
-      const width = (height * image.width) / image.height;
-      c.drawImage(image, x - width / 2, y - height / 2, width, height);
+      const width = (height * bitmap.width) / bitmap.height;
+      c.drawImage(bitmap, x - width / 2, y - height / 2, width, height);
     }
     function hero(x, y, w, h, winner = false) {
       plot(x, y, () =>
@@ -113,6 +300,11 @@ window.FTShare = (() => {
     const winners = lots.filter((t) => t.profit > 0).length;
     const side = (t) => t.pair + ' · ' + t.venue;
 
+    c.clearRect(0, 0, W, H);
+    c.save();
+    c.beginPath();
+    c.roundRect(0, 0, W, H, 40);
+    c.clip();
     box(0, 0, W, H, bg);
     switch (kind) {
       case 'intro': {
@@ -174,33 +366,39 @@ window.FTShare = (() => {
         break;
       }
       case 'ranking': {
-        const rows = report.ranked.slice(0, 5);
-        plot(901, 316, () =>
-          plates.ledger(
-            c,
-            988,
-            886,
-            book,
-            normal,
-            1.54,
-            10,
-            rows.map((_, i) => Number(i === trade)),
-            [],
-            true,
-          ),
-        );
-        veil(488, 675);
         const label = hide ? 'My top trades' : 'My top 5 trades';
-        text(label, edge - 2, 177, 66, ink, 550);
+        text(label, edge - 2, 159, 68, white, 685);
         share(label);
-        rows.forEach((t, i) => {
-          const y = 255 + i * 65;
-          const color = i === trade ? lime : ink;
-          const value = hide ? t.venue : profit(t);
-          box(edge, y - 45, 484, 1, '#ffffff42');
-          text(t.pair, edge, y, 34, color, 279);
-          text(value, 530, y, 34, color, 190, 450, 'right');
-          share(t.pair + ' · ' + value);
+        const right = W - edge;
+        const venueX = hide ? 428 : 365;
+        const chartX = hide ? 691 : 571;
+        const chartEnd = hide ? right - 10 : 915;
+        const header = (name, x, align = 'left') => text(name, x, 213, 24, '#a6a6a6', 260, 400, align);
+        header('Pair', edge);
+        header('Venue', venueX);
+        header('Entry to exit', chartX);
+        if (!hide) header('Realized PnL', right, 'right');
+        // A row uses precisely the candles of its own holding period.
+        book.leaders.forEach((t, i) => {
+          const y = 259 + i * 62;
+          const active = i === trade;
+          const color = active ? lime : white;
+          box(edge, y - 31, W - 2 * edge, 1, '#ffffff36');
+          text(t.pair, edge, y + 12, 36, color, venueX - edge - 20);
+          text(t.venue, venueX, y + 11, 32, active ? lime : '#ccc', chartX - venueX - 16, 400);
+          if (!hide) text(profit(t), right, y + 12, 36, color, right - chartEnd - 26, 450, 'right');
+          const bars = book.bands[i];
+          const step = (chartEnd - chartX) / bars.length;
+          const width = Math.min(9, step * 0.71);
+          const shade = active ? '#729627' : '#797979';
+          bars.forEach(({ o, h, l, p }, j) => {
+            const x = chartX + (j + 0.5) * step;
+            const v = (d) => y + 19 - d * 39;
+            const col = p >= o ? color : shade;
+            box(x - 0.6, v(h), 1.2, Math.max(1, v(l) - v(h)), col);
+            box(x - width / 2, v(Math.max(o, p)), width, Math.max(2, Math.abs(p - o) * 39), col);
+          });
+          share(side(t) + (hide ? '' : ' · ' + profit(t)));
         });
         break;
       }
@@ -345,20 +543,7 @@ window.FTShare = (() => {
         // Carry the arrow of the leverage scale into a fan of sharp chevrons.
         const value = peakLeverage + 'x';
         plot(1164, 315, () => {
-          for (let i = 0; i < 29; i++) {
-            const x = -(i * 11 + 0.25 * i * i),
-              stroke = Math.max(1, 38 - i * 4.15);
-            c.fillStyle = black;
-            c.globalAlpha = Math.max(0.1, 1 - i / 27);
-            c.beginPath();
-            c.moveTo(x, 0);
-            c.lineTo(x - 360, -360);
-            c.lineTo(x - 360 - stroke, -360);
-            c.lineTo(x - stroke, 0);
-            c.lineTo(x - 360 - stroke, 360);
-            c.lineTo(x - 360, 360);
-            c.fill();
-          }
+          chevrons(c);
         });
         veil(528, 859);
         if (hide) {
@@ -372,97 +557,187 @@ window.FTShare = (() => {
         break;
       }
       case 'rank': {
-        // Continue the percentile ruler on the ascending faces of the steps.
-        plot(538, 577, () => {
-          for (let i = 0; i < 8; i++) {
-            const x = i * 90,
-              y = -41 - i * 65;
-            c.fillStyle = i === 6 ? lime : '#fff';
-            c.beginPath();
-            c.moveTo(x, y);
-            c.lineTo(x + 95, y - 54);
-            c.lineTo(x + 181, y - 54);
-            c.lineTo(x + 86, y);
-            c.fill();
-            box(x, y, 86, 649, i === 6 ? lime : black);
-            for (let j = 0; j < 9; j++)
-              box(x + 3 + j * 10, y + 4, 1.5, j === 4 ? 32 : 12, i === 6 ? black : '#aaa');
-            if (i === 6) {
-              box(x + 42, y - 121, 2, 119, black);
-              c.beginPath();
-              c.arc(x + 43, y - 121, 12, 0, 2 * Math.PI);
-              c.fillStyle = black;
-              c.fill();
-              c.beginPath();
-              c.arc(x + 43, y - 121, 6, 0, 2 * Math.PI);
-              c.fillStyle = lime;
-              c.fill();
-            }
-          }
-        });
+        medal(c, 885, 304, 286, hide ? 0 : field);
         const label = hide ? 'My Frontier season' : 'My Frontier PnL rank';
+        title(label, 190);
         if (hide) {
-          title(label, 192);
-          large('On the', 310, 124, 536);
-          large('leaderboard', 417, 124, 592);
-          share(label, 'On the leaderboard');
+          large('Ranked', 349, 162, 552);
+          note('On the PnL leaderboard', 417);
+          share(label, 'On the PnL leaderboard');
         } else {
-          title(label, 200);
           const detail = 'Top ' + field + '% of ' + integer.format(season.field) + ' traders';
-          large('#' + integer.format(season.rank), 382, 195, 500);
-          note(detail, 451);
+          large('#' + integer.format(season.rank), 362, 196, 535);
+          note(detail, 422);
+          plot(edge + 247, 480, () => plates.rankScale(c, 247, 0, 450, season, 1, 1, true));
           share(label, '#' + integer.format(season.rank) + ' · ' + detail);
         }
         break;
       }
       case 'recap': {
-        // The recap is a compact edition of Highlights with a fixed reading order.
-        const stats = hide
-          ? [
-              ['Biggest win', top.pair],
-              ['Top venue', venues[0][0]],
-              ['Most traded', favorite[0]],
-            ]
-          : [
-              ['Biggest win', profit(top)],
-              ['Best return', percent.format(best.change)],
-              ['Frontier rank', '#' + season.rank],
-            ];
-        const tile = (x, y, w, h, color, draw) =>
-          plot(x, y, () => {
+        const total = book.leaders.reduce((sum, row) => sum + row.profit, 0);
+        const values = {
+          winner: hide ? top.pair : profit(top),
+          return: hide ? best.pair : percent.format(best.change),
+          ranking: hide
+            ? book.leaders
+                .slice(0, 3)
+                .map((t) => t.symbol)
+                .join(' · ')
+            : profit({ profit: total }),
+          venues: venues[0][0],
+          token: favorite[0],
+          volume: hide ? 'Solana' : usd.format(volume),
+          style: match,
+          crates: hide ? season.crates[tier] : season.crates.length + ' opened',
+          rhythm: identity.title,
+          leverage: hide ? 'Perps' : peakLeverage + 'x',
+          rank: hide ? 'Ranked' : '#' + integer.format(season.rank),
+        };
+        const tileColors = { winner: lime, token: grey, rank: grey, leverage: red };
+        const cells = layout(selection.keys);
+        const gap = 8,
+          left = edge,
+          y0 = 94;
+        const col = (W - 2 * left + gap) / 6,
+          row = (H - y0 * 2 + gap) / 4;
+        const { round } = Math;
+        // Retain every selected highlight in the shorter X draft.
+        const short = {
+          winner: 'Win',
+          return: 'Return',
+          token: 'Token',
+          volume: 'Volume',
+          venues: 'Venue',
+          leverage: hide ? 'Leverage' : 'Peak',
+          rank: hide ? '' : 'Rank',
+          style: '',
+          rhythm: '',
+          crates: hide ? 'Crate' : 'Crates',
+        };
+        share('My highlights');
+        for (const [key, x, y, cols, rows] of cells) {
+          const w = round((x + cols) * col) - round(x * col) - gap;
+          const h = round((y + rows) * row) - round(y * row) - gap;
+          const bg = tileColors[key] || '#151515';
+          const light = !!tileColors[key];
+          const fg = light ? black : white;
+          const label =
+            key === 'ranking' && !hide
+              ? 'Top 5 trades'
+              : key === 'crates' && hide
+                ? 'Crate tier'
+                : labels[key];
+          const value = values[key];
+          share(label + ' · ' + value);
+          compact.push(((short[key] ?? label) + ' ' + value).trim());
+          plot(left + round(x * col), y0 + round(y * row), () => {
             c.beginPath();
-            c.roundRect(0, 0, w, h, 14);
+            c.roundRect(0, 0, w, h, 12);
             c.clip();
-            box(0, 0, w, h, color);
-            draw();
-          });
-        share('My highlights', match);
-        tile(edge, 108, 644, 231, lime, () => {
-          hero(321, 148, 680, 376, true);
-          const wash = c.createLinearGradient(0, 42, 0, 153);
-          wash.addColorStop(0, lime);
-          wash.addColorStop(1, lime + '00');
-          box(0, 0, 644, 155, wash);
-          text(stats[0][0], 22, 41, 27, black);
-          text(stats[0][1], 19, 121, 87, black, 584);
-        });
-        for (let i = 1; i <= 2; i++) {
-          const color = i === 2 ? black : white;
-          tile(edge + (i - 1) * 327, 349, 317, 174, i === 2 ? grey : '#171717', () => {
-            text(stats[i][0], 19, 39, 26, color, 272, 400);
-            text(stats[i][1], 17, 141, 64, i === 2 ? black : lime, 279);
+            box(0, 0, w, h, bg);
+            const pad = h < 160 || w < 240 ? 16 : 21;
+            const tall = h >= 202;
+            const wide = w > 1.48 * h;
+            const imageTile = ['crates', 'style', 'token'].includes(key);
+            const aside = wide && (imageTile || key === 'venues');
+            const labelSize = h >= 300 ? 31 : Math.min(26, h * 0.25);
+            let nameWidth = aside ? w * 0.49 : w - 2 * pad;
+            let baseline = h - pad - 5;
+            let size = Math.min(97, h * 0.454);
+            let number = light ? black : lime;
+            if (key === 'winner') {
+              if (tall) {
+                hero(w / 2, h * 0.82, w * 1.26, h * 1.52, true);
+                const wash = c.createLinearGradient(0, h * 0.5, 0, h * 0.78);
+                wash.addColorStop(0, lime);
+                wash.addColorStop(1, lime + '00');
+                box(0, 0, w, h, wash);
+                size = Math.min(h * 0.315, 94);
+                baseline = h > 300 ? 148 : h * 0.51;
+              } else {
+                hero(w * 0.79, h * 0.6, w * 0.83, h * 1.77, true);
+                veil(w * 0.55, w * 0.74, lime);
+                nameWidth = w * 0.53;
+              }
+            } else if (imageTile) {
+              const height = aside
+                ? Math.min(w * 0.81, h * (key === 'style' ? 1.02 : 1.29))
+                : Math.min(w * 1.2, h * 1.01);
+              const cy = key === 'style' ? h * 0.56 : h * 0.485;
+              object(aside ? w * 0.825 : w * 0.5, cy, height, image[key]);
+              if (aside) veil(w * 0.5, w * 0.69, bg);
+              else {
+                const shade = c.createLinearGradient(0, 0, 0, h);
+                shade.addColorStop(0, bg);
+                shade.addColorStop(0.3, bg + '00');
+                shade.addColorStop(0.5, bg + '00');
+                shade.addColorStop(0.88, bg);
+                box(0, 0, w, h, shade);
+              }
+              if (key !== 'token') number = white;
+              if (w < 245) size = key === 'token' ? 59 : 34;
+            } else if (key === 'venues') {
+              const d = aside ? Math.min(w * 0.57, h * 1.72) : Math.min(h * 0.88, w * 0.99);
+              plot(aside ? w * 0.86 : w * 0.56, aside ? h * 0.63 : h * 0.45, () => {
+                c.rotate(-0.38);
+                art.venueDial(
+                  c,
+                  d,
+                  d,
+                  report,
+                  { input: normal, venue: 0, shares: venues.map((_, i) => Number(!i)), links: book.links },
+                  1,
+                );
+              });
+              if (aside) veil(w * 0.5, w * 0.68, bg);
+            } else if (h > 300 || (w > 620 && key === 'return')) {
+              // Give text tiles their chapter art when they occupy a large slot.
+              if (key === 'rank') medal(c, w * 0.57, h * 0.45, h * 0.31, hide ? 0 : field);
+              else if (key === 'leverage') {
+                plot(w * 0.94, h * 0.43, () => {
+                  c.scale(0.49, 0.4);
+                  chevrons(c);
+                });
+              } else {
+                if (!wide) baseline = 146;
+                if (key === 'return') {
+                  plot(wide ? w * 0.79 : w * 0.5, wide ? h * 0.54 : h * 0.74, () => {
+                    plates.inside(
+                      c,
+                      wide ? w * 0.6 : w * 1.17,
+                      wide ? h * 0.94 : h * 0.59,
+                      book,
+                      { ...normal, turn: -0.3 },
+                      1.5,
+                      10,
+                      true,
+                      true,
+                    );
+                  });
+                  if (wide) {
+                    veil(w * 0.39, w * 0.58, bg);
+                    nameWidth = w * 0.45;
+                  }
+                }
+                if (key === 'rhythm')
+                  plot(w / 2, h * 0.86, () => {
+                    c.scale(1, 2.3);
+                    plates.week(c, w, h, book, identity.peak, normal, 1.54, 10, true, true);
+                  });
+                if (key === 'ranking')
+                  plot(w / 2, h * 0.77, () =>
+                    plates.ledger(c, w, h * 0.88, book, normal, 1.54, 10, [1, 0, 0, 0, 0], [], true),
+                  );
+                if (key === 'volume')
+                  plot(w / 2, h * 0.86, () =>
+                    plates.volume(c, w * 1.08, h * 0.7, book, normal, 1.54, 10, true, true),
+                  );
+              }
+            }
+            text(label, pad, pad + labelSize * 0.78, labelSize, fg, nameWidth, 400);
+            text(value, pad - 2, baseline, size, number, nameWidth + 2);
           });
         }
-        tile(700, 108, 454, 415, '#101010', () => {
-          object(243, 192, 418);
-          const shadow = c.createLinearGradient(0, 216, 0, 393);
-          shadow.addColorStop(0, '#10101000');
-          shadow.addColorStop(1, '#101010');
-          box(0, 216, 454, 199, shadow);
-          text('Trader type', 20, 39, 26, white);
-          text(match, 19, 380, 72, white, 412);
-        });
-        stats.forEach(([key, val]) => share(key + ' · ' + val));
         break;
       }
     }
@@ -481,7 +756,10 @@ window.FTShare = (() => {
     box(260, 42, 1, 26, bg === black ? '#ffffff66' : '#0005');
     text(edition, 279, 63, 26, ink, 205, 400);
     text('frontiertraders.com/wrapped   ·   Demo', edge, 585, 23, ink, 486, 400);
-    return lines.join('\n');
+    c.restore();
+    const caption = lines.join('\n');
+    const post = kind === 'recap' && caption.length > 235 ? compact.join('\n') : caption;
+    return { caption, post };
   }
   function create(stage, report, studio, controls, fmt) {
     const ui = window.FTComponents;
@@ -507,6 +785,25 @@ window.FTShare = (() => {
             <span>PNG · ${W} × ${H}</span>
           </div>
         </div>
+        <div class="share-picker" hidden>
+          <div class="share-picker-head">
+            <span>Highlights</span><span class="share-count" aria-live="polite"></span>
+          </div>
+          <div class="share-presets" role="group" aria-label="Highlight presets">
+            ${Object.keys(presets)
+              .map((key) => `<button type="button" data-preset="${key}">${key}</button>`)
+              .join('')}
+            <button type="button" class="edit-summary" aria-controls="share-fields" aria-expanded="false">Edit</button>
+          </div>
+          <div id="share-fields" role="group" aria-label="Choose highlights">
+            ${Object.entries(labels)
+              .map(
+                ([key, name]) =>
+                  `<button type="button" data-block="${key}"><span>${name}</span><i aria-hidden="true"></i></button>`,
+              )
+              .join('')}
+          </div>
+        </div>
         <div class="share-buttons">
           ${ui.button('Download PNG', 'tertiary', { arrow: false })}
           ${ui.button('Share on X', 'secondary', { link: true, arrow: false })}
@@ -525,13 +822,65 @@ window.FTShare = (() => {
     darkLogo.src = '../../assets/chosen/ui-lockup-black.svg';
     let current = null;
 
+    const picker = q('.share-picker');
+    const edit = q('.edit-summary');
+    const keys = new Set(presets.All);
+    let preset = 'All';
+    function updatePicker() {
+      q('.share-count').textContent = keys.size + ' / ' + presets.All.length;
+      preset = Object.keys(presets).find(
+        (k) => presets[k].length === keys.size && presets[k].every((key) => keys.has(key)),
+      );
+      for (const option of picker.querySelectorAll('[data-preset]'))
+        option.setAttribute('aria-pressed', option.dataset.preset === preset);
+      for (const field of picker.querySelectorAll('[data-block]')) {
+        const on = keys.has(field.dataset.block);
+        field.setAttribute('aria-pressed', on);
+        field.setAttribute('aria-disabled', on && keys.size === 1);
+      }
+    }
+    picker.onclick = (e) => {
+      const button = e.target.closest('button');
+      if (!button || button.getAttribute('aria-disabled') === 'true') return;
+      if (button === edit) {
+        const open = picker.classList.toggle('expanded');
+        edit.setAttribute('aria-expanded', open);
+        edit.textContent = open ? 'Done' : 'Edit';
+        return;
+      }
+      const { block, preset } = button.dataset;
+      if (preset) {
+        keys.clear();
+        presets[preset].forEach((key) => keys.add(key));
+      } else if (keys.has(block)) keys.delete(block);
+      else keys.add(block);
+      updatePicker();
+      paint();
+    };
+    updatePicker();
+
     function paint() {
       if (!current?.ready) return;
       const { selection, logo, image } = current;
-      const caption = compose(ctx, report, studio.book, selection, fmt, logo, image, toggle.checked);
+      // One selected result gets the entire chapter composition.
+      const single = selection.kind === 'recap' && keys.size === 1 ? keys.values().next().value : null;
+      const options = single
+        ? { ...selection, kind: single, type: report.identity.match, day: report.identity.peak }
+        : selection;
+      const mark = single && paper[single] ? darkLogo : logo;
+      const { caption, post } = compose(
+        ctx,
+        report,
+        studio.book,
+        options,
+        fmt,
+        mark,
+        single ? image[single] : image,
+        toggle.checked,
+      );
       canvas.setAttribute('aria-label', caption);
       const intent = new URL('https://twitter.com/intent/tweet');
-      intent.searchParams.set('text', caption + '\n@joinfrontier');
+      intent.searchParams.set('text', post + '\n@joinfrontier');
       intent.searchParams.set('url', 'https://www.frontiertraders.com/wrapped');
       link.href = intent.href;
       status.hidden = true;
@@ -554,14 +903,17 @@ window.FTShare = (() => {
     download.onclick = () => {
       const a = document.createElement('a');
       const { kind, view } = current.selection;
-      const name = kind === 'venues' ? view : kind;
+      const name =
+        kind === 'venues' ? view : kind === 'recap' ? 'recap-' + (preset || 'custom').toLowerCase() : kind;
       a.download = 'frontier-wrapped-demo-' + name + (toggle.checked ? '-private' : '') + '.png';
       a.href = canvas.toDataURL('image/png');
       a.click();
     };
     return async ({ kind }) => {
       const { type, day, trade, tier, venue = 0, view } = controls;
-      const selection = { kind, type, day, trade, tier, venue, view };
+      const selection = { kind, type, day, trade, tier, venue, view, keys };
+      picker.hidden = kind !== 'recap';
+      dialog.classList.toggle('sharing-recap', !picker.hidden);
       const logo = paper[kind] ? darkLogo : q('.share-logo');
       const request = { selection, logo };
       current = request;
@@ -572,11 +924,18 @@ window.FTShare = (() => {
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
       dialog.showModal();
+      dialog.scrollTop = 0;
       // Ignore late graphic loads if the dialog closed or changed chapters.
+      const poster = (key) => studio.poster(key).catch(() => null);
       const [image] = await Promise.all([
-        studio.poster(kind).catch(() => null),
+        kind === 'recap'
+          ? Promise.all([poster('recap'), poster('crates'), poster('token')]).then(
+              ([style, crates, token]) => ({ style, crates, token }),
+            )
+          : poster(kind),
         document.fonts.ready,
         logo.decode().catch(() => {}),
+        kind === 'recap' ? darkLogo.decode().catch(() => {}) : null,
       ]);
       if (!dialog.open || current !== request) return;
       request.image = image;

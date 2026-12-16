@@ -2196,7 +2196,7 @@ h2 + .story-sub,
   display: grid;
   place-items: center;
   aspect-ratio: 40 / 21;
-  background: #000;
+  background: transparent;
   width: 100%;
   min-width: 0;
 }
@@ -2296,6 +2296,146 @@ h2 + .story-sub,
     text-decoration: underline;
     text-underline-offset: 4px;
   }
+}
+/* The editor lives outside the exported canvas. Keep the action buttons
+   in the preview column so they do not move as the selection changes. */
+.share-picker {
+  background: #151515;
+  border-radius: var(--ft-control-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  font: 400 15px/1.2 'ABC Schengen A', sans-serif;
+  letter-spacing: -.01em;
+}
+.share-picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 20px;
+  font-weight: 450;
+}
+.share-count { color: #aaa; font-size: 14px; font-weight: 400 }
+.share-presets {
+  display: flex;
+  gap: 3px;
+  background: #000;
+  border-radius: 9px;
+  padding: 4px;
+}
+.share-picker button {
+  appearance: none;
+  color: #aaa;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  background: none;
+  padding: 0;
+  border: none;
+}
+.share-presets button {
+  flex: 1;
+  min-height: 34px;
+}
+.share-picker button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.share-picker button:hover { color: white; background: #262626 }
+.share-picker .share-presets [aria-pressed='true'] { background: white; color: black }
+#share-fields {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  grid-auto-rows: 1fr;
+}
+#share-fields button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+  text-align: left;
+  gap: 4px;
+}
+#share-fields [aria-pressed='true'] { color: white }
+#share-fields button[aria-disabled='true'] { cursor: default }
+#share-fields i {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px #666;
+}
+#share-fields [aria-pressed='true'] i {
+  background: var(--ft-brand);
+  box-shadow: none;
+}
+#share-fields [aria-pressed='true'] i::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border-bottom: 2px solid black;
+  border-right: 2px solid black;
+  transform: translateY(-1px) rotate(45deg);
+}
+@media (min-width: 940px) and (min-height: 680px) {
+  .sharing-recap .share-box {
+    width: min(100%, 1060px, (100dvh - 2 * var(--edge) - 212px) * 40 / 21 + 340px);
+    grid-template-columns: minmax(0,1fr) 280px;
+    grid-template-rows: auto auto;
+  }
+  .share-picker { grid-column: 2; grid-row: 1 / 3 }
+  .share-picker .edit-summary {display:none}
+}
+@media (max-width: 939.98px), (max-height: 679.98px) {
+  .share-picker {padding: 10px; gap: 8px;}
+  .share-picker-head { display: none }
+  .share-picker:not(.expanded) #share-fields { display: none }
+  .share-picker .edit-summary { color: var(--ft-brand); }
+  #share-fields {grid-template-columns: repeat(2, minmax(0,1fr)); font-size:14px;}
+  #share-fields button {min-height:36px;}
+  .sharing-recap { --edge: calc(var(--logo-top) + 32px); padding-bottom: 18px; }
+  .sharing-recap .share-box {gap: 8px}
+}
+/* On short screens keep the preview and both actions in view. */
+@media (max-height: 760px) and (max-width: 939px), (max-height: 679px) {
+  .sharing-recap { --edge: max(10px, env(safe-area-inset-top)); padding-bottom: var(--edge); }
+  .sharing-recap .share-logo { display: none }
+  .sharing-recap .share-box {
+    width: min(100%, 540px, max(300px, (100dvh - 420px) * 40 / 21 + 28px));
+    max-height: calc(100dvh - 2 * var(--edge) - 2px);
+    grid-template-rows: max-content minmax(0, auto) max-content;
+  }
+  .sharing-recap .share-picker { min-height: 0; }
+  .share-picker.expanded #share-fields {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .share-picker.expanded #share-fields button:focus-visible { outline-offset: -2px }
+}
+@media (min-width: 620px) and (max-height: 679px) {
+  .sharing-recap .share-box {
+    width: min(100%, 964px, max(590px, (100dvh - 196px) * 40 / 21 + 329px));
+    grid-template-columns: minmax(0,1fr) 288px;
+    grid-template-rows: auto auto;
+  }
+  .share-picker { grid-column: 2; grid-row: 1 / 3; min-height: 0; }
+  .share-picker .edit-summary {display:none}
+  .share-picker:not(.expanded) #share-fields, .share-picker.expanded #share-fields {
+    display: grid;
+    min-height: 0;
+    font-size: 13px;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 360px) {
+  #share-fields {font-size: 12px}
+  #share-fields button {padding-inline: 2px}
+  .share-picker {font-size: 13px}
 }
 /* Market and season selection follows the wallet form's 440 × 68 fields. */
 .ft-choices {
