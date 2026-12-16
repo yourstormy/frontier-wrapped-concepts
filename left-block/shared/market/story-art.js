@@ -73,18 +73,25 @@ window.FTStoryArt = (() => {
   // Each sector occupies its exact fraction of the turn. The opening
   // between sectors is cut inside it, so small venues keep their place.
   function venueDial(ctx, w, h, report, focus, opacity, bridge = {}) {
-    const compact = w <= h;
     const still = !focus.studio;
-    const cx = 0;
-    const radius = still ? min(w, h) * 0.445 : min(w * 0.442, h * (compact ? 0.392 : 0.79));
+    const beside = !still && w > h && h <= 540;
+    const compact = w <= h || beside;
+    const cx = beside ? w * 0.224 * (1 - (bridge.dive || 0)) : 0;
+    const radius = still
+      ? min(w, h) * 0.445
+      : beside
+        ? min(w * 0.194, h * 0.326)
+        : compact
+          ? min(w * 0.432, (h / 2 - max(112, h * 0.12)) / 1.12)
+          : min(w * 0.442, h * 0.79);
     const squash = still
       ? 0.79 + (focus.input.hover || 0) * (focus.input.py || 0) * 0.28
       : compact
-        ? min(1.14, (h / 2 - max(110, h * 0.12)) / radius / 1.085)
+        ? 1
         : min(0.85, (h / 2 - max(42, h * 0.08)) / radius / 1.15);
     const morph = bridge.morph ?? 0;
     const r = radius * (bridge.size ?? 1);
-    const cy = still ? 0 : radius * squash * 0.045;
+    const cy = still || compact ? 0 : radius * squash * 0.045;
     const facing = focus.input.turn - PI * 0.72;
     const target = (compact ? 0 : -PI * 0.5) - (PI * report.venues[0][1]) / report.volume;
     const delta = target - facing;
@@ -174,7 +181,7 @@ window.FTStoryArt = (() => {
             const theta = axis + TAU * (mid + (u - mid) * spread);
             const dist = d * radial;
             return [
-              (disk.x - w / 2) * separate + offset * sin(bearing) + dist * sin(theta),
+              mix(cx, disk.x - w / 2, separate) + offset * sin(bearing) + dist * sin(theta),
               mix(cy, disk.y - h / 2, separate) -
                 aspect * (offset * cos(bearing) + dist * cos(theta)) -
                 r * e * (1 - morph),
@@ -667,6 +674,9 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
+    const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
+    const rankingList = sections[ranking].querySelector('.story-content');
+    const header = reel.parentElement.querySelector('.story-top');
     const followInputs = inputs.map(pointerMotion);
     const laneMotion = focus.lanes.map(follower);
     const shareMotion = focus.shares.map(follower);
@@ -721,7 +731,7 @@ window.FTStoryArt = (() => {
     reel.addEventListener(
       'pointermove',
       (e) => {
-        if (!e.isPrimary || (e.pointerType === 'touch' && !drag)) return;
+        if (!e.isPrimary || (e.pointerType === 'touch' && (!drag || swipe?.vertical))) return;
         if (!drag && e.target.closest('button,a,input,.trade-trace')) {
           target = null;
           invalidate();
@@ -855,6 +865,7 @@ window.FTStoryArt = (() => {
     function wheel(e) {
       if (e.ctrlKey || e.metaKey || !e.deltaY || !stops.length) return;
       if (reel.parentElement.querySelector('dialog[open]')) return;
+      if (abs(e.deltaX) > abs(e.deltaY) && e.target.closest?.('.highlights')) return;
       if (e.cancelable) e.preventDefault();
       const dy = e.deltaY;
       const size = abs(dy);
@@ -946,66 +957,91 @@ window.FTStoryArt = (() => {
     // The chapter under a stationary pointer can become inert mid-gesture.
     // Listen for the lifetime of the full-screen recap, including its toolbars.
     window.addEventListener('wheel', wheel, { signal, capture: true, passive: false });
-    // Keep native panning under the finger. A short swipe can commit before
-    // the browser's half-screen snap threshold. No delayed correction.
+    // One axis owner per gesture. Native inertia followed by a second
+    // scripted snap could move the copy backwards while the chart advanced.
     let swipe = null;
     const passive = { signal, passive: true };
     reel.addEventListener(
       'touchstart',
       (e) => {
-        const touch = e.touches[0];
-        if (scrub) {
-          const to = nearestStop(scrub.target);
-          const dir = Math.sign(stops[to].top - reel.scrollTop);
-          if (dir && stops[to - dir]) go(to - dir, to, true);
-          else interrupt();
-        }
-        if (!travel) reel.classList.remove('travelling');
-        swipe = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+        if (e.touches.length !== 1) return releaseSwipe(e);
+        const finger = e.touches[0];
+        swipe = { x: finger.clientX, y: finger.clientY, time: e.timeStamp, velocity: 0 };
       },
       passive,
     );
     reel.addEventListener(
       'touchmove',
       (e) => {
-        if (!swipe || !travel) return;
+        if (!swipe || !stops.length) return;
         const finger = e.touches[0];
+        const dx = abs(finger.clientX - swipe.x);
         const dy = swipe.y - finger.clientY;
-        if (abs(dy) <= max(6, abs(finger.clientX - swipe.x))) return;
-        // Hand over only on a vertical drag. A tap or horizontal spin should
-        // never snap a half-finished transition to the closest chapter.
-        swipe.pending = travel.to;
-        travel = null;
-      },
-      passive,
-    );
-    reel.addEventListener(
-      'touchcancel',
-      () => {
-        swipe = null;
-        if (!travel) reel.classList.remove('travelling');
-      },
-      passive,
-    );
-    reel.addEventListener(
-      'touchend',
-      (e) => {
-        if (!swipe) return;
-        const { y, x, pending } = swipe;
-        swipe = null;
-        const finger = e.changedTouches[0];
-        const delta = y - finger.clientY;
-        const moved = abs(delta) >= max(min(42, h * 0.06), abs(x - finger.clientX));
-        if (moved) stepBy(Math.sign(delta), pending);
-        else if (pending != null) {
-          const dir = Math.sign(stops[pending].top - reel.scrollTop);
-          if (dir && stops[pending - dir]) go(pending - dir, pending, true);
+        if (!swipe.vertical) {
+          if (max(dx, abs(dy)) < 6) return;
+          if (dx >= abs(dy) || drag?.turned) {
+            swipe = null;
+            return;
+          }
+          const origin = travel?.position ?? scrub?.position ?? reel.scrollTop;
+          const anchor = nearestStop(origin);
+          swipe.vertical = true;
+          swipe.follow = follower();
+          swipe.drawn = origin;
+          swipe.origin = origin;
+          swipe.anchor = anchor;
+          swipe.last = origin;
+          swipe.low = stops[max(0, anchor - 1)].top;
+          swipe.high = stops[min(stops.length - 1, anchor + 1)].top;
+          clearPointer();
+          travel = scrub = shortcut = null;
+          reel.classList.add('travelling');
         }
-        if (!travel) reel.classList.remove('travelling');
+        if (e.cancelable) e.preventDefault();
+        const position = max(swipe.low, min(swipe.high, swipe.origin + dy));
+        const ms = max(8, e.timeStamp - swipe.time);
+        swipe.velocity = mix(swipe.velocity, (position - swipe.last) / ms, min(1, ms / 45));
+        swipe.last = position;
+        swipe.time = e.timeStamp;
+        invalidate();
       },
-      passive,
+      { signal, passive: false },
     );
+    function releaseSwipe(e) {
+      const gesture = swipe;
+      swipe = null;
+      if (!gesture?.vertical) return;
+      const { anchor, last, origin } = gesture;
+      const velocity = e.type === 'touchend' && e.timeStamp - gesture.time < 96 ? gesture.velocity : 0;
+      const delta = last - origin;
+      const flick = abs(delta) > 30 && delta * velocity > 0 && abs(velocity) > 0.28;
+      const dir = Math.sign(delta);
+      let to = nearestStop(last);
+      if (flick || abs(delta) > min(120, h * 0.16)) {
+        // On reversal the original stop can still be ahead of the finger.
+        // Don't skip past it into the chapter before the one we just left.
+        const ahead = (stops[anchor].top - origin) * dir > h * 0.06;
+        if (to === anchor && !ahead && stops[anchor + dir]) to = anchor + dir;
+      }
+      // Start from the last drawn frame, even on a coalesced quick flick.
+      const position = gesture.drawn;
+      if (abs(stops[to].top - position) < 0.5) {
+        reel.scrollTop = stops[to].top;
+        interrupt();
+        invalidate();
+      } else {
+        go(anchor, to, true, { position, velocity });
+      }
+    }
+    reel.addEventListener('touchend', releaseSwipe, passive);
+    reel.addEventListener('touchcancel', releaseSwipe, passive);
     function visualScroll(now, dt) {
+      if (swipe?.vertical) {
+        // Interpolate sparse touch samples on the same clock as the canvas.
+        swipe.drawn = swipe.follow(swipe.drawn, swipe.last, dt, 54, reduced.matches);
+        reel.scrollTop = swipe.drawn;
+        return swipe.drawn;
+      }
       if (scrub) return followWheel(now, dt);
       if (!travel) return max(0, reel.scrollTop);
       const { origin, dest, duration, start, entry } = travel;
@@ -1113,7 +1149,7 @@ window.FTStoryArt = (() => {
       // Keep chapter inputs, animations and UI on the same side of the midpoint.
       const chapter = phase < 0.48 ? i : phase > 0.52 ? j : active === j ? j : i;
       if (y !== previousScroll || viewChanged) {
-        positionCopy(i, j, phase);
+        positionCopy(i, j, reduced.matches ? Math.round(phase) : phase);
         onChapter(chapter);
         previousScroll = y;
       }
@@ -1202,6 +1238,7 @@ window.FTStoryArt = (() => {
       const dpr = min(devicePixelRatio || 1, 2, max(1, sqrt(2016000 / (width * height))));
       const lastPosition = previousScroll;
       if (width !== w || height !== h) {
+        swipe = null;
         interrupt();
         previousScroll = -1;
       }
@@ -1213,6 +1250,14 @@ window.FTStoryArt = (() => {
       }
       ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       plot.resize(dpr);
+      if (w <= h) {
+        const top = header.offsetTop + header.querySelector('.story-back').offsetHeight + 12;
+        const bottom = rankingList.offsetTop - max(14, h * 0.027);
+        inputs[ranking].ledgerSlot = {
+          height: max(76, bottom - top),
+          center: (top + bottom - h) / 2 - min(w * 0.03, 12),
+        };
+      }
       const plate = window.FTPlates.plateSize(w, h);
       const board = reel.querySelector('.rank');
       board.style.setProperty('--board-w', plate.width + 'px');
@@ -1221,7 +1266,7 @@ window.FTStoryArt = (() => {
       for (const tile of gallery) {
         tile.dataset.delay = String(
           (0.12 * tile.offsetTop) / tile.parentElement.offsetHeight +
-            (0.065 * tile.offsetLeft) / tile.parentElement.offsetWidth,
+            (0.065 * tile.offsetLeft) / tile.parentElement.scrollWidth,
         );
       }
       const old = stops;
@@ -1242,6 +1287,7 @@ window.FTStoryArt = (() => {
     }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    observer.observe(rankingList);
     sections.forEach((el) => observer.observe(el));
     window.addEventListener('resize', resize, { signal });
     reduced.addEventListener('change', resize, { signal });
@@ -1251,11 +1297,12 @@ window.FTStoryArt = (() => {
     resize();
     cancelAnimationFrame(frame);
     render(performance.now());
-    function go(from, to, direct = false) {
+    function go(from, to, direct = false, release = null) {
+      swipe = null;
       scrub = null;
       shortcut = null;
       const dest = stops[to].top;
-      const origin = travel?.position ?? reel.scrollTop;
+      const origin = release?.position ?? travel?.position ?? reel.scrollTop;
       if (reduced.matches || abs(to - from) > 1) {
         interrupt();
         if (!reduced.matches) {
@@ -1306,9 +1353,10 @@ window.FTStoryArt = (() => {
         const time = direct
           ? min(duration, reach ? 1550 : 1000) * (0.2 + 0.72 * amount)
           : duration * min(1, amount);
-        const ms = max(260, time);
-        const entry = travel
-          ? Math.sign(delta) * min(max(0, Math.sign(delta) * travel.velocity), (2 * abs(delta)) / ms)
+        const ms = max(260, release ? min(time, 215 + 515 * amount) : time);
+        const previous = release ?? travel;
+        const entry = previous
+          ? Math.sign(delta) * min(max(0, Math.sign(delta) * previous.velocity), (2 * abs(delta)) / ms)
           : ((direct ? 0.32 : 0) * delta) / ms;
         reel.classList.add('travelling');
         travel = { to, origin, dest, start: performance.now(), duration: ms, entry, velocity: entry };

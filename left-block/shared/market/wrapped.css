@@ -38,9 +38,6 @@
 .ft-wrapped .privacy {
   bottom: 19px;
 }
-html:not(.shot) .ft-wrapped .form-side .lockup {
-  margin-right: 0;
-}
 .ft-wrapped .form-side .lockup {
   width: 146.109px;
   flex: none;
@@ -272,43 +269,50 @@ html.shot .ft-wrapped .demo-wallet {
 .ft-button:disabled img {
   display: none;
 }
-.ft-wrapped:not(:has([data-review])) .vnav {
-  display: none;
-}
-.ft-wrapped .vnav {
-  position: absolute;
-  border: 0;
-  border-radius: var(--ft-control-radius);
-  background: #0d0d0d;
-  backdrop-filter: none;
-  font-family: inherit;
-  font-size: 12px;
-  letter-spacing: 0;
-  right: 28px;
-  top: 24px;
-  font-weight: 450;
-}
-.ft-wrapped .vnav a {
-  border-radius: 6px;
-  min-width: 36px;
-  min-height: 32px;
-}
-@media (max-width: 900px) {
-  .ft-wrapped .vnav {
-    max-width: 208px;
+@media (max-width: 900px), (max-width: 1000px) and (max-height: 540px) {
+  /* Split the safe viewport at the centre of the gutter. Extra wallets and
+     validation messages extend the document below the fold. */
+  .ft-wrapped {
+    --field-height: clamp(44px, 6.45svh, 64px);
+    --inset-top: max(10px, env(safe-area-inset-top));
+    --inset-bottom: max(10px, env(safe-area-inset-bottom));
+    --half: calc((100svh - var(--inset-top) - var(--inset-bottom) - 8px) / 2);
   }
-  .ft-wrapped:not(:has([data-review])) .frame {
-    padding-top: 12px;
+  .ft-wrapped .frame {
+    padding: var(--inset-top) 10px var(--inset-bottom);
+  }
+  .ft-wrapped .art {
+    height: max(256px, var(--half));
   }
   .ft-wrapped .form-side {
-    padding-bottom: 32px;
+    min-height: var(--half);
+    height: auto;
+    padding-bottom: 0;
+  }
+  .ft-wrapped .form-side .lockup {
+    margin-top: clamp(6px, 1.6svh, 20px);
+    height: clamp(18px, 2.8svh, 24px);
+    width: auto;
   }
   .ft-form-scroll {
     position: static;
-    padding: 28px 0 12px;
+    flex: 1 0 auto;
+    overflow: visible;
+    padding: clamp(10px, 1.6svh, 24px) 0 0;
   }
   .ft-form {
-    width: min(440px, calc(100% - 24px));
+    width: min(440px, calc(100% - 12px));
+    padding: 0;
+  }
+  .ft-error:not(:empty) {
+    position: static;
+    margin: 6px 12px 0;
+  }
+  .ft-group + .ft-group {
+    margin-top: clamp(12px, 2.1svh, 24px);
+  }
+  .ft-label {
+    margin-bottom: clamp(6px, 1svh, 12px);
   }
   .ft-wallet-row {
     padding-right: 52px;
@@ -317,26 +321,32 @@ html.shot .ft-wrapped .demo-wallet {
     left: auto;
     right: 0;
   }
-  .ft-submit {
-    margin-top: 40px;
+  .ft-step img,
+  .ft-submit .ft-button {
+    height: var(--field-height);
   }
-  #ft-market-replay .ft-scene {
-    touch-action: pan-y;
+  .ft-submit {
+    margin-top: clamp(14px, 3svh, 36px);
+  }
+  .ft-wrapped :is(.note, .privacy) {
+    line-height: 1.18;
+    font-size: clamp(12px, 1.55svh, 14px);
+    margin-top: clamp(4px, 0.9svh, 12px);
   }
 }
 @media (max-width: 560px), (min-width: 901px) and (max-width: 1090px) {
   .ft-field :is(input, .ft-short) {
-    font-size: clamp(15px, 4.1vw, 17px);
+    font-size: clamp(16px, 4.1vw, 17px);
     padding: 0 12px;
   }
   .ft-label {
     margin-inline: 12px;
   }
-  .ft-wrapped .privacy {
-    font-size: 13px;
-  }
 }
 @media (max-width: 370px) {
+  .ft-field input::placeholder {
+    font-size: 14px;
+  }
   .ft-label {
     font-size: 12px;
     margin-inline: 4px;
@@ -345,8 +355,56 @@ html.shot .ft-wrapped .demo-wallet {
     width: 100%;
   }
   .ft-field :is(input, .ft-short) {
-    font-size: 14px;
+    font-size: 16px;
     padding: 0 8px;
+  }
+}
+@media (max-width: 1000px) and (max-height: 610px) {
+  .ft-wrapped .form-side .lockup {
+    margin-top: 4px;
+  }
+  .ft-wrapped .ft-form-scroll {
+    padding-top: 8px;
+  }
+  .ft-wrapped .ft-submit,
+  .ft-group + .ft-group {
+    margin-top: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 1000px) {
+  .ft-wrapped .frame {
+    flex-direction: row;
+    height: auto;
+    min-height: 0;
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+  .ft-wrapped .half {
+    flex: 1 1 0;
+    min-height: 0;
+    height: calc(100svh - var(--inset-top) - var(--inset-bottom));
+  }
+  .ft-wrapped .form-side {
+    overflow-y: auto;
+  }
+  .ft-wrapped .privacy {
+    position: static;
+  }
+  .ft-label {
+    font-size: clamp(11px, 1.85vw, 14px);
+    margin-inline: 4px;
+  }
+  .ft-field :is(input, .ft-short) {
+    padding: 0 10px;
+    font-size: 16px;
+  }
+  .ft-field input::placeholder {
+    font-size: min(2.38vw, 16px);
+  }
+  .art-light .title :is(h1, .yr) {
+    font-size: min(9svh, 4.6vw);
+  }
+  .art-light .title .lbl {
+    font-size: clamp(10px, 1.7vw, 14px);
   }
 }
 #ft-market-replay .ft-art .breakout .ft-delta {
@@ -368,8 +426,7 @@ html.shot .ft-wrapped .demo-wallet {
 body.show-story {
   overflow: hidden;
 }
-.show-story .frame,
-.show-story .vnav {
+.show-story .frame {
   visibility: hidden;
 }
 .wrapped-stage {
@@ -411,7 +468,7 @@ body.show-story {
   /* Blend the scroll layer itself, so the composited canvas is the backdrop. */
   mix-blend-mode: difference;
   color: #fff;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-x pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
   overscroll-behavior: contain;
@@ -420,8 +477,11 @@ body.show-story {
   overflow-x: hidden;
   scrollbar-width: none;
 }
-/* Touch and assistive scrolling settle natively. During a directed trip the
-   animation writes the actual axis and owns the final stop itself. */
+/* Keep native snapping for assistive scrolling. The story owns vertical
+   gestures, while the Highlights strip has its own native horizontal axis. */
+.story-section:not(.recap) {
+  touch-action: pinch-zoom;
+}
 .story-scroll:not(.travelling) {
   scroll-snap-type: y mandatory;
 }
@@ -597,7 +657,7 @@ body.show-story {
 .story-share:hover {
   opacity: 0.88;
 }
-@media (max-width: 410px) {
+@media (max-width: 450px) {
   .story-back span {
     display: none;
   }
@@ -814,7 +874,25 @@ body.show-story {
     padding: 0;
   }
 }
-/* Keep the 900px artboard's optical centres on the live, sticky viewport. */
+/* Touch devices can composite sticky layers a frame ahead of the chart.
+   Keep the text on the same viewport as the canvas. Section boxes remain
+   in the scroller for keyboard, resize and accessibility navigation. */
+@media (any-pointer: coarse) {
+  .story-section:not(:last-child) {
+    height: 100%;
+  }
+  .story-section .story-rail {
+    position: fixed;
+    inset: 0;
+    height: auto;
+    width: auto;
+  }
+  .story-surface {
+    position: relative;
+    height: 100%;
+  }
+}
+
 .story-content {
   display: flex;
   flex-direction: column;
@@ -1201,9 +1279,9 @@ h2 + .story-sub,
 .venue-list button[aria-pressed='true'] span {
   opacity: 1;
 }
-@media (orientation: portrait) {
+@media (orientation: portrait), (max-height: 540px) {
   .story-section.venues .story-content {
-    width: min(52vw, 47dvh);
+    width: min(48vw, 39dvh, (100dvh - 224px) * 0.5);
   }
   .venues h2 {
     font-size: min(5.2vw, 4dvh);
@@ -1220,9 +1298,9 @@ h2 + .story-sub,
     grid-template-columns: 1.4fr 0.6fr 1fr;
     align-items: center;
     justify-items: start;
-    padding: min(2.4vw, 1.62dvh) 0;
+    padding: min(2vw, 1.5dvh) 0;
     gap: 0;
-    font-size: min(6.5cqw, 2.1dvh);
+    font-size: min(6.9cqw, 2.1dvh);
   }
   .venue-list button + button {
     border-left: 0;
@@ -1233,6 +1311,25 @@ h2 + .story-sub,
   }
   .venue-list small {
     font-size: 1.2em;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .story-section.venues[data-view='ring'] .story-content {
+    width: 40vw;
+    justify-self: start;
+    margin-left: 7vw;
+    align-items: start;
+  }
+  .venues[data-view='ring'] h2 {
+    font-size: min(4vw, 6.8dvh);
+  }
+  .venues[data-view='ring'] .story-sub {
+    font-size: min(2.4vw, 4dvh);
+    margin-top: 6px;
+  }
+  .venue-list button {
+    font-size: min(6.8cqw, 4.5dvh);
+    padding-block: 3dvh;
   }
 }
 .token .story-big {
@@ -1503,7 +1600,9 @@ h2 + .story-sub,
   }
   .ranking .story-content {
     align-self: end;
-    margin-bottom: max(12dvh, 85px);
+    margin-bottom: max(10.5dvh, 76px, env(safe-area-inset-bottom) + 54px);
+    margin-inline: auto;
+    justify-self: center;
   }
   .trade-list {
     background: rgb(12 12 12 / 75%);
@@ -1541,12 +1640,6 @@ h2 + .story-sub,
 }
 /* On portrait screens the five bands occupy the upper part of the view. */
 @media (orientation: portrait) {
-  .ranking .story-content {
-    margin-bottom: max(10.5dvh, 76px);
-    align-self: end;
-    margin-inline: auto;
-    justify-self: center;
-  }
   .ranking .trade-list {
     margin-top: 14px;
   }
@@ -1555,6 +1648,18 @@ h2 + .story-sub,
   }
   .ranking .trade-info {
     margin-top: 12px;
+  }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .ranking .trade-list button {
+    height: 6.2dvh;
+  }
+  .ranking .trade-list,
+  .ranking .trade-info {
+    margin-top: 9px;
+  }
+  .ranking .story-content {
+    margin-bottom: max(70px, env(safe-area-inset-bottom) + 52px);
   }
 }
 @media (max-height: 550px) {
@@ -1985,111 +2090,68 @@ h2 + .story-sub,
     --final-height: 48px;
   }
 }
-@media (max-width: 930px) and (orientation: portrait) {
+@media (max-width: 930px) and (orientation: portrait),
+  (orientation: landscape) and (max-height: 530px),
+  (orientation: landscape) and (max-width: 760px) {
+  /* Retain the desktop spans. A little of the next column stays in view
+     and the two controls sit outside the horizontal scroll area. */
   .recap .story-content {
-    width: min(100% - 24px, 536px);
-    --inside: clamp(8px, 2.6vw, 13px);
-    --tile-gap: 6px;
+    width: 100%;
+    --inside: clamp(12px, 3.6vw, 16px);
   }
   .highlights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(6, minmax(0, 1fr));
-    height: min(820px, 100dvh - 228px);
-    grid-template-areas:
-      'winner style'
-      'return ranking'
-      'token volume'
-      'venues crates'
-      'rhythm rhythm'
-      'leverage rank';
+    --track: clamp(126px, 36vw, 195px);
+    grid-template-columns: repeat(6, var(--track));
+    height: min(100dvh - 2 * max(92px, var(--edge) + 76px), 166vw, 680px);
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+    touch-action: pan-x pinch-zoom;
+  }
+  .highlights::-webkit-scrollbar {
+    display: none;
   }
   .story-bottom .story-share {
     --final-height: 52px;
   }
-  .highlights .highlight[data-chapter] .highlight-value {
-    font-size: min(26px, 10cqw, 22cqh);
-  }
   .highlight-label,
   .highlight-pair {
-    font-size: min(13px, 6.7cqw, 15cqh);
+    font-size: min(15px, 9.5cqw, 13cqh);
   }
-  .highlights .highlight[data-chapter='venues'] .highlight-art {
-    left: 91%;
-    width: min(85cqw, 175cqh);
+  .highlight[data-chapter='winner'] .highlight-value {
+    font-size: min(56px, 16cqw, 25cqh);
   }
-  .highlights .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
-    left: 81%;
-    top: 70%;
-    width: min(73cqw, 159cqh);
+  .highlight[data-chapter='style'] .highlight-value {
+    font-size: min(50px, 14cqw, 24cqh);
   }
-  .highlights .highlight[data-chapter='ranking'] .highlight-value {
-    font-size: min(24px, 9.45cqw, 22cqh);
+  .highlight[data-chapter='venues'] .highlight-art {
+    left: 89%;
   }
-  .highlights .highlight[data-chapter='leverage'] .highlight-value {
-    font-size: min(46px, 25cqw, 42cqh);
+  .highlight[data-chapter='venues'] .highlight-art[data-view='bubbles'] {
+    left: 85%;
   }
-  .highlights .highlight[data-chapter='rank'] .highlight-value {
-    font-size: min(32px, 19cqw, 32cqh);
-  }
-  .highlight[data-chapter='winner'] .highlight-art {
-    height: 85%;
-    top: 39%;
-  }
-  .highlight:is([data-chapter='token'], [data-chapter='style'], [data-chapter='crates']) .highlight-art {
-    left: 76%;
-    width: min(69cqw, 128cqh);
-    top: 50%;
-    mask-image: linear-gradient(90deg, transparent 5%, #000 53%);
-  }
+  .highlight[data-chapter='crates'] .highlight-art,
   .highlight[data-chapter='token'] .highlight-art {
-    mask-image:
-      linear-gradient(90deg, transparent 8%, #000 48%),
-      linear-gradient(to bottom, transparent 8%, #000 32%, #000 70%, transparent 95%);
-    mask-composite: intersect;
-  }
-  .highlight[data-chapter='style'] .highlight-art {
-    width: min(74cqw, 116cqh);
-    top: 54%;
+    width: min(139cqw, 88cqh);
   }
 }
 @media (orientation: landscape) and (max-height: 530px), (orientation: landscape) and (max-width: 760px) {
   .recap .story-content {
-    --tile-gap: 5px;
-    --inside: 6px;
-    width: calc(100% - 24px);
+    --inside: clamp(9px, 3dvh, 16px);
   }
+  /* Unfold the lower half of the grid to the right on short screens. */
   .highlights {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    --track: clamp(126px, 18vw, 180px);
+    height: calc(100dvh - 2 * max(63px, env(safe-area-inset-bottom) + 50px));
+    grid-template-columns: repeat(12, var(--track));
     grid-template-rows: repeat(2, minmax(0, 1fr));
-    grid-template-areas: 'winner return ranking style venues venues' 'token volume rhythm crates leverage rank';
-    height: calc(100dvh - 160px);
-  }
-  .highlights .highlight:is([data-chapter='rhythm'], [data-chapter='winner']) .highlight-pair {
-    font-size: min(12px, 6.63cqw);
-  }
-  .highlights .highlight[data-chapter='token'] .highlight-art {
-    width: min(82cqw, 99cqh);
-    left: 67%;
-    top: 46%;
-    mask-image:
-      linear-gradient(90deg, transparent 2%, #000 44%),
-      linear-gradient(to bottom, transparent 7%, #000 31%, #000 65%, transparent 91%);
-    mask-composite: intersect;
-  }
-  .highlights .highlight[data-chapter='token'] .highlight-value {
-    font-size: min(24px, 17cqw, 22cqh);
-  }
-  .highlights .highlight[data-chapter='style'] .highlight-art {
-    top: 57%;
-    left: 62%;
-    width: min(100cqw, 103cqh);
-  }
-  .highlights .highlight[data-chapter='crates'] .highlight-art {
-    top: 41%;
-    width: min(98cqw, 94cqh);
-  }
-  .highlights .highlight[data-chapter='crates'] .highlight-value {
-    font-size: min(21px, 14cqw, 17cqh);
+    grid-template-areas:
+      'winner winner return return style style token volume volume venues venues crates'
+      'winner winner ranking ranking style style token rhythm rhythm leverage rank crates';
+    padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
   }
   .story-bottom .story-share {
     --final-height: 38px;

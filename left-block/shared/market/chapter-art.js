@@ -175,14 +175,18 @@ window.FTPlates = (() => {
   function ledger(c, w, h, book, input, time, age, lanes, hitAreas, print = false, flight = null) {
     const thin = w <= h,
       { turn, hit, age: clickAge } = input;
-    const span = print
-      ? h * 0.68
+    // Match the camera to the actual space above the list, including the
+    // navigation safe area. All five bands use the same projection on entry,
+    // while inspecting a trade, and as we fly into the best return.
+    const slot = thin && !print && input.ledgerSlot;
+    const span = print ? h * 0.68 : thin ? min(w * 0.905, h * 0.55) : min(w * 0.41, h * 0.876);
+    const H = print
+      ? h * 0.51
       : thin
-        ? min(w * 0.814, h * (h < 716 ? 0.415 : 0.52))
-        : min(w * 0.41, h * 0.876);
-    const H = print ? h * 0.51 : thin ? h * (h < 716 ? 0.188 : 0.224) : min(h * 0.573, span * 0.889);
+        ? min(span * 0.64, (slot?.height ?? h * 0.32) * 0.71)
+        : min(h * 0.573, span * 0.889);
     const cx = print || thin ? 0 : w * 0.242,
-      cy = print ? 0 : thin ? -(h < 716 ? 0.28 : 0.226) * h : 0;
+      cy = print ? 0 : thin ? (slot?.center ?? -0.25 * h) : 0;
     const push = flight?.push || 0,
       focus = flight?.focus || 0;
     const zoom = 1 + push * (thin ? 0.34 : 0.66);
@@ -373,6 +377,9 @@ window.FTPlates = (() => {
           const fs = thin ? min(14, max(11, w * 0.031)) : min(19, max(14, span * 0.028));
           // Track the gap between the actual projected traces, including
           // their tilt. Read the full hit map only after the last band draws.
+          // In a short band, the table already names the pair. Only cover
+          // neighbouring traces if the trader explicitly inspects a candle.
+          if (thin && !near && band < 34) return;
           label = () => {
             const x = mark[0] + (mark[0] > cx ? -1 : 1) * span * 0.112;
             const below = mark[1] - band * 0.6 < -h * 0.5 + max(66, h * 0.093);

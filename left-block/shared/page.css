@@ -23,8 +23,6 @@ button, input { font: inherit; color: inherit; }
 /* ---------- left block ---------- */
 .art { background: var(--ft-surface); user-select: none; -webkit-user-select: none; touch-action: none; }
 .art canvas, .art .gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.art .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; pointer-events: none;
-  background: linear-gradient(180deg, rgba(13,13,13,0) 0%, rgba(13,13,13,.82) 62%, #0d0d0d 100%); }
 .title { position: absolute; left: 20px; right: 20px; bottom: 20px; pointer-events: none; }
 .title h1 { font-weight: 450; font-size: 80px; line-height: .9; letter-spacing: -1.6px; white-space: nowrap; }
 .title .row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 12px; }
@@ -35,55 +33,12 @@ button, input { font: inherit; color: inherit; }
 /* ---------- right block ---------- */
 .form-side { display: flex; flex-direction: column; align-items: center; }
 .form-side .lockup { margin-top: 20px; height: 24px; width: auto; display: block; }
-.form-wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; width: 440px; max-width: calc(100% - 40px); padding-bottom: 40px; }
-.grp + .grp { margin-top: 32px; }
-.lab { display: flex; gap: 4px; align-items: center; padding: 0 20px; margin-bottom: 16px; font-size: 14px; line-height: 1; letter-spacing: -.14px; color: var(--ft-secondary); }
-.lab .opt { opacity: .6; }
-.lab img { width: 14px; height: 14px; display: block; }
-.fld-row { position: relative; }
-.fld { display: flex; align-items: center; height: 68px; border-radius: var(--ft-control-radius); background: var(--ft-surface); padding: 0 20px; transition: box-shadow .2s; }
-.fld:focus-within { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
-.fld.err { box-shadow: inset 0 0 0 1px rgba(194,112,112,.6); }
-.fld input { width: 100%; background: none; border: 0; outline: 0; font-weight: 450; font-size: 20px; letter-spacing: -.2px; color: var(--ft-primary); }
-.fld input::placeholder { color: var(--ft-secondary); opacity: 1; }
-.plus { position: absolute; left: calc(100% + 4px); top: 0; width: 48px; height: 68px; border: 0; background: none; padding: 0; cursor: pointer; border-radius: var(--ft-control-radius); }
-.plus img { display: block; width: 48px; height: 68px; }
-.plus:hover { filter: brightness(1.6); }
-.msg { display: none; padding: 10px 20px 0; font-size: 13px; color: #c27070; }
-.msg.show { display: block; }
-.chips { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
-.chips:empty { display: none; }
-.chip { display: flex; align-items: center; justify-content: space-between; height: 44px; border-radius: var(--ft-control-radius); background: var(--ft-surface); padding: 0 8px 0 20px;
-  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 13px; color: #d8d8d8; }
-.chip button { border: 0; background: none; color: var(--ft-secondary); width: 32px; height: 32px; cursor: pointer; font-size: 16px; }
-.cta-grp { margin-top: 64px; }
 .cta { width: 100%; height: 64px; border: 0; border-radius: var(--ft-control-radius); background: var(--ft-surface); color: var(--ft-disabled); font-weight: 450; font-size: 16px; line-height: 1.25; cursor: not-allowed; transition: background .25s, color .25s; }
-.cta.ready { background: var(--ft-primary); color: #000; cursor: pointer; }
 .note { margin-top: 12px; text-align: center; font-family: var(--sf); font-size: 14px; color: var(--ft-secondary); opacity: .6; }
 .privacy { position: absolute; bottom: 32px; left: 0; right: 0; text-align: center; font-family: var(--sf); font-size: 14px; color: var(--ft-secondary); opacity: .6; }
 
-/* ---------- review chrome (not part of the design) ---------- */
-.vnav { position: fixed; z-index: 100; right: 24px; top: 22px; display: flex; gap: 2px; padding: 4px;
-  background: rgba(24,24,24,.88); border: 1px solid #2c2c2c; backdrop-filter: blur(8px);
-  font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
-.vnav a { display:grid; place-items:center; min-width:26px; min-height:28px; color:#aaa; text-decoration:none; white-space:nowrap; }
-.vnav a:hover { color: #fff; }
-.vnav a.on { background: #fff; color: #000; }
-html.shot .vnav { display: none; }
-
-/* Fit the review links beside the lockup without covering the artwork. */
-.vnav a:last-child {min-width:30px;}
 @media (min-width:901px) and (max-width:1450px) {
   .title h1, .title .yr {font-size:min(80px, calc(6.35vw - 8px)); letter-spacing:-.02em;}
-  .form-wrap {max-width:calc(100% - 112px);}
-}
-@media (min-width:901px) and (max-width:1816px) {
-  html:not(.shot) .form-side .lockup {margin-right:clamp(0px, calc(908px - 50vw), 432px);}
-}
-@media (min-width:901px) and (max-width:1160px) {
-  .vnav {gap:0; right:16px;}
-  .vnav a {min-width:23px;}
-  html:not(.shot) .form-side .lockup {margin-right: clamp(0px, calc(776px - 50vw), 330px);}
 }
 @media (min-width:901px) and (max-height:639px) {body{overflow-y:auto;}}
 
@@ -91,21 +46,11 @@ html.shot .vnav { display: none; }
   body { overflow: auto; }
   .frame { flex-direction: column; height: auto; min-height: 0; }
   .half { flex: none; }
-  .art { height: 78svh; min-height: 520px; }
   .title h1, .title .yr { font-size: min(80px, calc(12vw - 11px)); letter-spacing: -.02em; }
   .title .lbl br { display: none; }
   .title .lbl { max-width: 52%; text-align: right; }
   .title .row { flex-direction: row; }
   .title .lbl { font-size: 14px; }
-  .form-side { padding-bottom: 80px; }
-  .form-wrap { padding: 48px 0 24px; }
-  .fld-row { display: flex; gap: 4px; align-items: flex-start; }
-  .fld-row .fld { flex: 1; min-width: 0; }
-  .fld input { font-size: 17px; }
-  .plus { position: static; flex: none; }
   .privacy { position: static; margin-top: 8px; }
-  html:not(.shot) .frame {padding-top:60px;}
-  .vnav {position:absolute; top:8px; right:12px; left:12px; max-width:420px; margin:auto; padding:2px;}
-  .vnav a {flex:1; min-width:0; min-height:36px;}
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .001ms !important; } }

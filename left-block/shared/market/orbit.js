@@ -75,8 +75,6 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     for (let i = 0; i < grid.length; i++) grid[i] = mix(oldGrid[i], ticks[i], ease(progress));
     if (progress >= 1) change = null;
   }
-  // Both shots use the same lens and date basis. V9 maps price to height;
-  // V10 maps price to radius and advances one pitch every 136 days.
   function autoPose(day, time) {
     if (ring) {
       // Only yaw follows the trade and pointer.
@@ -91,6 +89,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       ),
     );
   }
+  const mobile = matchMedia('(max-width: 900px), (max-width: 1000px) and (max-height: 540px)');
   const pitch = 1.18,
     dist = ring ? 3.7 : 6.9;
   function lens(w, h) {
@@ -186,7 +185,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         return (normal * focal * (lo + hi)) / 2;
       };
       originX = w / 2 - rimCenter(0);
-      originY = h / 2 + rimCenter(1);
+      const clearance = paper && mobile.matches ? Math.max(0, titleInset - 34) : 0;
+      originY = (h - clearance * normal) / 2 + rimCenter(1);
     }
     const flatWidth = w - (small ? 62 : 76),
       flatLeft = small ? 14 : 24;
@@ -552,7 +552,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         ? strip[Math.round((from + to) / 2)].point(1.25, 0, -0.74)
         : at(head - Math.min(8, (head - from) * 0.5), 0.72);
       const summaryHalf = clamp(94, w * 0.2, 148);
-      const safeTop = ring ? 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal : small ? 105 : 119;
+      const safeTop =
+        paper && h < 430
+          ? Math.min(104, h * 0.295)
+          : ring
+            ? 104 + 52 * clamp(0, 1, (zoom - 1) / 0.38) * normal
+            : small
+              ? 105
+              : 119;
       // On the helix the centre of the entire range can be several turns
       // offscreen. Follow the inner edge near the active candle instead.
       const sx = ring ? center.x : mix(live.x, center.x, 0.65);

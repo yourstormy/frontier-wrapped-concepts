@@ -1,54 +1,16 @@
-// Solana market ring. The time ruler and both projections share one UTC range.
+// Solana market ring. Both projections share one UTC range.
 (() => {
   'use strict';
-  let root = document.getElementById('ft-market-replay');
-  const ui = window.FTPage.mount({ key: root.dataset.variant, wrapped: true });
-  ui.canvas.replaceWith(root);
-  let stop = mountMarketReplay(root, ui.art);
-  // Swap just the chart. The review URL, wallet fields and scroll position survive.
-  ui.nav.addEventListener('click', (event) => {
-    const link = event.target.closest('a[data-variant]');
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
-    event.preventDefault();
-    if (link.dataset.variant === root.dataset.variant) return;
-    stop();
-    const next = root.cloneNode(false);
-    next.dataset.variant = link.dataset.variant;
-    root.replaceWith(next);
-    root = next;
-    for (const item of ui.nav.querySelectorAll('a')) {
-      item.classList.toggle('on', item === link);
-      if (item === link) item.setAttribute('aria-current', 'page');
-      else item.removeAttribute('aria-current');
-    }
-    if (!root.hasAttribute('data-review') && location.protocol !== 'file:') {
-      history.replaceState(null, '', link.href);
-      document.title = link.textContent + ' ' + link.title + ' — Frontier Wrapped 2026';
-    }
-    stop = mountMarketReplay(root, ui.art);
-  });
+  const root = document.getElementById('ft-market-replay');
+  mountMarketReplay(root, window.FTPage.mount(root));
 })();
 
 function mountMarketReplay(root, panel) {
   'use strict';
   const $ = (s) => root.querySelector(s);
-  const key = root.dataset.variant;
-  const light = key === 'v11-market-ring';
-  const homeZoom = light ? 1.075 : 1.135;
-  root.dataset.appearance = light ? 'light' : 'dark';
+  const homeZoom = 1.075;
+  root.dataset.appearance = 'light';
   root.dataset.geometry = 'ring';
-  panel.classList.toggle('art-light', light);
-  document.body.classList.toggle('market-light', light);
-  const rulerMarkup = light
-    ? ''
-    : `<div class="ft-picker">
-        <div class="ft-range">
-          <canvas role="img" aria-label="Selected days from January 1 to December 13, 2026"></canvas>
-          <input type="range" aria-label="Entry day" min="0" max="346" value="223" />
-          <input type="range" aria-label="Exit day" min="0" max="346" value="264" />
-        </div>
-      </div>`;
   root.innerHTML = `
     <div class="ft-art">
       <div class="ft-readout"></div>
@@ -69,13 +31,10 @@ function mountMarketReplay(root, panel) {
       </div>
       <div class="ft-move"><span class="ft-delta"></span><span class="ft-period"></span></div>
     </div>
-    ${rulerMarkup}
     <span class="ft-sr" role="status" aria-live="polite"></span>`;
-  const title = light ? panel.querySelector('.title') : null;
+  const title = panel.querySelector('.title');
   const art = $('.ft-art'),
     scene = $('.ft-scene'),
-    meter = $('.ft-range'),
-    ruler = $('.ft-range canvas'),
     button = $('.ft-unroll'),
     move = $('.ft-move'),
     delta = $('.ft-delta'),
@@ -83,8 +42,7 @@ function mountMarketReplay(root, panel) {
     style = getComputedStyle(root),
     typeface = style.getPropertyValue('--data-font').trim(),
     background = style.getPropertyValue('--ink').trim();
-  const [entry, exit] = root.querySelectorAll('input'),
-    [labelA, labelB] = root.querySelectorAll('.ft-price');
+  const [labelA, labelB] = root.querySelectorAll('.ft-price');
   const { moments, market, formatPrice } = window.FTHighlights;
   const n = market('SOL').candles.length,
     end = n - 1,
@@ -99,8 +57,7 @@ function mountMarketReplay(root, panel) {
   });
   const date = (i) => fmt.format(start + i * DAY).replace('Sept', 'Sep'),
     clamp = (a, b, v) => Math.min(b, Math.max(a, v));
-  const settings = { accent: '#bbff3d' },
-    reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const canPlay = () => !reduced.matches && !window.FTPage.isShot;
   const initial = canPlay();
   let episode = 0,
@@ -133,11 +90,7 @@ function mountMarketReplay(root, panel) {
   let w,
     h,
     ctx,
-    rctx,
-    rw,
-    rh,
-    titleInset = 0,
-    handles = [];
+    titleInset = 0;
   const datePositions = [];
   const pointers = new Map();
   const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
@@ -146,7 +99,7 @@ function mountMarketReplay(root, panel) {
   const priceAt = (i) => formatPrice(data[i][3], selection.symbol);
   const volumes = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const months = days.map((day) => (day.getUTCDate() === 1 ? monthFormat.format(day) : ''));
-  const orbit = window.createMarketOrbit(selection, dates, months, typeface, true, light ? background : null);
+  const orbit = window.createMarketOrbit(selection, dates, months, typeface, true, background);
   const picker = window.FTHighlights.mount(root, dates, chooseMoment);
   const detail = $('.ft-detail');
   function changeSeries(index) {
@@ -216,61 +169,8 @@ function mountMarketReplay(root, panel) {
   function resize() {
     if (!scene.clientWidth || !scene.clientHeight) return;
     [ctx, w, h] = setup(scene);
-    if (ruler) [rctx, rw, rh] = setup(ruler);
-    if (title) {
-      titleInset = Math.ceil(scene.getBoundingClientRect().bottom - title.getBoundingClientRect().top);
-    }
-    if (w > 0 && (!ruler || rw > 0)) render();
-  }
-  const line = (c, x, y, X, Y, col, width = 1) => {
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(X, Y);
-    c.lineWidth = width;
-    c.strokeStyle = col;
-    c.stroke();
-  };
-  function track(from, to, head) {
-    const c = rctx,
-      x = handlesAt;
-    c.clearRect(0, 0, rw, rh);
-    handles = [x(from), x(to)];
-    const [x1, x2] = handles,
-      mid = rh * 0.5;
-    c.fillStyle = settings.accent;
-    c.globalAlpha = 0.14;
-    c.fillRect(x1, mid - 12, x(head) - x1, 24);
-    c.globalAlpha = 1;
-    const step = rw > 480 ? 2 : 4;
-    for (let i = 0; i <= end; i += step) {
-      const m = days[i],
-        isMonth = m.getUTCDate() <= step,
-        hh = isMonth ? 10 : i % (step * 4) ? 3 : 6;
-      line(
-        c,
-        x(i),
-        mid - hh,
-        x(i),
-        mid + hh,
-        i >= from && i <= to ? (i <= head ? settings.accent : '#718847') : isMonth ? '#bbb' : '#5b5b5b',
-        isMonth ? 1.3 : 1,
-      );
-    }
-    if (head < to) {
-      line(c, x(head), mid - 15, x(head), mid + 15, '#fff', 1.8);
-    }
-    if (over >= 0) line(c, x(over), mid - 11, x(over), mid + 11, '#eee', 1);
-    for (const [k, xx] of handles.entries()) {
-      c.fillStyle = settings.accent;
-      c.fillRect(xx - 3, mid - 13, 6, 26);
-      c.fillStyle = '#0d0d0d';
-      c.fillRect(xx - 0.55, mid - 6, 1.1, 12);
-      if (document.activeElement === [entry, exit][k]) {
-        c.strokeStyle = 'white';
-        c.lineWidth = 1;
-        c.strokeRect(xx - 6, mid - 16, 12, 32);
-      }
-    }
+    titleInset = Math.ceil(scene.getBoundingClientRect().bottom - title.getBoundingClientRect().top);
+    if (w > 0) render();
   }
   function render() {
     if (!w || !h) return;
@@ -314,7 +214,7 @@ function mountMarketReplay(root, panel) {
     [labelA, labelB, move].forEach((node, i) => {
       const { x, y } = labels[i];
       const opacity = fade * (i ? reveal : 1);
-      if (light && i < 2) {
+      if (i < 2) {
         const inactive = (opacity < 0.25 || selecting) && document.activeElement !== node;
         if (node.inert !== inactive) node.inert = inactive;
         if (!editing) datePositions[i] = labels[i];
@@ -322,7 +222,6 @@ function mountMarketReplay(root, panel) {
       node.style.opacity = String(opacity);
       node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
     });
-    if (rctx) track(from, to, head);
     show(delta, closeChange(from, day));
     const standout = data[day][3] >= data[from][3] * 3;
     move.classList.toggle('breakout', standout);
@@ -334,22 +233,20 @@ function mountMarketReplay(root, panel) {
     }
     price(labelA, 'Start', from);
     price(labelB, head < to ? 'Close' : 'End', day);
-    if (light) {
-      for (const [el, value, min, max] of [
-        [labelA, from, 0, Math.max(0, to - 1)],
-        [labelB, day, Math.min(from + 1, day), end],
-      ]) {
-        const text = dates[value] + ' ' + priceAt(value);
-        if (
-          el.getAttribute('aria-valuetext') !== text ||
-          el.getAttribute('aria-valuemax') !== String(max) ||
-          el.getAttribute('aria-valuemin') !== String(min)
-        ) {
-          el.setAttribute('aria-valuemin', String(min));
-          el.setAttribute('aria-valuemax', String(max));
-          el.setAttribute('aria-valuenow', String(value));
-          el.setAttribute('aria-valuetext', text);
-        }
+    for (const [el, value, min, max] of [
+      [labelA, from, 0, Math.max(0, to - 1)],
+      [labelB, day, Math.min(from + 1, day), end],
+    ]) {
+      const text = dates[value] + ' ' + priceAt(value);
+      if (
+        el.getAttribute('aria-valuetext') !== text ||
+        el.getAttribute('aria-valuemax') !== String(max) ||
+        el.getAttribute('aria-valuemin') !== String(min)
+      ) {
+        el.setAttribute('aria-valuemin', String(min));
+        el.setAttribute('aria-valuemax', String(max));
+        el.setAttribute('aria-valuenow', String(value));
+        el.setAttribute('aria-valuetext', text);
       }
     }
     const hideDetail = !inspect;
@@ -375,17 +272,6 @@ function mountMarketReplay(root, panel) {
   }
   function sync() {
     picker.update(episode, custom);
-    if (entry && exit) {
-      entry.max = b - 1;
-      exit.min = a + 1;
-      for (const [el, i] of [
-        [entry, a],
-        [exit, b],
-      ]) {
-        el.value = i;
-        el.setAttribute('aria-valuetext', dates[i] + ' ' + priceAt(i));
-      }
-    }
     show(button.querySelector('span'), unwrapped ? 'Rewrap' : 'Unwrap');
     button.setAttribute('aria-pressed', String(unwrapped));
     button.setAttribute('aria-label', unwrapped ? 'Rewrap the year into a ring' : 'Unwrap into a flat chart');
@@ -567,14 +453,6 @@ function mountMarketReplay(root, panel) {
     const left = clamp(0, end - len, Math.round(mid - len / 2));
     manual(left, left + len);
   }
-  function setPoint(k, value) {
-    const t = Math.round(value);
-    if (k === 0) manual(clamp(0, b - 1, t), b);
-    else manual(a, clamp(a + 1, end, t));
-  }
-  function handlesAt(i) {
-    return 10 + ((rw - 20) * i) / end;
-  }
   function position(e, node = scene) {
     const rect = node.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -738,118 +616,85 @@ function mountMarketReplay(root, panel) {
   });
   // On the full-frame layouts the two price labels double as range handles.
   // Keep them under the pointer as the selected candles move behind them.
-  if (light)
-    [labelA, labelB].forEach((node, k) => {
-      node.tabIndex = 0;
-      node.setAttribute('role', 'slider');
-      node.setAttribute('aria-label', k ? 'End date' : 'Start date');
-      // Editing the start preserves the full end date. Editing the moving
-      // close scrubs from the day displayed under the user's pointer.
-      const currentEnd = () => (k ? Math.max(a + 1, Math.floor(cursor)) : b);
-      node.addEventListener('pointerenter', (e) => {
-        overDate = e.pointerType !== 'touch';
-      });
-      node.addEventListener('pointerleave', () => {
-        overDate = false;
-      });
-      node.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 || !e.isPrimary || rangeDrag || drag || anchor >= 0) return;
-        node.setPointerCapture(e.pointerId);
-        anchor = over = -1;
-        hover = null;
-        vx = 0;
-        const box = node.getBoundingClientRect();
-        const value = k ? currentEnd() : a;
-        rangeDrag = {
-          id: e.pointerId,
-          x: e.clientX,
-          node,
-          value,
-          left: a,
-          right: currentEnd(),
-          labels: datePositions.slice(),
-          step: e.clientX < box.left + 24 ? -1 : e.clientX > box.right - 24 ? 1 : 0,
-        };
-        node.classList.add('sliding');
-        refresh();
-      });
-      node.addEventListener('pointermove', (e) => {
-        const d = rangeDrag;
-        if (d?.id !== e.pointerId || d.node !== node) return;
-        const delta = Math.round((e.clientX - d.x) / (w < 475 ? 4 : 6));
-        if (delta) d.moved = true;
-        if (k) d.right = clamp(d.left + 1, end, d.value + delta);
-        else d.left = clamp(0, d.right - 1, d.value + delta);
-        refresh();
-      });
-      function finishDate(e) {
-        const d = rangeDrag;
-        if (d?.id !== e.pointerId || d.node !== node) return;
-        rangeDrag = null;
-        node.classList.remove('sliding');
-        if (e.type === 'pointerup' && (d.moved || d.step)) {
-          if (!d.moved) {
-            if (k) d.right = clamp(d.left + 1, end, d.value + d.step);
-            else d.left = clamp(0, d.right - 1, d.value + d.step);
-          }
-          manual(d.left, d.right);
-          announce();
-        }
-        refresh();
-      }
-      for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
-        node.addEventListener(event, finishDate);
-      node.addEventListener('keydown', (e) => {
-        const step = {
-          ArrowLeft: -1,
-          ArrowDown: -1,
-          ArrowRight: 1,
-          ArrowUp: 1,
-          PageDown: -7,
-          PageUp: 7,
-          Home: -end,
-          End: end,
-        }[e.key];
-        if (step == null || rangeDrag) return;
-        e.preventDefault();
-        const right = currentEnd();
-        if (k) manual(a, clamp(a + 1, end, right + step));
-        else manual(clamp(0, right - 1, a + step), right);
-        announce();
-      });
+  [labelA, labelB].forEach((node, k) => {
+    node.tabIndex = 0;
+    node.setAttribute('role', 'slider');
+    node.setAttribute('aria-label', k ? 'End date' : 'Start date');
+    // Editing the start preserves the full end date. Editing the moving
+    // close scrubs from the day displayed under the user's pointer.
+    const currentEnd = () => (k ? Math.max(a + 1, Math.floor(cursor)) : b);
+    node.addEventListener('pointerenter', (e) => {
+      overDate = e.pointerType !== 'touch';
     });
-  if (meter) {
-    meter.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !e.isPrimary) return;
-      const { x } = position(e, meter),
-        dist = handles.map((xx) => Math.abs(xx - x)),
-        k = dist[0] < dist[1] ? 0 : 1;
-      meter.setPointerCapture(e.pointerId);
-      const mode = dist[k] < 14 ? k : -1;
-      if (mode === -1 && (x < handles[0] || x > handles[1])) moveTo(((x - 10) * end) / (rw - 20));
-      rangeDrag = { id: e.pointerId, x, a, b, mode };
+    node.addEventListener('pointerleave', () => {
+      overDate = false;
+    });
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !e.isPrimary || rangeDrag || drag || anchor >= 0) return;
+      node.setPointerCapture(e.pointerId);
+      anchor = over = -1;
+      hover = null;
+      vx = 0;
+      const box = node.getBoundingClientRect();
+      const value = k ? currentEnd() : a;
+      rangeDrag = {
+        id: e.pointerId,
+        x: e.clientX,
+        node,
+        value,
+        left: a,
+        right: currentEnd(),
+        labels: datePositions.slice(),
+        step: e.clientX < box.left + 24 ? -1 : e.clientX > box.right - 24 ? 1 : 0,
+      };
+      node.classList.add('sliding');
       refresh();
     });
-    meter.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== rangeDrag?.id) return;
-      const d = rangeDrag,
-        by = ((position(e, meter).x - d.x) * end) / (rw - 20);
-      if (d.mode < 0) moveTo((d.a + d.b) / 2 + by, d.b - d.a);
-      else setPoint(d.mode, (d.mode ? d.b : d.a) + by);
+    node.addEventListener('pointermove', (e) => {
+      const d = rangeDrag;
+      if (d?.id !== e.pointerId || d.node !== node) return;
+      const delta = Math.round((e.clientX - d.x) / (w < 475 ? 4 : 6));
+      if (delta) d.moved = true;
+      if (k) d.right = clamp(d.left + 1, end, d.value + delta);
+      else d.left = clamp(0, d.right - 1, d.value + delta);
+      refresh();
     });
-    function finishRange(e) {
-      if (rangeDrag?.id !== e.pointerId) return;
+    function finishDate(e) {
+      const d = rangeDrag;
+      if (d?.id !== e.pointerId || d.node !== node) return;
       rangeDrag = null;
-      announce();
+      node.classList.remove('sliding');
+      if (e.type === 'pointerup' && (d.moved || d.step)) {
+        if (!d.moved) {
+          if (k) d.right = clamp(d.left + 1, end, d.value + d.step);
+          else d.left = clamp(0, d.right - 1, d.value + d.step);
+        }
+        manual(d.left, d.right);
+        announce();
+      }
       refresh();
     }
-    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      meter.addEventListener(name, finishRange);
-    [entry, exit].forEach((input, k) => {
-      input.addEventListener('input', () => setPoint(k, Number(input.value)));
-      input.addEventListener('change', announce);
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      node.addEventListener(event, finishDate);
+    node.addEventListener('keydown', (e) => {
+      const step = {
+        ArrowLeft: -1,
+        ArrowDown: -1,
+        ArrowRight: 1,
+        ArrowUp: 1,
+        PageDown: -7,
+        PageUp: 7,
+        Home: -end,
+        End: end,
+      }[e.key];
+      if (step == null || rangeDrag) return;
+      e.preventDefault();
+      const right = currentEnd();
+      if (k) manual(a, clamp(a + 1, end, right + step));
+      else manual(clamp(0, right - 1, a + step), right);
+      announce();
     });
-  }
+  });
   const controller = new AbortController();
   const { signal } = controller;
   document.addEventListener('focusin', refresh, { signal });

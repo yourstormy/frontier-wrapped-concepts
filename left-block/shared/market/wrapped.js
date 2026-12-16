@@ -531,15 +531,14 @@ window.FTWrapped = (() => {
         </button>
       </footer>`;
     const q = (selector) => stage.querySelector(selector);
-    const frame = document.querySelector('.frame'),
-      nav = document.querySelector('.vnav');
+    const frame = document.querySelector('.frame');
     const before = window.scrollY;
     document.body.classList.add('scan-active');
     function finishScan() {
       document.body.classList.remove('scan-active');
       frame.querySelector('.art').style.removeProperty('--scan-width');
     }
-    frame.inert = nav.inert = true;
+    frame.inert = true;
     document.body.append(stage);
     document.body.classList.add('show-story');
     const reel = q('.story-scroll'),
@@ -740,6 +739,10 @@ window.FTWrapped = (() => {
         section = sections[i],
         last = i === items.length - 1;
       stage.dataset.scene = item.kind;
+      const backButton = q('.story-back');
+      const destination = revisit && !last ? 'Highlights' : 'Wallets';
+      backButton.querySelector('span').textContent = destination;
+      backButton.setAttribute('aria-label', 'Back to ' + destination.toLowerCase());
       sections.forEach((node, j) => {
         node.classList.toggle('current', j === i);
         node.inert = j !== i;
@@ -765,7 +768,7 @@ window.FTWrapped = (() => {
       finishScan();
       stage.remove();
       document.body.classList.remove('show-story');
-      frame.inert = nav.inert = false;
+      frame.inert = false;
       document.dispatchEvent(new Event('wrapped-close'));
       window.scrollTo(0, before);
       restore();
@@ -830,14 +833,14 @@ window.FTWrapped = (() => {
               easing: 'cubic-bezier(.16,.7,.24,1)',
             },
           );
-        reel.addEventListener('scroll', () => copy.cancel(), { once: true, signal });
+        reel.addEventListener('scroll', () => copy.updatePlaybackRate(2), { once: true, signal });
       }
       update(startIndex);
       reel.focus({ preventScroll: true });
     }
     if (location.protocol !== 'file:') history.pushState({ ftWrapped: true }, '', location.href);
     window.addEventListener('popstate', close, { signal });
-    q('.story-back').onclick = back;
+    q('.story-back').onclick = () => (revisit ? go(gallery) : back());
     q('.story-opening').focus({ preventScroll: true });
     share.onclick = () => shareBox(items[current]);
     document.addEventListener(
