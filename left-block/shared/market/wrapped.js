@@ -125,6 +125,8 @@ window.FTWrapped = (() => {
     const best = [...lots].sort((a, b) => b.change - a.change)[0];
     const descending = (a, b) => b[1] - a[1];
     return {
+      // Only this fixture matches the four pre-rendered market backgrounds.
+      demoArtwork: true,
       lots,
       ranked,
       best,

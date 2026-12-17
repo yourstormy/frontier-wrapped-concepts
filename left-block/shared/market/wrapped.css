@@ -2831,6 +2831,89 @@ h2 + .story-sub,
   max-width: none;
   cursor: zoom-out;
 }
+.share-formats {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #000;
+  color: #aaa;
+}
+.share-formats button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  padding: 0 12px;
+  min-height: 34px;
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: -0.015em;
+  transition: color 160ms, background 160ms;
+}
+.share-formats i {
+  width: 17px;
+  height: 10px;
+  border: 1.25px solid;
+  border-radius: 2px;
+}
+.share-formats [data-format='tall'] i {
+  width: 11px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .share-formats button:hover {
+    background: #262626;
+    color: #fff;
+  }
+}
+.share-formats button[aria-pressed='true'] {
+  background: #fff;
+  color: #000;
+}
+.share-formats button:focus-visible {
+  outline: 2px solid var(--ft-brand);
+  outline-offset: 1px;
+}
+.share-portrait:not(.inspecting) .share-placeholder {
+  aspect-ratio: auto;
+  height: clamp(220px, 100dvh - 2 * var(--edge) - 212px, 600px);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.share-portrait:not(.inspecting) canvas {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+.share-portrait.inspecting canvas {
+  width: clamp(600px, 80dvh, 1080px);
+  min-width: 0;
+}
+@media (max-width: 939.98px), (max-height: 679.98px) {
+  .share-portrait:not(.inspecting) .share-placeholder {
+    height: min(125vw - 50px, var(--available) - 162px, 600px);
+  }
+  .share-formats button {
+    padding-inline: 8px;
+    min-height: 32px;
+  }
+}
+@media (max-width: 939.98px) and (orientation: portrait), (max-width: 519.98px) {
+  .sharing-recap.share-portrait:not(.inspecting) .share-placeholder {
+    height: min(125vw - 50px, max(184px, var(--available) - 436px));
+  }
+}
+@media (max-width: 460px), (max-height: 440px) {
+  .share-formats i { display: none }
+  .share-toggle { font-size: 13px; gap: 6px }
+}
+@media (max-width: 370px), (max-height: 380px) {
+  .share-formats button { padding-inline: 5px; font-size: 11px }
+  .share-toggle { font-size: 12px }
+}
+
 /* Market and season selection follows the wallet form's 440 × 68 fields. */
 .ft-choices {
   --underlay: #0d0d0d;
