@@ -65,17 +65,7 @@ window.FTComponents = (() => {
   }
   function loader(count) {
     return `<section class="story-opening" tabindex="-1" aria-label="Scanning Solana demo">
-      <div class="scan-header">
-        ${logo(true)}
-        <p class="scan-headphones">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
-            <path d="M2 10V8a6 6 0 0 1 12 0v2"/>
-            <rect x="2" y="8.5" width="3.5" height="5.5" rx="1.25"/>
-            <rect x="10.5" y="8.5" width="3.5" height="5.5" rx="1.25"/>
-          </svg>
-          Best experienced with headphones
-        </p>
-      </div>
+      ${logo(true)}
       <div class="scan-center">
         <h2>Scanning Solana</h2>
         <p class="scan-count"><strong>0</strong> <span>trades scanned</span></p>
@@ -83,8 +73,16 @@ window.FTComponents = (() => {
         <div class="scan-track" role="progressbar" aria-label="Demo trades scanned" aria-valuemin="0" aria-valuenow="0" aria-valuemax="${count}"><div></div></div>
         <div class="scan-detail"></div>
       </div>
-      <div class="scan-sources"><p>Venues found</p>
-        <div><span>${icon('ui-jupiter', 16.133)}Jupiter</span><span hidden>${icon('ui-raydium', 13.858)}Raydium</span></div>
+      <div class="scan-footer">
+        <div class="scan-sources"><p>Venues found</p>
+          <div><span>${icon('ui-jupiter', 16.133)}Jupiter</span><span hidden>${icon('ui-raydium', 13.858)}Raydium</span></div>
+        </div>
+        <p class="scan-headphones">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
+            <path d="M1 9a8 8 0 0 1 16 0v4a3 3 0 0 1-3 3h-1a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h1a3 3 0 0 1 1.5.4V9a6.5 6.5 0 0 0-13 0v.4A3 3 0 0 1 4 9h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a3 3 0 0 1-3-3Z"/>
+          </svg>
+          Best experienced with headphones
+        </p>
       </div>
     </section>`;
   }
