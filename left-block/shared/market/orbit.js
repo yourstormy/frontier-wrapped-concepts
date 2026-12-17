@@ -118,6 +118,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     h,
     {
       zoom,
+      homeZoom,
       panX,
       panY,
       flat,
@@ -151,7 +152,11 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     const axis = negative ? litInk : paper ? '#636366' : '#aaa';
     const small = w < 475,
       normal = 1 - flat;
-    const r = lens(w, h),
+    // Frame the large split-screen hero around the foreground candles.
+    // Keep the flat chart, recap camera and compact layouts at their native scale.
+    const hero = homeZoom && !mobile.matches ? ease((Math.min(w, h) - 760) / 180) * normal : 0;
+    const growth = 0.08 * hero * ease((h - 920) / 280);
+    const r = lens(w, h) * (1 + growth),
       midY = ring ? h * 0.448 : h * 0.5 + (small ? 13 : 15);
     const magnify = 1 + (zoom - 1) * normal;
     const density = clamp(0, 1, (magnify - 1) / 2.4);
@@ -161,7 +166,13 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     camera.fov = (2 * Math.atan(h / (2 * r * distance * magnify)) * 180) / Math.PI;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    model.makeRotationFromQuaternion(view);
+    if (hero) {
+      // A lower viewing angle makes room for the front rim and price handles
+      // above the title without flattening the candles or shifting the yaw.
+      euler.setFromQuaternion(view, 'ZXY');
+      euler.x -= 0.08 * hero;
+      model.makeRotationFromEuler(euler);
+    } else model.makeRotationFromQuaternion(view);
     const m = model.elements;
     const focal = camera.projectionMatrix.elements[5] * h * 0.5;
     let originX = w * (0.5 + panX * normal),
@@ -169,7 +180,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     if (ring && !story) {
       // Centre the projected cylinder, including perspective. The two rim
       // extrema are independent of yaw and of the gap in the year of data.
-      const rimCenter = (i) => {
+      const rimBounds = (i) => {
         let lo = Infinity,
           hi = -Infinity;
         for (const level of [0.735, 1.49]) {
@@ -182,17 +193,25 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
           lo = Math.min(lo, (p - q) / den);
           hi = Math.max(hi, (p + q) / den);
         }
-        return (normal * focal * (lo + hi)) / 2;
+        return { center: (normal * focal * (lo + hi)) / 2, radius: (hi - lo) / 2 };
       };
-      originX = w / 2 - rimCenter(0);
+      originX = w / 2 - rimBounds(0).center;
+      const vertical = rimBounds(1);
       const clearance = paper && mobile.matches ? Math.max(0, titleInset - 34) : 0;
-      originY = (h - clearance * normal) / 2 + rimCenter(1);
+      originY = (h - clearance * normal) / 2 + vertical.center;
+      if (hero) {
+        // Reserve the date handles below the rim at home scale. Keep that
+        // optical centre fixed when zooming or rotating through a new pair.
+        const bottom = h / 2 + vertical.radius * distance * r * homeZoom;
+        const lift = bottom + 68 - (h - titleInset);
+        originY -= hero * clamp(r * 0.18, h * 0.19, lift);
+      }
     }
     const flatWidth = w - (small ? 62 : 76),
       flatLeft = small ? 14 : 24;
     const chartTop = small ? 78 : 82,
       chartH = h - chartTop - 72 - titleInset,
-      labelFloor = h - titleInset;
+      labelFloor = h - titleInset - 8 * hero;
     const priceY = (p) => chartTop + (chartH * (155 - p)) / 108;
 
     const floor = ring ? 0.735 : story ? 0.694 : 0.545;

@@ -1745,6 +1745,7 @@ h2 + .story-sub,
   width: min(100%, 461 * var(--sheet));
 }
 .week button {
+  position: relative;
   font-size: var(--caption);
   padding: 12px min(16 * var(--sheet), 2.5vw);
   flex: 1 1 auto;
@@ -1753,17 +1754,14 @@ h2 + .story-sub,
   color: var(--muted);
 }
 .week .peak-day {
-  position: relative;
-}
-.week .peak-day[aria-pressed='false']::after {
-  content: '';
   position: absolute;
-  bottom: 2px;
-  left: calc(50% - 2px);
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
+  top: calc(100% + min(8 * var(--sheet), 1dvh));
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: clamp(10px, 2.8vw, 12 * var(--sheet));
+  line-height: 1;
+  pointer-events: none;
 }
 .week button:is(:hover, [aria-pressed='true']) {
   background: var(--field-hover);
@@ -1908,6 +1906,14 @@ h2 + .story-sub,
   }
   .week {
     top: calc(68% + 18px);
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .week button {
+    padding-block: 5px;
+  }
+  .week .peak-day {
+    font-size: 10px;
   }
 }
 @media (orientation: portrait) and (max-height: 550px) {

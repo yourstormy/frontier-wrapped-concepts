@@ -148,14 +148,15 @@ window.FTStudio = (() => {
       // the three plates sail past the lens, leaving the volume orbit behind.
       root.scale.setScalar(s);
       emblem.scale.setScalar(outgoing ? 1 + 0.32 * drift : max(0.001, emerge));
-      // Spin the whole mark freely. Limit only the tilt toward the viewer
-      // to eight degrees, keeping the axis upright even after a half turn.
+      // Turn around a fixed diagonal axis so the long bevels cross the type
+      // even when the broad face is in view. Pointer tilt stays within 8°.
       const pitch = 0.14 * sin(my * PI);
-      const yaw = turn - 0.17 + 0.06 * sin(t * 0.44) + mx * (thumb ? 0.22 : 0.78) - spin * drift * 0.19;
+      const yaw = turn - 0.55 + mx * 0.78 - spin * drift * 0.19;
       // The share photograph has its own three-axis pose. It doesn't
       // inherit the user's last drag or change the interactive tilt limits.
       if (print) emblem.rotation.set(-0.26, -0.55, -0.43, 'XYZ');
-      else emblem.rotation.set(pitch, yaw, 0, 'XYZ');
+      else if (thumb) emblem.rotation.set(pitch, turn - 0.17 + 0.06 * sin(t * 0.44) + mx * 0.22, 0, 'XYZ');
+      else emblem.rotation.set(pitch, yaw, -0.28, 'ZXY');
       emblem.position.set(
         outgoing ? -drift * drift * 1.6 : 0,
         outgoing ? drift * drift * 4.15 : 0,

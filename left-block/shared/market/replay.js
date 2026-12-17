@@ -198,6 +198,7 @@ function mountMarketReplay(root, panel) {
     const reveal = editing || selecting ? Number(to !== from) : tour ? clamp(0, 1, head - from) : 1;
     const labels = orbit.draw(ctx, w, h, {
       zoom,
+      homeZoom,
       panX: 0,
       panY: 0,
       flat,

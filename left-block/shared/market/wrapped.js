@@ -319,9 +319,10 @@ window.FTWrapped = (() => {
     const week = `<div class="week" role="group" aria-label="Entries by weekday in UTC">${days
       .map((day, i) => {
         const count = identity.week[i];
-        const peak = i === identity.peak;
-        const label = day + ', ' + count + (count === 1 ? ' entry' : ' entries') + (peak ? ', your match' : '');
-        return `<button type="button" class="${peak ? 'peak-day' : ''}" aria-label="${label}" aria-pressed="${peak}">${day.slice(0, 3)}</button>`;
+        const busiest = count > 0 && count === identity.week[identity.peak];
+        const label = day + ', ' + count + (count === 1 ? ' entry' : ' entries') + (busiest ? ', busiest day' : '');
+        const caption = busiest ? '<span class="peak-day" aria-hidden="true">Busiest</span>' : '';
+        return `<button type="button" aria-label="${label}" aria-pressed="${i === identity.peak}">${day.slice(0, 3)}${caption}</button>`;
       })
       .join('')}</div><div class="week-readout" role="status" aria-live="polite"></div>`;
     const firstPair = season.crates.slice(0, 2).join(' & ');
