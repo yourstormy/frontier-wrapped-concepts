@@ -544,6 +544,15 @@ window.FTWrapped = (() => {
       <header class="story-top">
         <button class="story-back" type="button" aria-label="Back to wallets">${ui.icon('ui-back', 14, 14)}<span>Wallets</span></button>
         ${ui.logo(true)}
+        <button class="story-sound" type="button" aria-label="Sound" aria-pressed="false" title="Turn sound on">
+          <span>Sound</span>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"
+            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 5.5h2.7L7.5 2v12l-3.8-3.5H1Z"/>
+            <path class="sound-off" d="M10.5 6l4 4m0-4-4 4"/>
+            <path class="sound-on" d="M10.5 5.5a4 4 0 0 1 0 5M13 3a7.8 7.8 0 0 1 0 10"/>
+          </svg>
+        </button>
       </header>
       ${ui.loader(report.lots.length)}
       <div class="story-scroll" aria-label="Year in review" tabindex="0" hidden></div>
@@ -856,7 +865,7 @@ window.FTWrapped = (() => {
           easing: 'cubic-bezier(.18,.8,.24,1)',
           fill: 'backwards',
         });
-        for (const el of [q('.story-bottom'), q('.story-top .story-back')]) {
+        for (const el of stage.querySelectorAll('.story-bottom, .story-top button')) {
           el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 490, delay: 300, fill: 'backwards' });
         }
         if (innerWidth > 900)
@@ -875,6 +884,12 @@ window.FTWrapped = (() => {
     if (location.protocol !== 'file:') history.pushState({ ftWrapped: true }, '', location.href);
     window.addEventListener('popstate', close, { signal });
     q('.story-back').onclick = () => (revisit ? go(gallery) : back());
+    const sound = q('.story-sound');
+    sound.onclick = () => {
+      const enabled = sound.getAttribute('aria-pressed') !== 'true';
+      sound.setAttribute('aria-pressed', String(enabled));
+      sound.title = enabled ? 'Turn sound off' : 'Turn sound on';
+    };
     q('.story-opening').focus({ preventScroll: true });
     share.onclick = () => shareBox(items[current]);
     document.addEventListener(
