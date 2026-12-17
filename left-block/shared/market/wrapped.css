@@ -2320,23 +2320,35 @@ h2 + .story-sub,
 @media (max-width: 930px) and (orientation: portrait),
   (orientation: landscape) and (max-height: 530px),
   (orientation: landscape) and (max-width: 760px) {
-  /* Retain the desktop spans. A little of the next column stays in view
-     and the two controls sit outside the horizontal scroll area. */
+  /* Align both halves of each column so a snap never cuts through a tile.
+     Keep the left gutter outside the scrollport, including on the last stop. */
   .recap .story-content {
     width: 100%;
     --inside: clamp(12px, 3.6vw, 16px);
   }
   .highlights {
     --track: clamp(126px, 36vw, 195px);
-    grid-template-columns: repeat(6, var(--track));
+    align-self: flex-end;
+    width: calc(100% - var(--gutter));
+    grid-template-columns: repeat(4, var(--track)) repeat(2, calc((100% - var(--tile-gap)) / 2));
+    grid-template-areas:
+      'winner winner return return style style'
+      'winner winner ranking ranking style style'
+      'volume volume token crates venues venues'
+      'rhythm rhythm token crates leverage rank';
     height: min(100dvh - 2 * max(100px, var(--edge) + 84px), 166vw, 680px);
-    padding-inline: var(--gutter);
+    padding-inline-end: var(--gutter);
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
-    scroll-padding-inline: var(--gutter);
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline-end: var(--gutter);
     scrollbar-width: none;
     touch-action: pan-x pinch-zoom;
+  }
+  .highlight:is([data-chapter='winner'], [data-chapter='return'], [data-chapter='style']) {
+    scroll-snap-align: none start;
+    scroll-snap-stop: always;
   }
   .highlights::-webkit-scrollbar {
     display: none;
@@ -2379,20 +2391,28 @@ h2 + .story-sub,
     width: min(117cqw, 81cqh);
   }
 }
+@media (orientation: portrait) and (min-width: 560px) and (max-width: 930px) {
+  .highlights {
+    grid-template-columns: repeat(6, calc((100% - 3 * var(--tile-gap)) / 4));
+  }
+}
 @media (orientation: landscape) and (max-height: 530px), (orientation: landscape) and (max-width: 760px) {
   .recap .story-content {
     --inside: clamp(9px, 3dvh, 16px);
   }
   /* Unfold the lower half of the grid to the right on short screens. */
   .highlights {
-    --track: clamp(126px, 18vw, 180px);
+    --track: calc((100% - 4 * var(--tile-gap)) / 5);
     height: calc(100dvh - 2 * max(66px, env(safe-area-inset-bottom) + 53px));
     grid-template-columns: repeat(12, var(--track));
     grid-template-rows: repeat(2, minmax(0, 1fr));
     grid-template-areas:
       'winner winner return return style style token volume volume venues venues crates'
       'winner winner ranking ranking style style token rhythm rhythm leverage rank crates';
-    padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
+  }
+  .highlight:is([data-chapter='token'], [data-chapter='volume']) {
+    scroll-snap-align: none start;
+    scroll-snap-stop: always;
   }
   .highlight-scrollbar {
     margin-top: 8px;
@@ -2400,6 +2420,16 @@ h2 + .story-sub,
   .story-bottom .story-share {
     --final-height: 38px;
     --font-step: 0px;
+  }
+}
+/* Four tracks keep the narrow cards readable on smaller landscape phones.
+   Pair the tall cards so the last stop still starts with a full column. */
+@media (orientation: landscape) and (max-width: 704px) {
+  .highlights {
+    --track: calc((100% - 3 * var(--tile-gap)) / 4);
+    grid-template-areas:
+      'winner winner return return style style token crates volume volume venues venues'
+      'winner winner ranking ranking style style token crates rhythm rhythm leverage rank';
   }
 }
 @container (height < 90px) or (width < 126px) {
