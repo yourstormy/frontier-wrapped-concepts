@@ -711,10 +711,65 @@ window.FTShare = (() => {
     const picker = q('.share-picker');
     const zoom = q('.share-zoom');
     const viewport = q('.share-placeholder');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let resize, outgoing, reveal;
+    function clearLayers() {
+      outgoing?.remove();
+      outgoing = null;
+      reveal?.cancel();
+      reveal = null;
+    }
+    function finishResize() {
+      if (resize) {
+        resize.onfinish = null;
+        resize.cancel();
+      }
+      resize = null;
+      clearLayers();
+    }
+    // Measure the live grid at both ends. Only the preview changes dimensions,
+    // so the heading, controls, and Highlights list keep their natural size.
+    function previewBounds() {
+      const { width, height, borderRadius } = getComputedStyle(viewport);
+      return { width, height, borderRadius };
+    }
+    function layerState(layer) {
+      const { opacity, filter } = getComputedStyle(layer);
+      return { opacity, filter };
+    }
+    function resizePreview(tall, paperColor) {
+      // A second click reverses the transition from the current frame.
+      const from = previewBounds();
+      const blurred = { opacity: 0, filter: 'blur(3px)' };
+      const previous = layerState(canvas);
+      const next = outgoing ? layerState(outgoing) : blurred;
+      finishResize();
+      // Keep an inert copy of the outgoing composition during the crop change.
+      // The real canvas always has the exact resolution used by Download.
+      outgoing = document.createElement('canvas');
+      outgoing.setAttribute('aria-hidden', 'true');
+      outgoing.width = canvas.width;
+      outgoing.height = canvas.height;
+      outgoing.getContext('2d').drawImage(canvas, 0, 0);
+      canvas.after(outgoing);
+      dialog.classList.toggle('share-portrait', tall);
+      const to = previewBounds();
+      resize = viewport.animate(
+        [{ ...from, backgroundColor: paperColor }, { ...to, backgroundColor: paperColor }],
+        { duration: 510, easing: 'cubic-bezier(.32,.04,.18,1)' },
+      );
+      outgoing.animate([previous, blurred], { duration: 210, easing: 'ease-in-out', fill: 'forwards' });
+      reveal = canvas.animate(
+        [next, { opacity: 1, filter: 'none' }],
+        { duration: 320, delay: 100, easing: 'ease-out', fill: 'backwards' },
+      );
+      resize.onfinish = finishResize;
+    }
 
     // Inspect the very same canvas that is downloaded. Only its CSS size
     // changes. Keep the tapped tile in view when opening a wide card.
     function inspect(open, x = 0, y = 0) {
+      finishResize();
       dialog.classList.toggle('inspecting', open);
       zoom.setAttribute('aria-expanded', open);
       zoom.querySelector('span').textContent = open ? 'Fit' : 'Zoom';
@@ -726,7 +781,7 @@ window.FTShare = (() => {
     }
     zoom.onclick = () => inspect(!dialog.classList.contains('inspecting'));
     canvas.onclick = (event) => {
-      if (!zoom.offsetWidth) return;
+      if (zoom.disabled || !zoom.offsetWidth) return;
       const bounds = canvas.getBoundingClientRect();
       inspect(
         !dialog.classList.contains('inspecting'),
@@ -779,11 +834,10 @@ window.FTShare = (() => {
       format = option.dataset.format;
       for (const item of formats.children)
         item.setAttribute('aria-pressed', item === option);
-      dialog.classList.toggle('share-portrait', format === 'tall');
-      paint();
+      paint(true);
     };
 
-    async function paint() {
+    async function paint(switchFormat = false) {
       const request = current;
       if (!request) return;
       const job = ++version;
@@ -799,15 +853,21 @@ window.FTShare = (() => {
         if (!posters.has(id)) posters.set(id, studio.poster(key, size));
         return posters.get(id);
       };
-      // Never expose the previous PNG or draft while a different selection
-      // or a private preview is being prepared.
-      canvas.hidden = true;
+      // Only a format change can retain the current image while decoding.
+      // Wipe both layers immediately for a privacy or content change.
+      const retain = switchFormat && !canvas.hidden && !reduced.matches;
+      const tall = format === 'tall';
+      if (!retain) {
+        clearLayers();
+        dialog.classList.toggle('share-portrait', tall);
+        canvas.hidden = true;
+      }
       canvas.removeAttribute('aria-label');
       zoom.disabled = download.disabled = true;
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
       status.textContent = 'Preparing card…';
-      status.hidden = false;
+      status.hidden = retain;
       try {
         const [image] = await Promise.all([
           artwork(options, report, format, poster),
@@ -815,6 +875,8 @@ window.FTShare = (() => {
           logo.decode().catch(() => {}),
         ]);
         if (!popup.active || current !== request || job !== version) return;
+        if (retain && tall !== dialog.classList.contains('share-portrait'))
+          resizePreview(tall, paper[options.kind] || black);
         [canvas.width, canvas.height] = sizes[format];
         const { caption, post } = compose(ctx, report, studio.book, options, fmt, logo, image, toggle.checked, format);
         canvas.setAttribute('aria-label', caption);
@@ -826,18 +888,21 @@ window.FTShare = (() => {
         canvas.hidden = false;
         // The initial artwork can arrive well after the panel on a cold load.
         // Later privacy or format changes should replace the pixels immediately.
-        if (!request.shown && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-          canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        if (!request.shown && !reduced.matches)
+          reveal = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
         request.shown = true;
         zoom.disabled = download.disabled = false;
         link.removeAttribute('aria-disabled');
       } catch (error) {
         if (!popup.active || current !== request || job !== version) return;
         console.error(error);
+        finishResize();
+        canvas.hidden = true;
+        status.hidden = false;
         status.textContent = 'Couldn’t prepare the card. Close and try again.';
       }
     }
-    toggle.onchange = paint;
+    toggle.onchange = () => paint();
     dialog.onclose = () => {
       if (dialog.open) return;
       inspect(false);

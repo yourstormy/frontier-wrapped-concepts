@@ -280,11 +280,12 @@ html.shot .ft-wrapped .demo-wallet {
   inset: 0;
   z-index: -1;
   background: var(--fill);
-  transform-origin: left;
-  transform: scaleX(0);
+  /* Reveal a rounded plate without scaling its corners. */
+  border-radius: inherit;
+  clip-path: inset(0 100% 0 0 round var(--ft-control-radius));
 }
 .ft-submit [data-cta]:enabled::before {
-  transform: scaleX(1);
+  clip-path: inset(0 0 0 0 round var(--ft-control-radius));
 }
 /* The moving edge inverts only the part of the label it has reached. */
 .ft-submit [data-cta] span { mix-blend-mode: difference }
@@ -302,9 +303,9 @@ html.shot .ft-wrapped .demo-wallet {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ft-submit [data-cta] span { transition: transform 230ms ease-out, color 90ms 150ms }
-  .ft-submit [data-cta]::before { transition: transform 230ms ease-out }
+  .ft-submit [data-cta]::before { transition: clip-path 230ms ease-out }
   .ft-submit [data-cta]:enabled::before {
-    transition: transform 510ms cubic-bezier(.23,.8,.24,1), background-color 90ms;
+    transition: clip-path 510ms cubic-bezier(.23,.8,.24,1), background-color 90ms;
   }
   .ft-submit [data-cta]:enabled span {
     transition: transform 510ms 90ms cubic-bezier(.18,.8,.21,1), color 90ms;
@@ -2660,6 +2661,7 @@ h2 + .story-sub,
   --pad: clamp(14px, 3vw, 24px);
   padding: var(--pad) var(--pad) calc(var(--pad) - 8px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .ft-sheet {
@@ -2719,6 +2721,23 @@ h2 + .story-sub,
   min-width: 0;
   height: auto;
 }
+/* The slot drives the surrounding grid. Neither the pixels in the PNG nor
+   the controls beside it are scaled to fit the intermediate rectangle. */
+.share-preview:not(.inspecting) .share-placeholder {
+  position: relative;
+  justify-self: center;
+  max-width: 100%;
+  overflow: hidden;
+  /* Match the 40px radius of the 1200 × 630 PNG. */
+  border-radius: calc(4000% / 1200) / calc(4000% / 630);
+}
+.share-preview:not(.inspecting) .share-placeholder canvas {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: contain;
+}
+.share-placeholder canvas[aria-hidden] { pointer-events: none }
 .share-options {
   color: #aaa;
   font: 400 14px/1.2 'ABC Schengen A', sans-serif;
@@ -3108,6 +3127,10 @@ h2 + .story-sub,
   cursor: pointer;
   transition: color 160ms, background-color 160ms;
 }
+.ft-sheet .share-formats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
 .share-formats button {
   display: inline-flex;
   align-items: center;
@@ -3143,15 +3166,11 @@ h2 + .story-sub,
   outline-offset: 1px;
 }
 .share-portrait:not(.inspecting) .share-placeholder {
-  aspect-ratio: auto;
+  aspect-ratio: 4 / 5;
+  width: auto;
+  border-radius: calc(4000% / 1080) / calc(4000% / 1350);
   height: clamp(220px, 100dvh - 2 * var(--edge) - 212px, 600px);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
-.share-portrait:not(.inspecting) canvas {
-  width: auto;
-  height: 100%;
-  max-width: 100%;
-  object-fit: contain;
 }
 .share-portrait.inspecting canvas {
   width: clamp(600px, 80dvh, 1080px);
@@ -3178,6 +3197,9 @@ h2 + .story-sub,
 @media (max-width: 370px), (max-height: 380px) {
   .ft-sheet .share-formats button { padding-inline: 5px; font-size: 11px }
   .share-toggle { font-size: 12px }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .sharing-recap .share-formats button { padding-inline: 3px }
 }
 
 /* Market and season detail use the same sheet and segmented controls as Share. */
@@ -3392,8 +3414,8 @@ h2 + .story-sub,
   .ft-choices .ft-source:hover, .ft-choices p a:hover { color: var(--ft-brand) }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ft-choice-head .ft-segments { position: relative; isolation: isolate }
-  .ft-choice-head .ft-segments::before {
+  :is(.ft-choice-head, .share-options) .ft-segments { position: relative; isolation: isolate }
+  :is(.ft-choice-head, .share-options) .ft-segments::before {
     content: '';
     position: absolute;
     z-index: -1;
@@ -3403,10 +3425,10 @@ h2 + .story-sub,
     background: white;
     transition: transform 300ms cubic-bezier(.22,.74,.21,1);
   }
-  .ft-choice-head .ft-segments:has([data-view=leaders][aria-pressed=true])::before {
+  :is(.ft-choice-head, .share-options) .ft-segments:has(button:nth-child(2)[aria-pressed=true])::before {
     transform: translateX(calc(100% + 3px));
   }
-  .ft-choice-head .ft-segments button[aria-pressed=true] { background: transparent }
+  :is(.ft-choice-head, .share-options) .ft-segments button[aria-pressed=true] { background: transparent }
   .ft-choice-row, .ft-choices details { transition: background-color 180ms }
   .ft-source svg, .ft-choices summary svg { transition: transform 260ms cubic-bezier(.22,.74,.21,1), color 180ms }
   .ft-source:hover svg { transform: translate(2px,-2px) }
