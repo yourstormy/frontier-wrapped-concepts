@@ -133,6 +133,9 @@ window.FTShare = (() => {
     return cells;
   }
 
+  // Right edge of the text column in short, illustrated tiles.
+  const copyWidth = { winner: 0.56, style: 0.58, token: 0.43, venues: 0.56, crates: 0.48 };
+
   // The original eleven-tile sheet has its own crops and type sizes.
   // Keep that treatment attached to each tile as its bounds change.
   function gridState(keys, format) {
@@ -140,14 +143,14 @@ window.FTShare = (() => {
     return Object.fromEntries(Object.entries(cells).map(([key, rect]) => {
       // Interpolate the art direction too, so crossing an aspect-ratio
       // breakpoint mid-flight never snaps to a different crop.
-      const landscape = key === 'crates' ? rect[2] >= 1.35 * rect[3]
-        : key === 'token' && rect[2] > 1.1 * rect[3];
-      return [key, { rect, visibility: 1, original: Number(cells === frames[format]), landscape: Number(landscape) }];
+      const original = Number(cells === frames[format]);
+      const landscape = !original && key in copyWidth && rect[2] >= 1.35 * rect[3];
+      return [key, { rect, visibility: 1, original, landscape: Number(landscape) }];
     }));
   }
 
   function gridTransition(from, to, format) {
-    const { settle } = window.FTMotion;
+    const { settle, travel } = window.FTMotion;
     const [width, height] = sizes[format];
     const start = Object.keys(from), end = Object.keys(to);
     const order = ([x, y]) => x / width + y / height;
@@ -173,15 +176,19 @@ window.FTShare = (() => {
     }
     const leaving = start.filter((key) => !tracks.some(({ a }) => key === a));
     const entering = end.filter((key) => !tracks.some(({ b }) => key === b));
+    // Only tracked neighbours can safely move together. Free the other
+    // slots before travel and reveal their replacements after landing.
+    const depart = leaving.length ? 0.18 : 0;
+    const arrive = entering.length ? 0.77 : 1;
     return (t) => {
       const cells = {};
-      const move = settle((t - 0.08) / 0.85);
+      const move = travel((t - depart) / (arrive - depart), 0.3, 0.46);
       for (const key of leaving) {
-        const visibility = from[key].visibility * (1 - settle(t / 0.32));
+        const visibility = from[key].visibility * (1 - travel(t / depart));
         if (visibility > 0) cells[key] = { ...from[key], visibility, surface: null };
       }
       for (const key of entering) {
-        const visibility = settle((t - 0.4 - order(to[key].rect) * 0.06) / 0.44);
+        const visibility = settle((t - arrive - order(to[key].rect) * 0.025) / 0.185);
         if (visibility > 0) cells[key] = { ...to[key], visibility };
       }
       for (const { a, b } of tracks) {
@@ -249,7 +256,7 @@ window.FTShare = (() => {
     return { background, style, crates, icon, token, sol, emblem };
   }
 
-  function compose(c, report, book, selection, fmt, logo, image, hide, format, moving = null) {
+  function compose(c, report, book, selection, fmt, logo, image, hide, format, moving = null, textOpacity = 1) {
     const { kind, type, trade, day, tier, view, venue } = selection;
     const { profit, date, percent, usd, integer } = fmt;
     const { top, best, identity, favorite, season, lots, venues, volume, peakLeverage } = report;
@@ -461,6 +468,21 @@ window.FTShare = (() => {
       });
     }
 
+    // Measure the actual glyphs (including $, commas and descenders) before
+    // positioning the artwork. Both the still and the animation use this fit.
+    function highlightLine(str, size, weight, width, height = Infinity) {
+      c.textAlign = 'left';
+      c.textBaseline = 'alphabetic';
+      font(size, weight, -0.02);
+      const metrics = c.measureText(str);
+      const scale = Math.min(1, width / Math.max(1, metrics.width, metrics.actualBoundingBoxRight),
+        height / Math.max(1, metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent));
+      return {
+        size: size * scale, width: metrics.width * scale,
+        ascent: metrics.actualBoundingBoxAscent * scale, descent: metrics.actualBoundingBoxDescent * scale,
+      };
+    }
+
     function highlights() {
       title = 'My highlights';
       const total = book.leaders.reduce((sum, row) => sum + row.profit, 0);
@@ -485,7 +507,7 @@ window.FTShare = (() => {
       const cells = moving || gridState(selection.keys, format);
       const pad = dim(18, 24);
       for (const [key, cell] of Object.entries(cells)) {
-        const { rect: [x, y, w, h], visibility, original, surface } = cell;
+        const { rect: [x, y, w, h], visibility, original, surface, landscape: side } = cell;
         const light = !!colors[key];
         const label = key === 'ranking' && !hide
           ? 'Top ' + book.leaders.length + (book.leaders.length === 1 ? ' trade' : ' trades')
@@ -520,75 +542,90 @@ window.FTShare = (() => {
           c.clip();
           const replace = (key === 'style' && image.style) || (key === 'crates' && image.crates) ||
             (key === 'token' && image.token);
-          const labelSize = dim(20, 26);
-          const base = h - dim(24, 31);
-          const room = (base - dim(34, 43.4) - 9) / 0.73;
+          const labelY = dim(34, 43.4);
+          const gap = dim(12, 16);
+          const space = w - 2 * pad;
+          const col = w * (copyWidth[key] || 1) - pad;
+          const width = space + (col - space) * side;
+          const max = key === 'venues' ? width + (w * 0.59 - width) * original : width + 2;
+          const heading = highlightLine(label, dim(20, 26), 400, width);
+          const labelEnd = labelY + heading.descent;
           const growth = (Math.min(1.65, h / dim(110, 175)) - 1) * (1 - original);
-          const size = Math.min(room, (valueSizes[key] || dim(32, 44)) * (1 + growth));
-          // A short landscape Crates tile uses two columns. For portrait
-          // tiles, reserve the label and value bands before fitting the stack.
-          const side = key === 'crates' ? cell.landscape : 0;
+          const valueSize = (valueSizes[key] || dim(32, 44)) * (1 + growth);
+          const result = highlightLine(value, valueSize, 450, max, h - pad - labelEnd - gap - 2);
+          const base = Math.max(labelEnd + gap + result.ascent,
+            h - Math.max(dim(24, 31), pad + result.descent));
+          const valueTop = base - result.ascent;
+          const copyEnd = pad + Math.max(heading.width, result.width);
+          const cx = w * (0.5 + 0.25 * side);
           const liveWin = key === 'winner' && !report.demoArtwork;
           if (!original || moving || replace || !image.background || liveWin) {
             box(0, 0, w, h, colors[key] || '#0d0d0d');
             if (liveWin) {
-              plot(w / 2, h / 2, () => {
-                c.scale(w / 800, h / 612);
+              plot(cx, h / 2, () => {
+                c.scale(w * (1 - side * 0.42) / 800, h / 612);
                 art.marketCamera(report, true)(c, 800, 612, 1.45, { input: normal, preview: 'winner' }, 1, 1, 1);
               });
             } else if (replace) {
-              if (key === 'token') tokenIcon(w / 2, h * 0.46, Math.min(w, h) * 0.23);
+              if (key === 'token') tokenIcon(cx, h * 0.46, Math.min(w, h) * 0.23);
               else if (key === 'crates') {
                 c.globalCompositeOperation = 'lighten';
                 // The visible stack occupies 84% × 60% of the render height.
-                const top = (dim(34, 43.4) + pad * 0.55) * (1 - side);
-                const bottom = (base - size * 0.73 - pad * 0.55) * (1 - side) + h * side;
+                const top = (labelEnd + gap) * (1 - side);
+                const bottom = (valueTop - gap) * (1 - side) + h * side;
                 const height = Math.min(h * 1.24, w * 0.48) * side +
-                  Math.min((bottom - top) / 0.6, w) * (1 - side);
-                const cx = w * (0.5 + 0.24 * side);
+                  Math.max(0, Math.min((bottom - top) / 0.6, w)) * (1 - side);
                 object(replace, cx - height * 0.012, (top + bottom) / 2 - height * 0.045, height);
                 c.globalCompositeOperation = 'source-over';
-              } else object(replace, w / 2, h / 2, Math.min(h, w * 0.88));
-            } else if (image.background && ['winner', 'style', 'token', 'venues', 'crates'].includes(key)) {
+              } else object(replace, cx, h / 2, Math.min(h, w * 0.88));
+            } else if (image.background && key in copyWidth) {
               const [sx, sy, sw, sh] = frames[format][key];
               const custom = 1 - original;
-              const scale = key === 'winner' ? Math.max(w / sw, h / sh)
+              const scale = key === 'winner' ? Math.max(w * (1 - side * 0.42) / sw, h / sh)
                 : key === 'venues' ? w / sw : Math.min((1 + 0.2 * custom) * w / sw, (1 + 0.08 * custom) * h / sh);
               const dw = sw * scale, dh = sh * scale;
-              const sol = key === 'token' && image.sol ? cell.landscape : 0;
+              const sol = key === 'token' && image.sol ? side : 0;
               if (sol < 1) {
                 // Inset the crop to keep the original rounded corners out
                 // of the resized tile. Blend the dark photographs at the edges.
                 if (!light) c.globalCompositeOperation = 'lighten';
                 const inset = 3 * custom;
-                c.drawImage(image.background, sx + inset, sy + inset, sw - 2 * inset, sh - 2 * inset, (w - dw) / 2,
+                const centerX = key === 'venues' ? w / 2 : cx;
+                c.drawImage(image.background, sx + inset, sy + inset, sw - 2 * inset, sh - 2 * inset, centerX - dw / 2,
                   key === 'venues' ? 0 : (h - dh) / 2, dw, dh);
                 c.globalCompositeOperation = 'source-over';
               }
               if (sol > 0) {
                 c.globalAlpha = visibility * sol;
-                object(image.sol, w / 2, h / 2, Math.max(h, w * 0.525));
+                object(image.sol, cx, h / 2, Math.max(h, w * 0.46));
                 c.globalAlpha = visibility;
               }
             }
-            if (side < 1 && ['token', 'venues', 'style', 'crates', 'winner'].includes(key)) {
-              const shade = c.createLinearGradient(0, 0, 0, h);
-              const color = colors[key] || '#0d0d0d';
-              shade.addColorStop(0, color + 'cc');
-              shade.addColorStop(0.37, color + '00');
-              shade.addColorStop(0.56, color + '00');
-              shade.addColorStop(0.88, color + 'cc');
-              shade.addColorStop(1, color);
-              c.globalAlpha = visibility * (1 - side) * (replace || liveWin || !image.background ? 1 : 1 - original);
-              box(0, 0, w, h, shade);
-            }
-            c.globalAlpha = visibility;
           }
-          text(label, pad, dim(34, 43.4), labelSize, light ? '#0009' : muted, w - 2 * pad, 400, 'left', -0.02);
-          const space = w - 2 * pad + 2;
-          const max = key === 'venues' ? space + (w * 0.59 - space) * original
-            : space + (w * 0.48 - pad - space) * side;
-          text(value, pad - 1, base, size, light ? black : key === 'return' ? lime : white, max, 450, 'left', -0.02);
+          // Keep a clear band for type on the original sheet as well as
+          // in custom layouts. Overlap the two masks during a crop change.
+          const color = colors[key] || '#0d0d0d';
+          const column = key === 'venues' ? side + original : side;
+          if (column < 1 && key in copyWidth) {
+            const shade = c.createLinearGradient(0, 0, 0, h);
+            const fade = Math.min((valueTop - labelEnd) * 0.4, h * 0.14);
+            shade.addColorStop(labelEnd / h, color + (key === 'style' ? '38' : 'ea'));
+            shade.addColorStop((labelEnd + fade) / h, color + '00');
+            shade.addColorStop((valueTop - fade) / h, color + '00');
+            shade.addColorStop(valueTop / h, color + 'fa');
+            c.globalAlpha = visibility * Math.min(1, 2 * (1 - column));
+            box(0, 0, w, h, shade);
+          }
+          if (column > 0) {
+            const shade = c.createLinearGradient(copyEnd, 0, copyEnd + w * 0.13, 0);
+            shade.addColorStop(0, color);
+            shade.addColorStop(1, color + '00');
+            c.globalAlpha = visibility * Math.min(1, 2 * column);
+            box(0, 0, w, h, shade);
+          }
+          c.globalAlpha = visibility * textOpacity;
+          text(label, pad, labelY, heading.size, light ? '#0009' : muted, width, 400, 'left', -0.02);
+          text(value, pad - 1, base, result.size, light ? black : key === 'return' ? lime : white, max, 450, 'left', -0.02);
         });
       }
     }
@@ -736,6 +773,7 @@ window.FTShare = (() => {
         break;
     }
     c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = textOpacity;
     lockup();
     c.restore();
     lines.splice(1, 0, title);
@@ -905,7 +943,8 @@ window.FTShare = (() => {
       const context = layer.getContext('2d');
       // Blend from the full single-moment poster, or briefly preserve the
       // visible artwork on interrupted clicks while rerouting the tiles.
-      const handoff = reflow ? 0.18 : request.single ? 0.4 : 0;
+      const fromPoster = !!request.single;
+      const handoff = fromPoster ? 0.26 : reflow ? 0.1 : 0;
       const poster = handoff && previewFrame();
       const graphics = { ...(reflow?.graphics || request.graphics) };
       if (!single) {
@@ -915,12 +954,16 @@ window.FTShare = (() => {
       const start = performance.now();
       const logo = q('.ft-dialog-brand');
       const tick = (now) => {
-        const t = Math.max(0, now - start) / 490;
+        const t = Math.max(0, now - start) / 540;
         if (t >= 1 || reduced.matches || !dialog.open) return stopGrid();
         motion.cells = interpolate(t);
         context.clearRect(0, 0, layer.width, layer.height);
+        // A single selection has its own poster and lockup. Finish fading
+        // one set of captions before the other can become visible.
+        const textOpacity = single ? 1 - window.FTMotion.travel((t - 0.34) / 0.22)
+          : fromPoster ? window.FTMotion.travel((t - handoff) / 0.22) : 1;
         compose(context, report, studio.book, request.selection, fmt, logo, graphics,
-          toggle.checked, aspect, motion.cells);
+          toggle.checked, aspect, motion.cells, textOpacity);
         if (t < handoff) {
           context.globalAlpha = 1 - window.FTMotion.settle(t / handoff);
           context.drawImage(poster, 0, 0);
