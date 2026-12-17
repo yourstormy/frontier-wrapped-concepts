@@ -72,17 +72,15 @@ window.FTComponents = (() => {
         <p class="scan-label">Pricing each trade at the moment it happened.</p>
         <div class="scan-track" role="progressbar" aria-label="Demo trades scanned" aria-valuemin="0" aria-valuenow="0" aria-valuemax="${count}"><div></div></div>
         <div class="scan-detail"></div>
-      </div>
-      <div class="scan-footer">
-        <div class="scan-sources"><p>Venues found</p>
-          <div><span>${icon('ui-jupiter', 16.133)}Jupiter</span><span hidden>${icon('ui-raydium', 13.858)}Raydium</span></div>
-        </div>
         <p class="scan-headphones">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
             <path d="M1 9a8 8 0 0 1 16 0v4a3 3 0 0 1-3 3h-1a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h1a3 3 0 0 1 1.5.4V9a6.5 6.5 0 0 0-13 0v.4A3 3 0 0 1 4 9h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a3 3 0 0 1-3-3Z"/>
           </svg>
           Best experienced with headphones
         </p>
+      </div>
+      <div class="scan-sources"><p>Venues found</p>
+        <div><span>${icon('ui-jupiter', 16.133)}Jupiter</span><span hidden>${icon('ui-raydium', 13.858)}Raydium</span></div>
       </div>
     </section>`;
   }

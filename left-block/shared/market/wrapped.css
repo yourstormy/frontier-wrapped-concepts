@@ -775,6 +775,7 @@ body.show-story {
   top: max(32px, env(safe-area-inset-top));
 }
 .scan-center {
+  position: relative;
   width: min(440px, calc(100% - 40px));
 }
 .scan-center h2,
@@ -808,18 +809,20 @@ body.show-story {
 .scan-detail {
   min-height: 14px;
 }
-.scan-footer {
-  position: absolute;
-  bottom: max(24px, env(safe-area-inset-bottom));
-  display: grid;
-  justify-items: center;
-  gap: clamp(16px, 5vh, 48px);
-}
+/* Keep the progress bar fixed at the start of the chart transition. */
 .scan-headphones {
+  position: absolute;
+  top: calc(100% + 32px);
+  inset-inline: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   line-height: 18px;
+}
+.scan-sources {
+  position: absolute;
+  bottom: calc(max(24px, env(safe-area-inset-bottom)) + 18px + min(5vh, 48px));
 }
 .scan-sources :is(div, span) {
   display: flex;
@@ -840,31 +843,33 @@ body.show-story {
   padding: 12px 16px;
   backdrop-filter: blur(12.5px);
 }
+@media (max-height: 620px) {
+  .scan-headphones {
+    position: static;
+    margin-top: 16px;
+  }
+  .scan-track {
+    margin-block: 16px;
+  }
+}
 @media (max-height: 500px) {
   .story-opening .lockup {
     top: max(12px, env(safe-area-inset-top));
   }
-  .scan-footer {
-    bottom: max(12px, env(safe-area-inset-bottom));
-    gap: 12px;
+  .scan-sources {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 30px);
   }
   .scan-sources p {
     display: none;
-  }
-  .scan-track {
-    margin: 16px 0;
   }
   .scan-center h2,
   .scan-count {
     font-size: 28px;
   }
 }
-@media (max-height: 385px) and (min-width: 530px) {
-  .scan-footer {
-    /* Reserve both venue badges so the hint stays put when Raydium appears. */
-    grid-template-columns: 220px auto;
-    align-items: center;
-    gap: 32px;
+@media (max-height: 385px) {
+  .scan-sources {
+    bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
 @media (max-height: 360px) and (max-width: 529px) {
