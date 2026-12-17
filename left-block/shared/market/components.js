@@ -17,6 +17,52 @@ window.FTComponents = (() => {
   function closeButton(label) {
     return `<button type="button" class="ft-close" aria-label="${label}">${icon('share-close')}</button>`;
   }
+  // Keep native focus trapping and the canvas alive through the exit. Wait
+  // for the actual fade, including a short reversal or reduced motion.
+  function modal(dialog) {
+    let closing = false;
+    function open() {
+      if (dialog.open) return;
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      // Commit the initial style before starting both transitions together.
+      dialog.getBoundingClientRect();
+      dialog.classList.add('presented');
+    }
+    function close(after) {
+      if (closing || !dialog.open) return;
+      closing = true;
+      dialog.classList.remove('presented');
+      function finish() {
+        closing = false;
+        if (!dialog.isConnected || !dialog.open) return;
+        dialog.close();
+        after?.();
+      }
+      const fade = dialog.getAnimations().find((a) => a.transitionProperty === 'opacity');
+      if (fade) fade.finished.then(finish, finish);
+      else finish();
+    }
+    dialog.addEventListener('cancel', (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+    });
+    dialog.addEventListener('click', (event) => {
+      if (closing) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else if (event.target === dialog || event.target.closest('.ft-close')) {
+        close();
+      }
+    }, true);
+    return {
+      open, close,
+      get active() {
+        return dialog.open && !closing;
+      },
+    };
+  }
   function button(text, variant = 'primary', { link = false, submit = false, arrow = true } = {}) {
     const tag = link ? 'a' : 'button';
     const props = link
@@ -90,5 +136,5 @@ window.FTComponents = (() => {
       </div>
     </section>`;
   }
-  return { background, icon, logo, dialogBrand, closeButton, action, button, dropdown, wallet, walletForm, loader };
+  return { background, icon, logo, dialogBrand, closeButton, modal, action, button, dropdown, wallet, walletForm, loader };
 })();

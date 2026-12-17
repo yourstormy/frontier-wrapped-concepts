@@ -554,6 +554,7 @@ window.FTWrapped = (() => {
     rail.setAttribute('aria-label', 'Wrapped chapters');
     const menu = document.createElement('dialog');
     menu.id = 'chapters';
+    menu.className = 'ft-overlay';
     menu.setAttribute('aria-labelledby', 'chapter-title');
     const links = (compact) => labels.map((name, i) => {
       const icon = i === last ? grid : '<i aria-hidden="true"></i>';
@@ -562,10 +563,14 @@ window.FTWrapped = (() => {
         <span class="chapter-name">${name}</span>${icon}</button>`;
     }).join('');
     rail.innerHTML = open + links(false);
-    menu.innerHTML = `<div class="chapter-head">
-      <h2 id="chapter-title">Chapters</h2>
-      ${ui.closeButton('Close chapters')}
-      </div><nav aria-label="Wrapped chapters">${links(true)}</nav>`;
+    menu.innerHTML = `<div class="chapter-panel ft-dialog-content">
+      <div class="chapter-head">
+        <h2 id="chapter-title">Chapters</h2>
+        ${ui.closeButton('Close chapters')}
+      </div>
+      <nav aria-label="Wrapped chapters">${links(true)}</nav>
+    </div>`;
+    const popup = ui.modal(menu);
     const footer = stage.querySelector('.story-bottom');
     footer.insertAdjacentHTML('beforeend', `${open}
       <button class="chapter-skip" type="button">${grid}<span>Highlights</span>
@@ -580,13 +585,12 @@ window.FTWrapped = (() => {
     let index = -1;
     for (const button of openers) {
       button.onclick = () => {
-        menu.showModal();
+        popup.open();
         rows[index].focus({ preventScroll: true });
         rows[index].scrollIntoView({ block: 'nearest' });
       };
     }
     skip.onclick = () => jump(index === last ? 0 : last);
-    menu.querySelector('.chapter-head button').onclick = () => menu.close();
     menu.addEventListener('keydown', (event) => {
       const i = rows.indexOf(document.activeElement);
       const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: last }[event.key];
@@ -594,15 +598,13 @@ window.FTWrapped = (() => {
       event.preventDefault();
       rows[Math.max(0, Math.min(last, target))].focus();
     });
-    menu.addEventListener('click', (event) => {
-      if (event.target === menu) menu.close();
-    });
     for (const node of [rail, menu]) {
       node.addEventListener('click', (event) => {
         const button = event.target.closest('[data-stop]');
         if (!button) return;
-        if (menu.open) menu.close();
-        jump(Number(button.dataset.stop));
+        const destination = Number(button.dataset.stop);
+        if (menu.open) popup.close(() => jump(destination));
+        else jump(destination);
       });
     }
     return (next) => {

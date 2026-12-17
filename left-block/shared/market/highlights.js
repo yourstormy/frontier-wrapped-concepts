@@ -125,7 +125,7 @@ window.FTHighlights = (() => {
     dialog.setAttribute('aria-label', 'Explore 2026');
     dialog.innerHTML = `
       ${window.FTComponents.dialogBrand()}
-      <div class="ft-choice-sheet ft-sheet">
+      <div class="ft-choice-sheet ft-sheet ft-dialog-content">
         <div class="ft-choice-head">
           <div class="ft-segments" role="group" aria-label="Explore">
             <button type="button" data-view="markets" aria-controls="ft-markets">Market moves</button>
@@ -172,13 +172,14 @@ window.FTHighlights = (() => {
       </div>
       </div>`;
     document.body.append(dialog);
+    const popup = window.FTComponents.modal(dialog);
     function view(name) {
       dialog.querySelectorAll('[data-panel]').forEach((panel) => (panel.hidden = panel.dataset.panel !== name));
       dialog.querySelectorAll('[data-view]').forEach((button) => {
         button.setAttribute('aria-pressed', String(button.dataset.view === name));
       });
       trigger.setAttribute('aria-expanded', String(name === 'markets'));
-      if (!dialog.open) dialog.showModal();
+      popup.open();
       dialog.querySelector('[data-panel]:not([hidden])').scrollTop = 0;
       dialog.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     }
@@ -187,14 +188,10 @@ window.FTHighlights = (() => {
     dialog.addEventListener('click', (e) => {
       const button = e.target.closest('button');
       if (button?.dataset.view) view(button.dataset.view);
-      if (button?.hasAttribute('data-moment')) {
-        dialog.close();
-        choose(Number(button.dataset.moment));
-      }
-      if (button?.classList.contains('ft-close')) dialog.close();
-      if (e.target === dialog) dialog.close();
+      if (button?.hasAttribute('data-moment')) popup.close(() => choose(Number(button.dataset.moment)));
     });
     dialog.addEventListener('close', () => {
+      if (dialog.open) return;
       trigger.setAttribute('aria-expanded', 'false');
       root.dispatchEvent(new Event('highlights-close'));
     });

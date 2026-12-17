@@ -769,7 +769,8 @@ window.FTStoryArt = (() => {
     }
     const copy = sections.map((s) => s.firstElementChild);
     const shareButton = reel.parentElement.querySelector('.story-share');
-    const preview = reel.parentElement.querySelector('.share-preview');
+    const dialogs = [...reel.parentElement.querySelectorAll('dialog')];
+    const dialogOpen = () => dialogs.some((dialog) => dialog.open);
     const gallery = [...reel.querySelectorAll('.highlight')];
     const previews = highlightPreviews(gallery, report, studio, camera, reduced, signal, invalidate);
     let growth = -1;
@@ -864,8 +865,7 @@ window.FTStoryArt = (() => {
     function wheel(e) {
       const mode = e.deltaMode;
       const dy = e.deltaY;
-      if (e.ctrlKey || e.metaKey || !dy || !stops.length || preview.open) return;
-      if (reel.parentElement.querySelector('dialog[open]')) return;
+      if (e.ctrlKey || e.metaKey || !dy || !stops.length || dialogOpen()) return;
       if (abs(e.deltaX) > abs(dy) && e.target.closest?.('.highlights')) return;
       if (e.cancelable) e.preventDefault();
       const size = abs(dy);
@@ -1158,7 +1158,7 @@ window.FTStoryArt = (() => {
 
     function render(now) {
       frame = 0;
-      if (document.hidden || signal.aborted || !w || !h || preview.open) return;
+      if (document.hidden || signal.aborted || !w || !h || dialogOpen()) return;
       const dt = !last || reduced.matches ? 0 : min(64, now - last) / 1000;
       last = now;
       elapsed += dt;
@@ -1386,7 +1386,7 @@ window.FTStoryArt = (() => {
     window.addEventListener('resize', resize, { signal });
     reduced.addEventListener('change', resize, { signal });
     document.addEventListener('visibilitychange', invalidate, { signal });
-    preview.addEventListener('close', invalidate, { signal });
+    for (const dialog of dialogs) dialog.addEventListener('close', invalidate, { signal });
     reel.addEventListener('scroll', invalidate, { signal });
     resize();
     cancelAnimationFrame(frame);

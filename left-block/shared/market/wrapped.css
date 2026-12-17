@@ -2541,21 +2541,19 @@ h2 + .story-sub,
   .story-bottom :is(.chapter-open, .chapter-skip) { height: 30px }
 }
 #chapters {
-  width: min(342px, 100% - 32px);
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+.chapter-panel {
+  width: min(342px, 100%);
   margin: auto;
   max-height: min(88dvh, 702px);
+  min-height: 0;
+  overflow-y: auto;
   color: #fff;
   background: var(--ft-panel);
-  border: 0;
   border-radius: var(--ft-control-radius);
-  padding: 0;
   overscroll-behavior: contain;
   font-size: 16px;
-}
-#chapters::backdrop {
-  background: rgb(0 0 0 / 70%);
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
 }
 .chapter-head {
   position: sticky;
@@ -2586,9 +2584,11 @@ h2 + .story-sub,
 #chapters nav button[aria-current] i { width: 22px; height: 2px; background: currentColor }
 #chapters nav button[aria-current] { color: var(--accent); background: #ffffff0d }
 #chapters nav button:is(:hover, :focus-visible) { background: #ffffff18 }
+#chapters nav button:focus-visible { outline-offset: -2px }
 #chapters button, .story-bottom button { cursor: pointer }
 
-/* Share and market dialogs have one frame, lockup and surface. */
+/* Fade a single frosted layer. The blur stays fixed, so opening a dialog
+   doesn't animate a full-viewport filter on the chart or the menus. */
 .ft-overlay {
   --logo-top: max(32px, env(safe-area-inset-top));
   --edge: calc(var(--logo-top) + 40px);
@@ -2601,7 +2601,9 @@ h2 + .story-sub,
   margin: 0;
   padding: calc(var(--edge) + 1px) 12px var(--edge);
   border: 0;
-  background: transparent;
+  background: rgb(0 0 0 / 70%);
+  -webkit-backdrop-filter: blur(56px);
+  backdrop-filter: blur(56px);
   color: var(--ft-primary);
   font: inherit;
   overscroll-behavior: contain;
@@ -2612,21 +2614,41 @@ h2 + .story-sub,
   flex-direction: column;
   align-items: center;
 }
-/* Blur the paused artwork directly. Some WebKit builds ignore
-   backdrop-filter on the native dialog backdrop. */
-.wrapped-stage:has(.share-preview[open]) :is(.story-top, .story-bottom, .chapter-rail) {
-  visibility: hidden;
-}
-.ft-wrapped:has(.ft-choices[open]) > .frame,
-.wrapped-stage:has(.share-preview[open]) :is(.story-orbit, .story-scroll) {
-  filter: blur(100px);
-}
 .ft-overlay::backdrop {
-  background: rgb(0 0 0 / 70%);
+  background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Let the background fall out of focus before revealing the new text.
+     On the way back the text gets out of the way first. */
+  .ft-overlay {
+    opacity: 0;
+    transition: opacity 260ms cubic-bezier(.72,0,.55,.85);
+  }
+  .ft-dialog-content, .ft-dialog-brand {
+    opacity: 0;
+    transition: opacity 165ms cubic-bezier(.32,0,.47,1), transform 220ms cubic-bezier(.38,0,.46,1);
+  }
+  .ft-dialog-content { transform: translateY(clamp(10px, 1.8dvh, 18px)) scale(.978) }
+  .ft-overlay.presented {
+    opacity: 1;
+    transition: opacity 245ms cubic-bezier(.17,.72,.23,1);
+  }
+  .ft-overlay.presented :is(.ft-dialog-content, .ft-dialog-brand) {
+    opacity: 1;
+    transform: none;
+    transition: opacity 255ms 52ms cubic-bezier(.23,.68,.26,1), transform 420ms 36ms cubic-bezier(.18,.8,.22,1);
+  }
+  .share-placeholder [role='status'] {
+    animation: card-status 140ms 220ms backwards;
+  }
+  @keyframes card-status {
+    from { opacity: 0 }
+  }
 }
 .ft-dialog-brand {
   position: absolute;
   top: var(--logo-top);
+  pointer-events: none;
 }
 .share-box {
   margin-block: auto;
@@ -2666,6 +2688,7 @@ h2 + .story-sub,
   font: inherit;
   font-size: 20px;
   letter-spacing: -0.01em;
+  outline: none;
 }
 .ft-sheet .ft-close {
   position: relative;
@@ -2752,14 +2775,6 @@ h2 + .story-sub,
 .share-preview .cta[aria-disabled] {
   opacity: 0.4;
   pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ft-overlay[open] :is(.share-box, .ft-choice-sheet) {
-    animation: share-open 310ms cubic-bezier(.19,.72,.23,1);
-  }
-  @keyframes share-open {
-    from {opacity: 0; transform: translateY(10px);}
-  }
 }
 @media (hover: hover) {
   :is(.ft-sheet, .chapter-head) .ft-close:hover {
@@ -3177,7 +3192,6 @@ h2 + .story-sub,
   font-size: 16px;
   overflow: hidden;
 }
-.ft-choices .ft-dialog-brand { pointer-events: none }
 /* Both panels size the same track. The controls stay anchored while the
    visible surface ends just below the active list, even with all rows shut. */
 .ft-choice-sheet {

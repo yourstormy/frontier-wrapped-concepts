@@ -646,7 +646,7 @@ window.FTShare = (() => {
     dialog.setAttribute('aria-labelledby', 'share-title');
     dialog.innerHTML = `
       ${ui.dialogBrand()}
-      <div class="share-box">
+      <div class="share-box ft-dialog-content">
         <div class="share-panel ft-sheet">
           <div class="share-head">
             <h2 id="share-title" tabindex="-1" autofocus>Share preview</h2>
@@ -740,6 +740,7 @@ window.FTShare = (() => {
       inspect(false);
       zoom.focus({ preventScroll: true });
     };
+    const popup = ui.modal(dialog);
     const keys = new Set(presets.All);
     let preset = 'All';
     function updatePicker() {
@@ -813,7 +814,7 @@ window.FTShare = (() => {
           document.fonts.ready,
           logo.decode().catch(() => {}),
         ]);
-        if (!dialog.open || current !== request || job !== version) return;
+        if (!popup.active || current !== request || job !== version) return;
         [canvas.width, canvas.height] = sizes[format];
         const { caption, post } = compose(ctx, report, studio.book, options, fmt, logo, image, toggle.checked, format);
         canvas.setAttribute('aria-label', caption);
@@ -823,19 +824,20 @@ window.FTShare = (() => {
         link.href = intent.href;
         status.hidden = true;
         canvas.hidden = false;
+        // The initial artwork can arrive well after the panel on a cold load.
+        // Later privacy or format changes should replace the pixels immediately.
+        if (!request.shown && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+          canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+        request.shown = true;
         zoom.disabled = download.disabled = false;
         link.removeAttribute('aria-disabled');
       } catch (error) {
-        if (current !== request || job !== version) return;
+        if (!popup.active || current !== request || job !== version) return;
         console.error(error);
         status.textContent = 'Couldn’t prepare the card. Close and try again.';
       }
     }
     toggle.onchange = paint;
-    q('.ft-close').onclick = () => dialog.close();
-    dialog.onclick = (e) => {
-      if (e.target === dialog) dialog.close();
-    };
     dialog.onclose = () => {
       if (dialog.open) return;
       inspect(false);
@@ -859,8 +861,7 @@ window.FTShare = (() => {
       picker.hidden = kind !== 'recap';
       dialog.classList.toggle('sharing-recap', !picker.hidden);
       current = { selection, posters: new Map() };
-      dialog.showModal();
-      dialog.scrollTop = 0;
+      popup.open();
       paint();
     };
   }
