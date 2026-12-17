@@ -133,6 +133,80 @@ window.FTShare = (() => {
     return cells;
   }
 
+  // The original eleven-tile sheet has its own crops and type sizes.
+  // Keep that treatment attached to each tile as its bounds change.
+  function gridState(keys, format) {
+    const cells = grid(keys, format);
+    return Object.fromEntries(Object.entries(cells).map(([key, rect]) => {
+      // Interpolate the art direction too, so crossing an aspect-ratio
+      // breakpoint mid-flight never snaps to a different crop.
+      const landscape = key === 'crates' ? rect[2] >= 1.35 * rect[3]
+        : key === 'token' && rect[2] > 1.1 * rect[3];
+      return [key, { rect, visibility: 1, original: Number(cells === frames[format]), landscape: Number(landscape) }];
+    }));
+  }
+
+  function gridTransition(from, to, format) {
+    const { settle } = window.FTMotion;
+    const [width, height] = sizes[format];
+    const start = Object.keys(from), end = Object.keys(to);
+    const order = ([x, y]) => x / width + y / height;
+    // Keep matching cards first. When a preset replaces the contents of a
+    // slot, reuse its footprint instead of sending cards across the grid.
+    const candidates = [];
+    for (const a of start) for (const b of end) {
+      const [x, y, w, h] = from[a].rect;
+      const [u, v, s, r] = to[b].rect;
+      const area = Math.max(0, Math.min(x + w, u + s) - Math.max(x, u)) *
+        Math.max(0, Math.min(y + h, v + r) - Math.max(y, v));
+      if (a === b || area > 0)
+        candidates.push({ a, b, score: Number(a === b) + area / (w * h + s * r - area) });
+    }
+    // Two rectangles can interpolate together if they retain a separating
+    // axis at both ends. Otherwise vacate the old slot before filling it.
+    const tracks = [];
+    const before = (p, q, i) => p.rect[i] + p.rect[i + 2] <= q.rect[i];
+    const separate = (p, q) => [0, 1].some((i) =>
+      before(from[p.a], from[q.a], i) && before(to[p.b], to[q.b], i));
+    for (const pair of candidates.sort((a, b) => b.score - a.score)) {
+      if (tracks.every((other) => separate(pair, other) || separate(other, pair))) tracks.push(pair);
+    }
+    const leaving = start.filter((key) => !tracks.some(({ a }) => key === a));
+    const entering = end.filter((key) => !tracks.some(({ b }) => key === b));
+    return (t) => {
+      const cells = {};
+      const move = settle((t - 0.08) / 0.85);
+      for (const key of leaving) {
+        const visibility = from[key].visibility * (1 - settle(t / 0.32));
+        if (visibility > 0) cells[key] = { ...from[key], visibility, surface: null };
+      }
+      for (const key of entering) {
+        const visibility = settle((t - 0.4 - order(to[key].rect) * 0.06) / 0.44);
+        if (visibility > 0) cells[key] = { ...to[key], visibility };
+      }
+      for (const { a, b } of tracks) {
+        const old = from[a], next = to[b];
+        const rect = next.rect.map((v, i) => old.rect[i] + (v - old.rect[i]) * move);
+        if (a === b) {
+          cells[b] = {
+            rect, visibility: old.visibility + (1 - old.visibility) * move,
+            original: old.original + (next.original - old.original) * move,
+            landscape: old.landscape + (next.landscape - old.landscape) * move,
+          };
+        } else {
+          const swap = from[b] || to[a] ? 0.4 : 0.23 + order(next.rect) * 0.26;
+          const visibility = t < swap ? old.visibility * (1 - settle((t - swap + 0.21) / 0.21))
+            : settle((t - swap) / 0.29);
+          cells[t < swap ? a : b] = {
+            ...(t < swap ? old : next), rect, visibility,
+            surface: { a, b, mix: window.FTMotion.travel((t - swap + 0.19) / 0.38) },
+          };
+        }
+      }
+      return cells;
+    };
+  }
+
   const artDir = '../../assets/chosen/share/';
   const stock = new Map();
   function bitmap(url) {
@@ -175,7 +249,7 @@ window.FTShare = (() => {
     return { background, style, crates, icon, token, sol, emblem };
   }
 
-  function compose(c, report, book, selection, fmt, logo, image, hide, format) {
+  function compose(c, report, book, selection, fmt, logo, image, hide, format, moving = null) {
     const { kind, type, trade, day, tier, view, venue } = selection;
     const { profit, date, percent, usd, integer } = fmt;
     const { top, best, identity, favorite, season, lots, venues, volume, peakLeverage } = report;
@@ -408,10 +482,10 @@ window.FTShare = (() => {
         leverage: dim(45.76, 70.4), rank: dim(38.4, 52.8), crates: hide ? dim(48.4, 66) : dim(33.71, 44.87),
       };
       const colors = { winner: lime, token: grey, rank: grey, leverage: red };
-      const cells = grid(selection.keys, format);
-      const full = cells === frames[format];
+      const cells = moving || gridState(selection.keys, format);
       const pad = dim(18, 24);
-      for (const [key, [x, y, w, h]] of Object.entries(cells)) {
+      for (const [key, cell] of Object.entries(cells)) {
+        const { rect: [x, y, w, h], visibility, original, surface } = cell;
         const light = !!colors[key];
         const label = key === 'ranking' && !hide
           ? 'Top ' + book.leaders.length + (book.leaders.length === 1 ? ' trade' : ' trades')
@@ -420,20 +494,42 @@ window.FTShare = (() => {
         lines.push(label + ' · ' + value);
         compact.push(value);
         plot(x, y, () => {
+          if (moving) {
+            const scale = 1 - (1 - visibility) * (surface ? 0.04 : 0.14);
+            c.globalAlpha = visibility;
+            c.translate(w * (1 - scale) / 2, h * (1 - scale) / 2);
+            c.scale(scale, scale);
+          }
           c.beginPath();
           c.roundRect(0, 0, w, h, dim(12, 15));
+          if (moving) {
+            c.strokeStyle = black;
+            c.lineWidth = 8;
+            c.stroke();
+            if (surface) {
+              // Keep the tile lit as its label and artwork change hands.
+              c.globalAlpha = 1;
+              c.fillStyle = colors[surface.a] || '#0d0d0d';
+              c.fill();
+              c.globalAlpha = surface.mix;
+              c.fillStyle = colors[surface.b] || '#0d0d0d';
+              c.fill();
+              c.globalAlpha = visibility;
+            }
+          }
           c.clip();
           const replace = (key === 'style' && image.style) || (key === 'crates' && image.crates) ||
             (key === 'token' && image.token);
           const labelSize = dim(20, 26);
           const base = h - dim(24, 31);
           const room = (base - dim(34, 43.4) - 9) / 0.73;
-          const size = Math.min(room, (valueSizes[key] || dim(32, 44)) * (full ? 1 : Math.min(1.65, h / dim(110, 175))));
+          const growth = (Math.min(1.65, h / dim(110, 175)) - 1) * (1 - original);
+          const size = Math.min(room, (valueSizes[key] || dim(32, 44)) * (1 + growth));
           // A short landscape Crates tile uses two columns. For portrait
           // tiles, reserve the label and value bands before fitting the stack.
-          const sideBySide = key === 'crates' && w >= 1.35 * h;
+          const side = key === 'crates' ? cell.landscape : 0;
           const liveWin = key === 'winner' && !report.demoArtwork;
-          if (!full || replace || !image.background || liveWin) {
+          if (!original || moving || replace || !image.background || liveWin) {
             box(0, 0, w, h, colors[key] || '#0d0d0d');
             if (liveWin) {
               plot(w / 2, h / 2, () => {
@@ -445,31 +541,37 @@ window.FTShare = (() => {
               else if (key === 'crates') {
                 c.globalCompositeOperation = 'lighten';
                 // The visible stack occupies 84% × 60% of the render height.
-                const top = sideBySide ? 0 : dim(34, 43.4) + pad * 0.55;
-                const bottom = sideBySide ? h : base - size * 0.73 - pad * 0.55;
-                const height = sideBySide ? Math.min(h * 1.24, w * 0.48)
-                  : Math.min((bottom - top) / 0.6, w);
-                const cx = w * (sideBySide ? 0.74 : 0.5);
+                const top = (dim(34, 43.4) + pad * 0.55) * (1 - side);
+                const bottom = (base - size * 0.73 - pad * 0.55) * (1 - side) + h * side;
+                const height = Math.min(h * 1.24, w * 0.48) * side +
+                  Math.min((bottom - top) / 0.6, w) * (1 - side);
+                const cx = w * (0.5 + 0.24 * side);
                 object(replace, cx - height * 0.012, (top + bottom) / 2 - height * 0.045, height);
                 c.globalCompositeOperation = 'source-over';
               } else object(replace, w / 2, h / 2, Math.min(h, w * 0.88));
             } else if (image.background && ['winner', 'style', 'token', 'venues', 'crates'].includes(key)) {
               const [sx, sy, sw, sh] = frames[format][key];
+              const custom = 1 - original;
               const scale = key === 'winner' ? Math.max(w / sw, h / sh)
-                : key === 'venues' ? w / sw : Math.min(1.2 * w / sw, 1.08 * h / sh);
+                : key === 'venues' ? w / sw : Math.min((1 + 0.2 * custom) * w / sw, (1 + 0.08 * custom) * h / sh);
               const dw = sw * scale, dh = sh * scale;
-              if (key === 'token' && image.sol && w > h * 1.1) {
-                object(image.sol, w / 2, h / 2, Math.max(h, w * 0.525));
-              } else {
+              const sol = key === 'token' && image.sol ? cell.landscape : 0;
+              if (sol < 1) {
                 // Inset the crop to keep the original rounded corners out
                 // of the resized tile. Blend the dark photographs at the edges.
                 if (!light) c.globalCompositeOperation = 'lighten';
-                c.drawImage(image.background, sx + 3, sy + 3, sw - 6, sh - 6, (w - dw) / 2,
+                const inset = 3 * custom;
+                c.drawImage(image.background, sx + inset, sy + inset, sw - 2 * inset, sh - 2 * inset, (w - dw) / 2,
                   key === 'venues' ? 0 : (h - dh) / 2, dw, dh);
                 c.globalCompositeOperation = 'source-over';
               }
+              if (sol > 0) {
+                c.globalAlpha = visibility * sol;
+                object(image.sol, w / 2, h / 2, Math.max(h, w * 0.525));
+                c.globalAlpha = visibility;
+              }
             }
-            if (!sideBySide && ['token', 'venues', 'style', 'crates', 'winner'].includes(key)) {
+            if (side < 1 && ['token', 'venues', 'style', 'crates', 'winner'].includes(key)) {
               const shade = c.createLinearGradient(0, 0, 0, h);
               const color = colors[key] || '#0d0d0d';
               shade.addColorStop(0, color + 'cc');
@@ -477,11 +579,15 @@ window.FTShare = (() => {
               shade.addColorStop(0.56, color + '00');
               shade.addColorStop(0.88, color + 'cc');
               shade.addColorStop(1, color);
+              c.globalAlpha = visibility * (1 - side) * (replace || liveWin || !image.background ? 1 : 1 - original);
               box(0, 0, w, h, shade);
             }
+            c.globalAlpha = visibility;
           }
           text(label, pad, dim(34, 43.4), labelSize, light ? '#0009' : muted, w - 2 * pad, 400, 'left', -0.02);
-          const max = sideBySide ? w * 0.48 - pad : key === 'venues' && full ? w * 0.59 : w - 2 * pad + 2;
+          const space = w - 2 * pad + 2;
+          const max = key === 'venues' ? space + (w * 0.59 - space) * original
+            : space + (w * 0.48 - pad - space) * side;
           text(value, pad - 1, base, size, light ? black : key === 'return' ? lime : white, max, 450, 'left', -0.02);
         });
       }
@@ -492,7 +598,7 @@ window.FTShare = (() => {
     c.roundRect(0, 0, W, H, 40);
     c.clip();
     box(0, 0, W, H, bg);
-    if (image.background && (kind !== 'recap' || selection.keys.size === presets.All.length))
+    if (!moving && image.background && (kind !== 'recap' || selection.keys.size === presets.All.length))
       c.drawImage(image.background, 0, 0, W, H);
     if (!image.background && marketScenes.includes(kind)) marketLayer();
     switch (kind) {
@@ -712,8 +818,15 @@ window.FTShare = (() => {
     const zoom = q('.share-zoom');
     const viewport = q('.share-placeholder');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let resize, outgoing, reveal;
+    let resize, outgoing, reveal, reflow;
+    function stopGrid() {
+      if (!reflow) return;
+      cancelAnimationFrame(reflow.frame);
+      reflow.layer.remove();
+      reflow = null;
+    }
     function clearLayers() {
+      stopGrid();
       outgoing?.remove();
       outgoing = null;
       reveal?.cancel();
@@ -737,20 +850,30 @@ window.FTShare = (() => {
       const { opacity, filter } = getComputedStyle(layer);
       return { opacity, filter };
     }
+    function previewFrame() {
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      const context = copy.getContext('2d');
+      context.drawImage(canvas, 0, 0);
+      if (reflow) {
+        context.globalAlpha = Number(reflow.layer.style.opacity);
+        context.drawImage(reflow.layer, 0, 0);
+      }
+      return copy;
+    }
     function resizePreview(tall, paperColor) {
       // A second click reverses the transition from the current frame.
       const from = previewBounds();
       const blurred = { opacity: 0, filter: 'blur(3px)' };
       const previous = layerState(canvas);
       const next = outgoing ? layerState(outgoing) : blurred;
+      const frame = previewFrame();
       finishResize();
       // Keep an inert copy of the outgoing composition during the crop change.
       // The real canvas always has the exact resolution used by Download.
-      outgoing = document.createElement('canvas');
+      outgoing = frame;
       outgoing.setAttribute('aria-hidden', 'true');
-      outgoing.width = canvas.width;
-      outgoing.height = canvas.height;
-      outgoing.getContext('2d').drawImage(canvas, 0, 0);
       canvas.after(outgoing);
       dialog.classList.toggle('share-portrait', tall);
       const to = previewBounds();
@@ -764,6 +887,49 @@ window.FTShare = (() => {
         { duration: 320, delay: 100, easing: 'ease-out', fill: 'backwards' },
       );
       resize.onfinish = finishResize;
+    }
+
+    // Animate on a temporary surface. Download, the accessible caption and
+    // the X draft all refer to the fully composed destination throughout.
+    function moveGrid(request, next, image, single, aspect) {
+      const from = reflow?.cells || request.cells;
+      const interpolate = gridTransition(from, next, aspect);
+      const layer = reflow?.layer || document.createElement('canvas');
+      if (reflow) cancelAnimationFrame(reflow.frame);
+      else {
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+        layer.setAttribute('aria-hidden', 'true');
+        canvas.after(layer);
+      }
+      const context = layer.getContext('2d');
+      // Blend from the full single-moment poster, or briefly preserve the
+      // visible artwork on interrupted clicks while rerouting the tiles.
+      const handoff = reflow ? 0.18 : request.single ? 0.4 : 0;
+      const poster = handoff && previewFrame();
+      const graphics = { ...(reflow?.graphics || request.graphics) };
+      if (!single) {
+        for (const [key, value] of Object.entries(image)) if (value) graphics[key] = value;
+      }
+      const motion = reflow = { layer, graphics, cells: from };
+      const start = performance.now();
+      const logo = q('.ft-dialog-brand');
+      const tick = (now) => {
+        const t = Math.max(0, now - start) / 490;
+        if (t >= 1 || reduced.matches || !dialog.open) return stopGrid();
+        motion.cells = interpolate(t);
+        context.clearRect(0, 0, layer.width, layer.height);
+        compose(context, report, studio.book, request.selection, fmt, logo, graphics,
+          toggle.checked, aspect, motion.cells);
+        if (t < handoff) {
+          context.globalAlpha = 1 - window.FTMotion.settle(t / handoff);
+          context.drawImage(poster, 0, 0);
+          context.globalAlpha = 1;
+        }
+        layer.style.opacity = single ? 1 - window.FTMotion.settle((t - 0.56) / 0.44) : 1;
+        motion.frame = requestAnimationFrame(tick);
+      };
+      tick(start);
     }
 
     // Inspect the very same canvas that is downloaded. Only its CSS size
@@ -814,14 +980,15 @@ window.FTShare = (() => {
     picker.onclick = (e) => {
       const button = e.target.closest('button');
       if (!button || button.getAttribute('aria-disabled') === 'true') return;
-      const { block, preset } = button.dataset;
-      if (preset) {
+      const { block, preset: choice } = button.dataset;
+      if (choice) {
+        if (choice === preset) return;
         keys.clear();
-        presets[preset].forEach((key) => keys.add(key));
+        presets[choice].forEach((key) => keys.add(key));
       } else if (keys.has(block)) keys.delete(block);
       else keys.add(block);
       updatePicker();
-      paint();
+      paint('grid');
     };
     updatePicker();
 
@@ -834,10 +1001,10 @@ window.FTShare = (() => {
       format = option.dataset.format;
       for (const item of formats.children)
         item.setAttribute('aria-pressed', item === option);
-      paint(true);
+      paint('format');
     };
 
-    async function paint(switchFormat = false) {
+    async function paint(change) {
       const request = current;
       if (!request) return;
       const job = ++version;
@@ -853,10 +1020,11 @@ window.FTShare = (() => {
         if (!posters.has(id)) posters.set(id, studio.poster(key, size));
         return posters.get(id);
       };
-      // Only a format change can retain the current image while decoding.
-      // Wipe both layers immediately for a privacy or content change.
-      const retain = switchFormat && !canvas.hidden && !reduced.matches;
       const tall = format === 'tall';
+      const switchFormat = tall !== dialog.classList.contains('share-portrait');
+      const cells = selection.kind === 'recap' ? gridState(keys, format) : null;
+      // A privacy change never retains either layer of the previous preview.
+      const retain = !!change && !canvas.hidden && !reduced.matches;
       if (!retain) {
         clearLayers();
         dialog.classList.toggle('share-portrait', tall);
@@ -875,8 +1043,14 @@ window.FTShare = (() => {
           logo.decode().catch(() => {}),
         ]);
         if (!popup.active || current !== request || job !== version) return;
-        if (retain && tall !== dialog.classList.contains('share-portrait'))
-          resizePreview(tall, paper[options.kind] || black);
+        if (retain && switchFormat) resizePreview(tall, paper[options.kind] || black);
+        else if (retain && change === 'grid' && request.cells) {
+          if (resize) finishResize();
+          moveGrid(request, cells, image, single, format);
+        }
+        request.cells = cells;
+        request.single = single;
+        request.graphics = single ? null : image;
         [canvas.width, canvas.height] = sizes[format];
         const { caption, post } = compose(ctx, report, studio.book, options, fmt, logo, image, toggle.checked, format);
         canvas.setAttribute('aria-label', caption);
