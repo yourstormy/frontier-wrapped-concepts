@@ -585,9 +585,27 @@ body.show-story {
   right: 0;
   width: var(--control-size);
 }
-.story-sound[aria-pressed='false'] .sound-on,
-.story-sound[aria-pressed='true'] .sound-off {
-  display: none;
+/* Draw the slash and its cutout together, with room for the round caps. */
+.sound-slash {
+  stroke-dasharray: 1 1.25;
+}
+.story-sound[aria-pressed='true'] .sound-slash {
+  stroke-dashoffset: 1.12;
+}
+.sound-waves {
+  transform-origin: 50% 50%;
+}
+.story-sound[aria-pressed='false'] .sound-waves {
+  opacity: 0.6;
+  transform: scale(0.92);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sound-slash {
+    transition: stroke-dashoffset 220ms cubic-bezier(.35, 0, .2, 1);
+  }
+  .sound-waves {
+    transition: opacity 180ms ease-out, transform 220ms ease-out;
+  }
 }
 .wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top button {
   color: #000;

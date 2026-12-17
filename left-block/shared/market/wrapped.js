@@ -547,9 +547,15 @@ window.FTWrapped = (() => {
         <button class="story-sound" type="button" aria-label="Sound" aria-pressed="false" title="Turn sound on">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"
             stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M1 5.5h2.7L7.5 2v12l-3.8-3.5H1Z"/>
-            <path class="sound-off" d="M10.5 6l4 4m0-4-4 4"/>
-            <path class="sound-on" d="M10.5 5.5a4 4 0 0 1 0 5M13 3a7.8 7.8 0 0 1 0 10"/>
+            <mask id="story-sound-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+              <rect width="16" height="16" fill="white" stroke="none"/>
+              <path class="sound-slash" pathLength="1" d="M1.5 1.5 14.5 14.5" stroke="black" stroke-width="3.6"/>
+            </mask>
+            <g mask="url(#story-sound-gap)">
+              <path d="M1 5.5h2.7L7.5 2v12l-3.8-3.5H1Z"/>
+              <path class="sound-waves" d="M10.5 5.5a4 4 0 0 1 0 5M13 3a7.8 7.8 0 0 1 0 10"/>
+            </g>
+            <path class="sound-slash" pathLength="1" d="M1.5 1.5 14.5 14.5"/>
           </svg>
         </button>
       </header>
