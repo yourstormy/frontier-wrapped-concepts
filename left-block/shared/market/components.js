@@ -11,6 +11,12 @@ window.FTComponents = (() => {
   function logo(scan = false) {
     return `<img class="lockup" src="${chosen}ui-${scan ? 'scan-' : ''}lockup.svg" width="146.109" height="24" alt="Frontier Traders">`;
   }
+  function dialogBrand() {
+    return `<img class="ft-dialog-brand" src="${chosen}share-lockup.svg" width="146.109" height="24" alt="Frontier Traders">`;
+  }
+  function closeButton(label) {
+    return `<button type="button" class="ft-close" aria-label="${label}">${icon('share-close')}</button>`;
+  }
   function button(text, variant = 'primary', { link = false, submit = false, arrow = true } = {}) {
     const tag = link ? 'a' : 'button';
     const props = link
@@ -84,5 +90,5 @@ window.FTComponents = (() => {
       </div>
     </section>`;
   }
-  return { background, icon, logo, action, button, dropdown, wallet, walletForm, loader };
+  return { background, icon, logo, dialogBrand, closeButton, action, button, dropdown, wallet, walletForm, loader };
 })();

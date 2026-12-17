@@ -642,12 +642,12 @@ window.FTShare = (() => {
   function create(stage, report, studio, controls, fmt) {
     const ui = window.FTComponents;
     const dialog = document.createElement('dialog');
-    dialog.className = 'share-preview';
+    dialog.className = 'share-preview ft-overlay';
     dialog.setAttribute('aria-labelledby', 'share-title');
     dialog.innerHTML = `
-      <img class="share-logo" src="../../assets/chosen/share-lockup.svg" alt="Frontier Traders">
+      ${ui.dialogBrand()}
       <div class="share-box">
-        <div class="share-panel">
+        <div class="share-panel ft-sheet">
           <div class="share-head">
             <h2 id="share-title" tabindex="-1" autofocus>Share preview</h2>
             <button type="button" class="share-zoom" aria-controls="share-image" aria-expanded="false">
@@ -656,9 +656,7 @@ window.FTShare = (() => {
               </svg>
               <span>Zoom</span>
             </button>
-            <button type="button" class="ft-close" aria-label="Close preview">
-              <img src="../../assets/chosen/share-close.svg" alt="">
-            </button>
+            ${ui.closeButton('Close preview')}
           </div>
           <div class="share-placeholder" id="share-image">
             <canvas role="img" hidden></canvas>
@@ -666,7 +664,7 @@ window.FTShare = (() => {
           </div>
           <div class="share-options">
             <label class="share-toggle"><input type="checkbox" role="switch" checked>Hide numbers</label>
-            <div class="share-formats" role="group" aria-label="PNG dimensions">
+            <div class="share-formats ft-segments" role="group" aria-label="PNG dimensions">
               ${Object.entries(sizes).map(([format, size]) =>
                 `<button type="button" data-format="${format}" aria-pressed="${format === 'wide'}"
                   aria-label="${format === 'wide' ? 'Landscape' : 'Portrait'} PNG, ${size.join(' by ')} pixels">
@@ -674,11 +672,11 @@ window.FTShare = (() => {
             </div>
           </div>
         </div>
-        <div class="share-picker" hidden>
+        <div class="share-picker ft-sheet" hidden>
           <div class="share-picker-head">
             <span>Highlights</span><span class="share-count" aria-live="polite"></span>
           </div>
-          <div class="share-presets" role="group" aria-label="Highlight presets">
+          <div class="share-presets ft-segments" role="group" aria-label="Highlight presets">
             ${Object.keys(presets)
               .map((key) => `<button type="button" data-preset="${key}">${key}</button>`)
               .join('')}
@@ -793,7 +791,7 @@ window.FTShare = (() => {
       const options = single
         ? { ...selection, kind: single, type: report.identity.match, day: report.identity.peak }
         : selection;
-      const logo = paper[options.kind] ? darkLogo : q('.share-logo');
+      const logo = paper[options.kind] ? darkLogo : q('.ft-dialog-brand');
       const poster = (key) => {
         const size = key === 'token' ? sizes[format] : null;
         const id = size ? key + format : key;

@@ -564,7 +564,7 @@ window.FTWrapped = (() => {
     rail.innerHTML = open + links(false);
     menu.innerHTML = `<div class="chapter-head">
       <h2 id="chapter-title">Chapters</h2>
-      <button type="button" aria-label="Close chapters">${ui.icon('share-close')}</button>
+      ${ui.closeButton('Close chapters')}
       </div><nav aria-label="Wrapped chapters">${links(true)}</nav>`;
     const footer = stage.querySelector('.story-bottom');
     footer.insertAdjacentHTML('beforeend', `${open}

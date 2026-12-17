@@ -84,7 +84,18 @@ window.FTHighlights = (() => {
   }
   const chevron = icon('M5 9l7 7 7-7', 16);
   const arrow = icon('M5 19 19 5M6 5h13v13', 16);
-  const close = icon('M5 5l14 14M19 5 5 19', 20);
+  // Each trace covers exactly the dates used to compute the displayed change.
+  function priceTrace(asset, start, end) {
+    const closes = asset.candles.slice(start, end + 1).map((day) => day[3]);
+    const low = Math.min(...closes);
+    const range = Math.max(...closes) - low;
+    const y = (close) => range ? (26 - 22 * (close - low) / range).toFixed(2) : 15;
+    const points = closes.map((price, i) => `${(2 + 84 * i / (end - start)).toFixed(2)},${y(price)}`);
+    return `<svg class="ft-trace" viewBox="0 0 90 30" fill="none" aria-hidden="true">
+      <polyline points="${points.join(' ')}" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+      <circle cx="86" cy="${y(closes.at(-1))}" r="2.4" fill="currentColor"/>
+    </svg>`;
+  }
   function coins({ symbol, quote }) {
     const img = (token) =>
       `<img alt="" width="28" height="28" src="../../assets/tokens/${token}.${token === 'SOL' || token === 'PUMP' ? 'jpg' : 'png'}">`;
@@ -110,15 +121,19 @@ window.FTHighlights = (() => {
     );
     const trigger = actions.querySelector('.ft-symbol');
     const dialog = document.createElement('dialog');
-    dialog.className = 'ft-choices';
+    dialog.className = 'ft-choices ft-overlay';
     dialog.setAttribute('aria-label', 'Explore 2026');
     dialog.innerHTML = `
-      <div class="ft-choice-head">
-        <button type="button" data-view="markets">Market moves</button>
-        <button type="button" data-view="leaders">Top traders</button>
-        <button type="button" class="ft-close" aria-label="Close highlights">${close}</button>
-      </div>
-      <div data-panel="markets">
+      ${window.FTComponents.dialogBrand()}
+      <div class="ft-choice-sheet ft-sheet">
+        <div class="ft-choice-head">
+          <div class="ft-segments" role="group" aria-label="Explore">
+            <button type="button" data-view="markets" aria-controls="ft-markets">Market moves</button>
+            <button type="button" data-view="leaders" aria-controls="ft-leaders">Top traders</button>
+          </div>
+          ${window.FTComponents.closeButton('Close highlights')}
+        </div>
+      <div id="ft-markets" data-panel="markets">
         <div class="ft-colhead"><span>Solana pairs</span><span>USD change</span></div>
         ${moments
           .map(([start, end, symbol], i) => {
@@ -128,7 +143,8 @@ window.FTHighlights = (() => {
             <button class="ft-choice" type="button" data-moment="${i}">
               ${coins(asset)}
               <span class="ft-line"><b>${asset.pair}</b><small>${asset.venue} · ${dates[start]} – ${dates[end]}</small></span>
-              <strong class="${gain >= 2 ? 'ft-surge' : ''}">${change.format(gain)}</strong>
+              ${priceTrace(asset, start, end)}
+              <strong>${change.format(gain)}</strong>
             </button>
             <a class="ft-source" href="${asset.url}" target="_blank" rel="noopener noreferrer" aria-label="View ${asset.pair} on ${asset.venue} in GeckoTerminal">${arrow}</a>
           </div>`;
@@ -136,20 +152,24 @@ window.FTHighlights = (() => {
           .join('')}
         <p>Daily closes in USD · 2026 · GeckoTerminal</p>
       </div>
-      <div data-panel="leaders" hidden>
+      <div id="ft-leaders" data-panel="leaders" hidden>
         <div class="ft-colhead"><span>Frontier Season 1</span><span>Top 3 by PnL</span></div>
         ${leaders
           .map(
             ([name, total, weeks], i) => `
           <details name="trader" ${i === 0 ? 'open' : ''}>
-            <summary><span>${i + 1}</span><b>${name}</b><strong>${total}</strong>${chevron}</summary>
-            <div class="ft-weeks">Weekly top 10 finishes
-              ${weeks.map(([week, rank, pnl]) => `<div><span>Week ${week}</span><span>#${rank}</span><b>${pnl}</b></div>`).join('')}
-            </div>
+            <summary><span>0${i + 1}</span><b>${name}</b><strong>${total}</strong>${chevron}</summary>
+            <table class="ft-weeks" aria-label="${name} weekly top 10 finishes">
+              <thead><tr><th>Top 10 finishes</th><th>Rank</th><th>PnL</th></tr></thead>
+              <tbody>
+                ${weeks.map(([week, rank, pnl]) => `<tr><td>Week ${week}</td><td>#${rank}</td><td>${pnl}</td></tr>`).join('')}
+              </tbody>
+            </table>
           </details>`,
           )
           .join('')}
         <p>23 Sep – 7 Nov 2026 · <a href="https://www.frontiertraders.com/seasons/s1/recap" target="_blank" rel="noopener noreferrer">Season standings ${arrow}</a></p>
+      </div>
       </div>`;
     document.body.append(dialog);
     function view(name) {
@@ -159,7 +179,7 @@ window.FTHighlights = (() => {
       });
       trigger.setAttribute('aria-expanded', String(name === 'markets'));
       if (!dialog.open) dialog.showModal();
-      dialog.scrollTop = 0;
+      dialog.querySelector('[data-panel]:not([hidden])').scrollTop = 0;
       dialog.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     }
     trigger.onclick = pair.onclick = () => view('markets');
@@ -172,11 +192,7 @@ window.FTHighlights = (() => {
         choose(Number(button.dataset.moment));
       }
       if (button?.classList.contains('ft-close')) dialog.close();
-      if (e.target === dialog) {
-        const box = dialog.getBoundingClientRect();
-        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
-          dialog.close();
-      }
+      if (e.target === dialog) dialog.close();
     });
     dialog.addEventListener('close', () => {
       trigger.setAttribute('aria-expanded', 'false');

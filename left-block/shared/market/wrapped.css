@@ -1,4 +1,5 @@
 /* Landing and the six curated market moves. */
+:root { --ft-panel: #151515 }
 .ft-wrapped {
   --soft: #b6b6b6;
   --line: #353535;
@@ -245,14 +246,10 @@ html.shot .ft-wrapped .demo-wallet {
 .ft-wrapped .ft-button.ft-primary {
   justify-content: space-between;
   padding: 0 32px;
-  background: var(--ft-brand);
 }
 .ft-wrapped .ft-button.ft-tertiary {
   background: var(--field-hover);
   color: white;
-}
-.ft-wrapped .ft-button.ft-primary:enabled:hover {
-  background: var(--brand-hover);
 }
 .ft-wrapped .ft-button.ft-secondary:hover {
   background: #dedede;
@@ -266,9 +263,62 @@ html.shot .ft-wrapped .demo-wallet {
   justify-content: center;
   cursor: not-allowed;
 }
-.ft-button:disabled img {
-  display: none;
+/* The label and arrow keep their slots through validation. The fill follows
+   the same left-to-right motion as the scan that follows submission. */
+.ft-wrapped .ft-submit [data-cta] {
+  --fill: var(--ft-brand);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  justify-content: space-between;
+  background: var(--ft-surface);
 }
+.ft-submit [data-cta]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fill);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.ft-submit [data-cta]:enabled::before {
+  transform: scaleX(1);
+}
+/* The moving edge inverts only the part of the label it has reached. */
+.ft-submit [data-cta] span { mix-blend-mode: difference }
+.ft-submit [data-cta]:enabled span { color: var(--fill) }
+.ft-submit [data-cta]:disabled span {
+  transform: translateX(calc(50cqw - 50%));
+}
+.ft-submit [data-cta]:disabled img {
+  display: block;
+  opacity: 0;
+  transform: translate(-12px, 12px);
+}
+@media (hover: hover) {
+  .ft-submit [data-cta]:enabled:hover { --fill: var(--brand-hover) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ft-submit [data-cta] span { transition: transform 230ms ease-out, color 90ms 150ms }
+  .ft-submit [data-cta]::before { transition: transform 230ms ease-out }
+  .ft-submit [data-cta]:enabled::before {
+    transition: transform 510ms cubic-bezier(.23,.8,.24,1), background-color 90ms;
+  }
+  .ft-submit [data-cta]:enabled span {
+    transition: transform 510ms 90ms cubic-bezier(.18,.8,.21,1), color 90ms;
+  }
+  .ft-submit [data-cta]:enabled img {
+    animation: ft-arrow-ready 460ms 195ms cubic-bezier(.2,.76,.22,1) backwards;
+  }
+  @keyframes ft-arrow-ready {
+    from { opacity: 0; transform: translate(-12px, 12px) }
+    65% { opacity: 1; transform: translate(1.5px, -1.5px) }
+    to { opacity: 1; transform: translate(0) }
+  }
+}
+
 @media (max-width: 900px), (max-width: 1000px) and (max-height: 540px) {
   /* Split the safe viewport at the centre of the gutter. Extra wallets and
      validation messages extend the document below the fold. */
@@ -2345,7 +2395,7 @@ h2 + .story-sub,
     opacity: 0.65;
   }
 }
-/* Chapter ruler. The active mark changes at the same midpoint as the copy. */
+/* The chapter scale stays narrow until the pointer or keyboard reaches it. */
 .chapter-rail {
   display: none;
   position: absolute;
@@ -2357,8 +2407,8 @@ h2 + .story-sub,
   color: white;
   --mark: var(--accent);
   --halo: #000;
-  --pitch: clamp(24px, 3.15dvh, 32px);
-  font-size: 14px;
+  --pitch: clamp(24px, 2.65dvh, 28px);
+  font-size: 12px;
   line-height: 1;
 }
 .wrapped-stage:is([data-top='grey'], [data-top='lime']) .chapter-rail {
@@ -2370,22 +2420,21 @@ h2 + .story-sub,
   content: '';
   position: absolute;
   pointer-events: none;
-  inset: -48px calc(-1 * var(--gutter)) -48px -64px;
+  inset: -40px calc(-1 * var(--gutter)) -40px -28px;
   background: linear-gradient(90deg, transparent, var(--halo));
   mask-image: linear-gradient(transparent, black 14%, black 86%, transparent);
-  opacity: .58;
+  opacity: .5;
 }
 .chapter-count {
   display: flex;
   align-items: center;
-  gap: .32em;
+  gap: .3em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   letter-spacing: -.015em;
 }
 .chapter-count b { font-weight: 450 }
-.chapter-count span { opacity: .48 }
-.chapter-count b + span { margin-left: .04em }
+.chapter-count span { opacity: .5 }
 .chapter-rail button {
   pointer-events: auto;
   display: flex;
@@ -2397,77 +2446,60 @@ h2 + .story-sub,
   text-shadow: 0 1px 5px var(--halo);
   cursor: pointer;
 }
-.chapter-rail .chapter-open {
+.chapter-rail :is(.chapter-open, button:last-child) {
   height: 38px;
-  margin-bottom: 4px;
+}
+.chapter-rail :is(.chapter-count, svg) {
+  opacity: .62;
 }
 .chapter-rail button i {
   display: block;
-  width: 14px;
-  height: 2px;
+  width: 10px;
+  height: 1px;
   background: currentColor;
-  opacity: .36;
+  opacity: .25;
   transform-origin: right;
-  box-shadow: 0 0 4px var(--halo);
+  box-shadow: 0 0 3px var(--halo);
 }
-.chapter-rail .passed i { opacity: .76 }
+.chapter-rail .passed i { opacity: .5 }
 .chapter-rail button:is(:hover, :focus-visible) i {
   opacity: 1;
   transform: scaleX(1.6);
 }
 .chapter-rail button[aria-current] i {
-  opacity: 1;
-  transform: scaleX(2.35);
+  opacity: .92;
+  height: 2px;
+  transform: scaleX(2);
   background: var(--mark);
 }
-.chapter-rail .chapter-name,
-.chapter-rail .chapter-open::before {
+.chapter-rail .chapter-name {
   position: absolute;
-  right: 44px;
+  right: 32px;
   white-space: nowrap;
   background: #151515f7;
   padding: 9px 12px;
   color: white;
+  font-size: 14px;
   border-radius: 7px;
   opacity: 0;
   transform: translateX(5px);
   pointer-events: none;
 }
-.chapter-rail .chapter-open::before {
-  content: 'Chapters';
-  right: 58px;
-}
-.chapter-rail button[aria-current] .chapter-name {
-  color: var(--accent);
-}
-.chapter-rail button:last-child {
-  height: 38px;
-  margin-top: 4px;
-  width: max-content;
-  justify-self: end;
-  gap: 8px;
-}
-.chapter-rail button:last-child .chapter-name {
-  position: static;
-  opacity: .75;
-  color: inherit;
-  padding: 0;
-  background: none;
-  transform: none;
-}
-.chapter-rail button:last-child:is(:hover, :focus-visible, [aria-current]) {
+.chapter-rail button[aria-current] .chapter-name { color: var(--accent) }
+.chapter-rail button:last-child:is(:hover, :focus-visible, [aria-current]) svg {
   color: var(--mark);
+  opacity: 1;
 }
-.chapter-rail button:is(:hover, :focus-visible) .chapter-name,
-.chapter-rail .chapter-open:is(:hover, :focus-visible)::before {
+.chapter-rail button:is(:hover, :focus-visible) :is(.chapter-name, .chapter-count) {
   opacity: 1;
   transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .chapter-rail :is(i, .chapter-name), .chapter-rail .chapter-open::before {
+  .chapter-rail :is(i, svg, .chapter-name, .chapter-count) {
     transition: transform 280ms cubic-bezier(.19,.75,.25,1), opacity 180ms, background-color 180ms;
   }
 }
+
 .story-bottom :is(.chapter-open, .chapter-skip) {
   position: absolute;
   top: 50%;
@@ -2480,6 +2512,7 @@ h2 + .story-sub,
   gap: 8px;
   font-size: 13px;
 }
+.story-bottom :is(.chapter-open, .chapter-skip):not(:hover, :focus-visible) { opacity: .75 }
 .story-bottom .chapter-open { left: 0 }
 .story-bottom .chapter-skip { right: 0 }
 .story-bottom .chapter-skip svg:last-child,
@@ -2495,15 +2528,6 @@ h2 + .story-sub,
 @media (max-width: 1359px) {
   .chapter-rail { right: 16px }
   .chapter-rail::before { right: -16px }
-  .chapter-rail button:last-child { width: 48px }
-  .chapter-rail button:last-child .chapter-name {
-    position: absolute;
-    right: 36px;
-    background: #151515f7;
-    color: white;
-    padding: 9px 12px;
-    opacity: 0;
-  }
 }
 @media (max-width: 520px) {
   .story-bottom .chapter-skip span { display: none }
@@ -2521,9 +2545,9 @@ h2 + .story-sub,
   margin: auto;
   max-height: min(88dvh, 702px);
   color: #fff;
-  background: #151515;
+  background: var(--ft-panel);
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--ft-control-radius);
   padding: 0;
   overscroll-behavior: contain;
   font-size: 16px;
@@ -2536,7 +2560,7 @@ h2 + .story-sub,
 .chapter-head {
   position: sticky;
   top: 0;
-  background: #151515;
+  background: var(--ft-panel);
   padding: 8px 8px 6px 20px;
   display: flex;
   align-items: center;
@@ -2564,8 +2588,8 @@ h2 + .story-sub,
 #chapters nav button:is(:hover, :focus-visible) { background: #ffffff18 }
 #chapters button, .story-bottom button { cursor: pointer }
 
-/* A transparent modal keeps the lockup and the share panel above the blur. */
-.share-preview {
+/* Share and market dialogs have one frame, lockup and surface. */
+.ft-overlay {
   --logo-top: max(32px, env(safe-area-inset-top));
   --edge: calc(var(--logo-top) + 40px);
   position: fixed;
@@ -2583,7 +2607,7 @@ h2 + .story-sub,
   overscroll-behavior: contain;
   overflow: auto;
 }
-.share-preview[open] {
+.ft-overlay[open] {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2593,13 +2617,14 @@ h2 + .story-sub,
 .wrapped-stage:has(.share-preview[open]) :is(.story-top, .story-bottom, .chapter-rail) {
   visibility: hidden;
 }
+.ft-wrapped:has(.ft-choices[open]) > .frame,
 .wrapped-stage:has(.share-preview[open]) :is(.story-orbit, .story-scroll) {
   filter: blur(100px);
 }
-.share-preview::backdrop {
+.ft-overlay::backdrop {
   background: rgb(0 0 0 / 70%);
 }
-.share-logo {
+.ft-dialog-brand {
   position: absolute;
   top: var(--logo-top);
 }
@@ -2614,7 +2639,9 @@ h2 + .story-sub,
   padding: var(--pad) var(--pad) calc(var(--pad) - 8px);
   display: grid;
   gap: 16px;
-  background: #151515;
+}
+.ft-sheet {
+  background: var(--ft-panel);
   border-radius: var(--ft-control-radius);
   letter-spacing: -0.01em;
   font-weight: 450;
@@ -2640,15 +2667,17 @@ h2 + .story-sub,
   font-size: 20px;
   letter-spacing: -0.01em;
 }
-.share-head .ft-close {
+.ft-sheet .ft-close {
   position: relative;
+  border-radius: 4px;
+  transition: filter 180ms;
   display: block;
   line-height: 0;
 }
-.share-head .ft-close:focus:not(:focus-visible) {
+.ft-sheet .ft-close:focus:not(:focus-visible) {
   outline: none;
 }
-.share-head .ft-close::before {
+.ft-sheet .ft-close::before {
   content: '';
   position: absolute;
   inset: -12px;
@@ -2725,7 +2754,7 @@ h2 + .story-sub,
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .share-preview[open] .share-box {
+  .ft-overlay[open] :is(.share-box, .ft-choice-sheet) {
     animation: share-open 310ms cubic-bezier(.19,.72,.23,1);
   }
   @keyframes share-open {
@@ -2733,7 +2762,7 @@ h2 + .story-sub,
   }
 }
 @media (hover: hover) {
-  .share-head .ft-close:hover {
+  :is(.ft-sheet, .chapter-head) .ft-close:hover {
     filter: brightness(2);
   }
   .ft-wrapped .demo-wallet:enabled:hover {
@@ -2744,8 +2773,6 @@ h2 + .story-sub,
 /* The editor lives outside the exported canvas. Keep the action buttons
    in the preview column so they do not move as the selection changes. */
 .share-picker {
-  background: #151515;
-  border-radius: var(--ft-control-radius);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -2761,13 +2788,6 @@ h2 + .story-sub,
   font-weight: 450;
 }
 .share-count { color: #aaa; font-size: 14px; font-weight: 400 }
-.share-presets {
-  display: flex;
-  gap: 3px;
-  background: #000;
-  border-radius: 9px;
-  padding: 4px;
-}
 .share-picker button {
   appearance: none;
   color: #aaa;
@@ -2789,7 +2809,6 @@ h2 + .story-sub,
 @media (hover: hover) {
   .share-picker button:hover { color: white; background: #262626 }
 }
-.share-picker .share-presets [aria-pressed='true'] { background: white; color: black }
 #share-fields {
   display: grid;
   flex: 1;
@@ -2838,14 +2857,14 @@ h2 + .story-sub,
 /* Keep all 11 choices in the same place while switching presets. Reserve
    the action row first and let only the list scroll on very short screens. */
 @media (max-width: 939.98px), (max-height: 679.98px) {
-  .share-preview {
+  .ft-overlay {
     --top: max(12px, env(safe-area-inset-top));
     --bottom: max(12px, env(safe-area-inset-bottom));
     --available: calc(100dvh - var(--top) - var(--bottom));
     --pad-x: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
     padding: var(--top) var(--pad-x) var(--bottom);
   }
-  .share-logo {
+  .ft-dialog-brand {
     display: none;
   }
   .share-box {
@@ -2945,7 +2964,7 @@ h2 + .story-sub,
     --top: calc(var(--logo-top) + 40px);
     --bottom: var(--top);
   }
-  .share-preview:not(.sharing-recap) .share-logo {
+  .share-preview:not(.sharing-recap) .ft-dialog-brand {
     display: block;
   }
 }
@@ -2953,7 +2972,7 @@ h2 + .story-sub,
   .sharing-recap {
     --top: calc(var(--logo-top) + 40px);
   }
-  .sharing-recap .share-logo {
+  .sharing-recap .ft-dialog-brand {
     display: block;
   }
 }
@@ -3020,7 +3039,7 @@ h2 + .story-sub,
   --bottom: max(12px, env(safe-area-inset-bottom));
   padding: var(--top) 0 var(--bottom);
 }
-.share-preview.inspecting :is(.share-logo, .share-picker, .share-buttons, .share-options) {
+.share-preview.inspecting :is(.ft-dialog-brand, .share-picker, .share-buttons, .share-options) {
   display: none;
 }
 .inspecting .share-box,
@@ -3059,13 +3078,20 @@ h2 + .story-sub,
   max-width: none;
   cursor: zoom-out;
 }
-.share-formats {
+.ft-segments {
   display: flex;
   gap: 3px;
   padding: 3px;
   border-radius: 8px;
   background: #000;
+}
+.ft-sheet .ft-segments button {
+  min-height: 34px;
+  background: transparent;
+  border-radius: 6px;
   color: #aaa;
+  cursor: pointer;
+  transition: color 160ms, background-color 160ms;
 }
 .share-formats button {
   display: inline-flex;
@@ -3074,11 +3100,8 @@ h2 + .story-sub,
   gap: 7px;
   white-space: nowrap;
   padding: 0 12px;
-  min-height: 34px;
-  border-radius: 6px;
   font: inherit;
   letter-spacing: -0.015em;
-  transition: color 160ms, background 160ms;
 }
 .share-formats i {
   width: 17px;
@@ -3091,16 +3114,16 @@ h2 + .story-sub,
   height: 14px;
 }
 @media (hover: hover) {
-  .share-formats button:hover {
+  .ft-sheet .ft-segments button:hover {
     background: #262626;
     color: #fff;
   }
 }
-.share-formats button[aria-pressed='true'] {
+.ft-sheet .ft-segments button[aria-pressed='true'] {
   background: #fff;
   color: #000;
 }
-.share-formats button:focus-visible {
+.ft-sheet .ft-segments button:focus-visible {
   outline: 2px solid var(--ft-brand);
   outline-offset: 1px;
 }
@@ -3123,7 +3146,7 @@ h2 + .story-sub,
   .share-portrait:not(.inspecting) .share-placeholder {
     height: min(125vw - 50px, var(--available) - 162px, 600px);
   }
-  .share-formats button {
+  .ft-sheet .share-formats button {
     padding-inline: 8px;
     min-height: 32px;
   }
@@ -3138,240 +3161,270 @@ h2 + .story-sub,
   .share-toggle { font-size: 13px; gap: 6px }
 }
 @media (max-width: 370px), (max-height: 380px) {
-  .share-formats button { padding-inline: 5px; font-size: 11px }
+  .ft-sheet .share-formats button { padding-inline: 5px; font-size: 11px }
   .share-toggle { font-size: 12px }
 }
 
-/* Market and season selection follows the wallet form's 440 × 68 fields. */
+/* Market and season detail use the same sheet and segmented controls as Share. */
 .ft-choices {
-  --underlay: #0d0d0d;
-  --label: #a2a2a2;
-  margin: auto;
-  width: min(490px, calc(100% - 24px));
-  max-width: none;
-  max-height: calc(100dvh - 32px);
-  padding: 24px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid #222;
-  border-radius: 16px;
-  color: var(--ft-primary);
-  background: var(--ft-bg);
+  --inset: 14px;
+  --action: 44px;
+  --coin: 26px;
+  --row: clamp(60px, 7.7dvh, 70px);
+  --label: #aaa;
+  --cell-gap: 12px;
   color-scheme: dark;
-  font: inherit;
+  font-size: 16px;
+  overflow: hidden;
+}
+.ft-choices .ft-dialog-brand { pointer-events: none }
+/* Both panels size the same track. The controls stay anchored while the
+   visible surface ends just below the active list, even with all rows shut. */
+.ft-choice-sheet {
+  --pad-x: 24px;
+  --pad-y: 24px;
+  width: min(100%, 560px);
+  margin-block: auto;
+  min-height: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  background: transparent;
+  pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-.ft-choices::backdrop {
-  background: rgb(0 0 0 / 68%);
+.ft-choice-head, .ft-choices [data-panel] {
+  background: var(--ft-panel);
+  padding-inline: var(--pad-x);
+  pointer-events: auto;
 }
 .ft-choices :is(button, a, summary) {
-  background: none;
   border: 0;
-  font: inherit;
-  text-decoration: none;
+  background: none;
   color: inherit;
+  text-decoration: none;
   cursor: pointer;
-  transition:
-    background-color 0.16s,
-    color 0.16s;
+  -webkit-tap-highlight-color: transparent;
+}
+.ft-choices :is(button, a, summary):focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
 }
 .ft-choice-head,
 .ft-colhead,
 .ft-choice-row,
-.ft-choice,
 .ft-choices summary,
 .ft-source {
   display: flex;
   align-items: center;
 }
 .ft-choice-head {
-  gap: 4px;
+  justify-content: space-between;
+  padding-block: var(--pad-y) 16px;
+  border-radius: var(--ft-control-radius) var(--ft-control-radius) 0 0;
 }
-.ft-choice-head button {
-  background: var(--ft-surface);
-  min-height: 48px;
-  border-radius: var(--ft-control-radius);
-  font-size: 16px;
+.ft-choice-head .ft-segments {
+  width: min(300px, 100% - 44px);
+  font-size: 15px;
+}
+.ft-choice-head .ft-segments button {
   flex: 1;
   font-weight: 450;
-  color: var(--label);
+  letter-spacing: -.01em;
+  min-height: 36px;
 }
-.ft-choice-head button[aria-pressed='true'] {
-  background: var(--ft-primary);
-  color: var(--ft-bg);
+.ft-choices [data-panel] {
+  grid-area: 2 / 1;
+  align-self: start;
+  max-height: 100%;
+  min-height: 0;
+  padding-bottom: var(--pad-y);
+  border-radius: 0 0 var(--ft-control-radius) var(--ft-control-radius);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #464646 transparent;
 }
-.ft-choice-head .ft-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 48px;
+.ft-choices [data-panel][hidden] {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
 }
 .ft-colhead {
   justify-content: space-between;
-  font-size: 14px;
   color: var(--label);
-  margin: 28px 0 16px;
-  padding: 0 48px 0 20px;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 10px var(--action) 14px var(--inset);
 }
-.ft-choice-row,
-.ft-choices details {
-  margin-bottom: 4px;
-  background: var(--ft-surface);
-  border-radius: var(--ft-control-radius);
-  min-height: 68px;
+.ft-choice-row, .ft-choices details {
+  --underlay: var(--ft-panel);
+  position: relative;
+  border-radius: 8px;
+  background: var(--underlay);
 }
-.ft-choices .ft-choice,
-.ft-choices summary {
-  min-height: 68px;
-  padding-left: 20px;
+.ft-choice-row + .ft-choice-row::before,
+.ft-choices details + details::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--inset) auto;
+  height: 1px;
+  background: #ffffff14;
+  pointer-events: none;
+}
+.ft-choice-row:has([aria-current=true]), .ft-choices details[open] {
+  --underlay: #242424;
+}
+.ft-choice-row:has([aria-current=true])::before,
+.ft-choice-row:has([aria-current=true]) + .ft-choice-row::before,
+.ft-choices details[open]::before,
+.ft-choices details[open] + details::before {
+  background: transparent;
+}
+.ft-choice, .ft-choices summary {
+  min-height: var(--row);
+  padding-left: var(--inset);
+  font-size: 17px;
+  line-height: 1.15;
+  border-radius: 8px;
+  letter-spacing: -.015em;
   text-align: left;
-  font-size: 18px;
-  border-radius: var(--ft-control-radius);
-  gap: 12px;
-  letter-spacing: -0.01em;
+}
+.ft-choice {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) 90px 98px;
+  gap: var(--cell-gap);
   flex: 1;
+  min-width: 0;
 }
-.ft-choice strong,
-.ft-choices summary strong {
-  margin-left: auto;
-  font-weight: 450;
+.ft-choice .ft-line b { font-size: inherit }
+.ft-choice .ft-line small {
+  font-weight: 400;
+  letter-spacing: -.01em;
+  line-height: 1.2;
 }
-.ft-choices :is(.ft-surge, details[open] strong) {
+.ft-choices :is(strong, b) { font-weight: 450 }
+.ft-choice strong { justify-self: end }
+.ft-trace {
+  width: 100%;
+  color: #969696;
+}
+.ft-choice[aria-current=true] :is(.ft-trace, strong),
+.ft-choices details[open] strong {
   color: var(--ft-brand);
 }
-.ft-choices .ft-source {
-  width: 48px;
-  min-height: 56px;
-  border-radius: var(--ft-control-radius);
-  justify-content: center;
-  color: var(--label);
+.ft-choices .ft-source,
+.ft-choices summary svg {
+  width: var(--action);
+  flex: none;
+  color: #999;
 }
-.ft-choice-row:has([aria-current='true']) {
-  background: #191919;
-  --underlay: #191919;
-  box-shadow: inset 0 0 0 1px #646464;
+.ft-source {
+  align-self: stretch;
+  justify-content: center;
+  border-radius: 8px;
 }
 .ft-choices summary {
-  padding-right: 16px;
-  gap: 16px;
   list-style: none;
 }
-.ft-choices summary::-webkit-details-marker {
-  display: none;
-}
-.ft-choices summary b {
-  font-weight: 450;
-}
-.ft-choices summary :is(svg, span) {
+.ft-choices summary::-webkit-details-marker { display: none }
+.ft-choices summary span {
+  width: 32px;
   color: var(--label);
-}
-.ft-choices details[open] svg {
-  transform: rotate(180deg);
-}
-.ft-weeks {
+  font-weight: 400;
   font-size: 14px;
+}
+.ft-choices summary strong { margin-left: auto }
+.ft-choices details[open] svg { transform: rotate(180deg) }
+.ft-weeks {
+  --start: calc(var(--inset) + 32px);
+  width: calc(100% - var(--start) - var(--action));
+  margin: 0 var(--action) 0 var(--start);
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 400;
+  color: #dedede;
+}
+.ft-weeks th {
+  border-top: 1px solid #ffffff14;
+  padding: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--label);
-  padding: 0 48px 16px;
 }
-.ft-weeks div {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  margin-top: 12px;
-}
-.ft-weeks b {
-  color: white;
-  font-weight: 450;
-}
+.ft-weeks :is(td, th):nth-child(2) { text-align: center }
+.ft-weeks :is(td, th):last-child { text-align: right; width: 35% }
+.ft-weeks td { padding: 8px 0 }
+.ft-weeks td:last-child { color: white; font-weight: 450 }
+.ft-weeks tr:last-child td { padding-bottom: 20px }
 .ft-choices p {
   text-align: center;
-  margin-top: 20px;
-  font-size: 14px;
   color: var(--label);
+  font: 400 13px/1.35 'ABC Schengen A', sans-serif;
+  margin-top: 20px;
 }
 .ft-choices p a {
-  color: #fff;
-  white-space: nowrap;
-}
-.ft-choices p svg {
-  vertical-align: middle;
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: white;
 }
 @media (hover: hover) {
-  .ft-choice-head button:not([aria-pressed='true']):hover,
-  .ft-choice-row:hover,
-  .ft-choices summary:hover {
-    background: #1c1c1c;
-    color: white;
-    --underlay: #1c1c1c;
+  .ft-choice-row:hover, .ft-choices details:not([open]):has(summary:hover) {
+    --underlay: #2a2a2a;
   }
-  .ft-choices .ft-source:hover {
-    color: #fff;
-    background: #252525;
+  .ft-choice-row:hover .ft-source, .ft-choices summary:hover svg { color: white }
+  .ft-choices .ft-source:hover, .ft-choices p a:hover { color: var(--ft-brand) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ft-choice-head .ft-segments { position: relative; isolation: isolate }
+  .ft-choice-head .ft-segments::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 3px auto 3px 3px;
+    width: calc((100% - 9px) / 2);
+    border-radius: 6px;
+    background: white;
+    transition: transform 300ms cubic-bezier(.22,.74,.21,1);
   }
-  .ft-choices p a:hover {
-    text-decoration: underline;
+  .ft-choice-head .ft-segments:has([data-view=leaders][aria-pressed=true])::before {
+    transform: translateX(calc(100% + 3px));
+  }
+  .ft-choice-head .ft-segments button[aria-pressed=true] { background: transparent }
+  .ft-choice-row, .ft-choices details { transition: background-color 180ms }
+  .ft-source svg, .ft-choices summary svg { transition: transform 260ms cubic-bezier(.22,.74,.21,1), color 180ms }
+  .ft-source:hover svg { transform: translate(2px,-2px) }
+  .ft-choices [data-panel]:not([hidden]) > *, .ft-weeks {
+    animation: detail-in 250ms cubic-bezier(.22,.74,.21,1);
+  }
+  @keyframes detail-in {
+    from { opacity: 0; transform: translateY(4px) }
   }
 }
-@media (max-width: 490px) {
-  .ft-choices {
-    padding: 16px 12px;
-    --coin: 23px;
-  }
-  .ft-choices .ft-choice,
-  .ft-choices summary {
-    padding-left: 12px;
-    gap: 8px;
-    font-size: 16px;
-  }
-  .ft-choices summary {
-    padding-right: 12px;
-  }
-  .ft-choice-head button {
-    font-size: 14px;
-    min-height: 44px;
-  }
-  .ft-choice-head .ft-close {
-    width: 44px;
-  }
-  .ft-choices .ft-line b {
-    font-size: 16px;
-  }
-  .ft-choices .ft-line small {
-    font-size: 12px;
-  }
-  .ft-choices .ft-source {
-    width: 40px;
-  }
-  .ft-colhead {
-    padding: 0 40px 0 12px;
-    margin: 24px 0 12px;
-    font-size: 13px;
-  }
-  .ft-weeks {
-    padding: 0 40px 16px 32px;
-  }
-  .ft-choices p {
-    font-size: 12px;
-  }
+@media (max-width: 550px), (max-height: 600px) {
+  .ft-choice-sheet { --pad-x: 16px; --pad-y: 16px }
+  .ft-choices { --inset: 8px; --coin: 23px; --cell-gap: 8px; --action: 36px }
+  .ft-choice-head { padding-bottom: 8px }
+  .ft-choice-head .ft-segments { font-size: 14px }
+  .ft-choice, .ft-choices summary { font-size: 16px }
+  .ft-choice .ft-line small, .ft-choices p { font-size: 12px }
+  .ft-colhead { font-size: 13px; padding-block: 10px }
+  .ft-choices p { margin-top: 16px }
+  .ft-choices summary span { width: 26px }
+  .ft-weeks { --start: calc(var(--inset) + 26px) }
 }
-@media (max-width: 374px) {
-  .ft-choices {
-    --coin: 20px;
-    padding: 12px 8px;
-    width: calc(100% - 16px);
-  }
-  .ft-choices .ft-choice,
-  .ft-choices summary {
-    padding-left: 8px;
-    gap: 4px;
-    font-size: 14px;
-  }
-  .ft-choices .ft-line small {
-    font-size: 11px;
-  }
-  .ft-choices .ft-line b {
-    font-size: 16px;
-  }
-  .ft-choices .ft-source {
-    width: 32px;
-  }
+@media (max-width: 550px) {
+  .ft-choice { grid-template-columns: auto minmax(0, 1fr) auto }
+  .ft-trace { display: none }
+}
+@media (max-width: 389px) {
+  .ft-choices { --inset: 6px; --coin: 19px; --cell-gap: 6px; --action: 32px }
+  .ft-choice-sheet { --pad-x: 10px }
+  .ft-choice, .ft-choices summary { font-size: 14px }
+  .ft-choice .ft-line small, .ft-choices p { font-size: 11px }
+  .ft-choice-head .ft-segments { font-size: 13px }
+  .ft-choices summary span { width: 22px; font-size: 12px }
+  .ft-weeks { --start: calc(var(--inset) + 22px); font-size: 13px }
 }
