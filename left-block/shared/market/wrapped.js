@@ -545,7 +545,6 @@ window.FTWrapped = (() => {
         <button class="story-back" type="button" aria-label="Back to wallets">${ui.icon('ui-back', 14, 14)}<span>Wallets</span></button>
         ${ui.logo(true)}
         <button class="story-sound" type="button" aria-label="Sound" aria-pressed="false" title="Turn sound on">
-          <span>Sound</span>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"
             stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M1 5.5h2.7L7.5 2v12l-3.8-3.5H1Z"/>

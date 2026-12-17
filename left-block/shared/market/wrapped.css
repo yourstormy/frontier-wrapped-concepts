@@ -544,6 +544,8 @@ body.show-story {
   pointer-events: none;
 }
 .story-top {
+  --control-size: 38px;
+  --glass-hover: var(--field-hover);
   top: max(var(--edge), env(safe-area-inset-top));
 }
 .story-bottom {
@@ -566,22 +568,22 @@ body.show-story {
   line-height: 1;
   letter-spacing: -0.01em;
   border-radius: 8px;
-  padding: 12px 16px;
 }
 .story-top button {
-  min-width: 96px;
   position: absolute;
+  height: var(--control-size);
   gap: 6px;
   background: var(--glass);
   color: var(--muted);
 }
 .story-top .story-back {
   left: 0;
-  padding-left: 12px;
+  min-width: 96px;
+  padding-inline: 12px 16px;
 }
 .story-top .story-sound {
   right: 0;
-  padding-right: 12px;
+  width: var(--control-size);
 }
 .story-sound[aria-pressed='false'] .sound-on,
 .story-sound[aria-pressed='true'] .sound-off {
@@ -594,15 +596,16 @@ body.show-story {
    controls in dark ink through every colour stop, including a replay. */
 .wrapped-stage[data-scene='leverage'] .story-top button,
 .wrapped-stage[data-plate]:is([data-top='grey'], [data-top='lime']) .story-top button {
-  background-color: rgb(0 0 0 / 16%);
+  --glass: rgb(0 0 0 / 16%);
+  --glass-hover: rgb(0 0 0 / 24%);
   color: #000;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: none;
 }
 .wrapped-stage[data-scene='leverage'][data-top='night'] .story-top button {
   /* Keep the label readable while the dark plate still crosses the corner. */
-  background-color: #808080;
+  --glass: #808080;
+  --glass-hover: #999;
 }
 .wrapped-stage[data-scene='leverage'] .story-top .story-back img {
   filter: brightness(0);
@@ -613,6 +616,7 @@ body.show-story {
 }
 .wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top {
   --glass: rgb(0 0 0 / 5%);
+  --glass-hover: rgb(0 0 0 / 10%);
   --muted: rgb(0 0 0 / 60%);
 }
 .wrapped-stage:is([data-top='lime'], [data-top='grey']) .story-top .lockup {
@@ -673,9 +677,15 @@ body.show-story {
     --start-height: 30px;
   }
 }
-.story-top button:hover span {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .story-top button:hover {
+    background-color: var(--glass-hover);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .story-top button {
+    transition: background-color 160ms ease-out;
+  }
 }
 .story-share:hover {
   opacity: 0.88;
@@ -684,9 +694,14 @@ body.show-story {
   .story-top button span {
     display: none;
   }
-  .story-top :is(.story-back, .story-sound) {
-    min-width: 0;
-    padding: 12px;
+  .story-top .story-back {
+    min-width: var(--control-size);
+    padding: 0;
+  }
+}
+@media (max-height: 540px) and (min-width: 451px) {
+  .story-top {
+    --control-size: 30px;
   }
 }
 @media (max-height: 540px) {
@@ -696,10 +711,6 @@ body.show-story {
   .story-top .lockup {
     height: 18px;
     width: auto;
-  }
-  .story-top button,
-  .story-bottom button {
-    padding-block: 8px;
   }
 }
 .story-section,
