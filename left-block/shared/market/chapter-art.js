@@ -179,14 +179,14 @@ window.FTPlates = (() => {
     // Match the camera to the actual space above the list, including the
     // navigation safe area. All five bands use the same projection on entry,
     // while inspecting a trade, and as we fly into the best return.
-    const slot = thin && !print && input.ledgerSlot;
-    const span = print ? h * 0.68 : thin ? min(w * 0.905, h * 0.55) : min(w * 0.41, h * 0.876);
+    const slot = !print && input.ledgerSlot;
+    const span = print ? h * 0.68 : thin ? min(w * 0.905, h * 0.55) : min(w * 0.41, h * 0.79);
     const H = print
       ? h * 0.51
       : thin
         ? min(span * 0.64, (slot?.height ?? h * 0.32) * 0.71)
-        : min(h * 0.573, span * 0.889);
-    const cx = print || thin ? 0 : w * 0.242,
+        : min(h * 0.573, span * 0.889, (slot?.height ?? h) * 0.68);
+    const cx = print || thin ? 0 : min(slot?.centerX ?? w * 0.242, (slot?.right ?? w / 2) - span / 2),
       cy = print ? 0 : thin ? (slot?.center ?? -0.25 * h) : 0;
     const push = flight?.push || 0,
       focus = flight?.focus || 0;

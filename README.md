@@ -4,6 +4,8 @@
 
 The light market ring starts on USELESS/SOL and plays automatically. The wallet form uses the shared controls in `left-block/shared/market/components.js` from [Figma 98-659](https://www.figma.com/design/gxgtP0r1bVoCspMSUA4Bz5/Frontier-Traders---Website?node-id=98-659). Earlier review links forward to the same experience and retain demo checkpoints.
 
+Use the chapter counter to open the complete list of results. The desktop ruler shows the current chapter and links to each section. The grid icon jumps to **Highlights**. On smaller screens the counter and shortcut sit beside the share button.
+
 On phones, swipe up or down to move through the story. Swipe sideways through Highlights, tap a card to revisit its chapter and use the back arrow to return to the same place in the grid.
 
 ## Market data and controls

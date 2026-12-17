@@ -122,8 +122,22 @@ window.FTStudio = (() => {
         radius: 1.36 + rnd() * 0.76,
       };
     });
+    // Framing for print: anchor the rods along the margins, clear of
+    // the lockup, the trade count and the URL. Coordinates are normalized.
+    const borders = {
+      wide: [
+        [0.07, 0.09, -0.83], [0.21, 0.32, 0.48], [0.04, 0.55, 0.15],
+        [0.21, 0.69, 1.15], [0.09, 0.91, -1.12], [0.843, 0.078, -0.56],
+        [0.95, 0.19, 0.65], [0.82, 0.43, -1.06], [0.94, 0.7, -0.3], [0.76, 0.9, 0.6],
+      ],
+      tall: [
+        [0.03, 0.19, -0.43], [0.28, 0.196, 1.21], [0.06, 0.62, 0.31],
+        [0.23, 0.8, -1.07], [0.96, 0.13, 0.23], [0.77, 0.243, 0.83],
+        [0.96, 0.64, -0.37], [0.74, 0.83, 1.21],
+      ],
+    };
     return ({ t, w, h, turn, mx, my, hover, hit, age, print, thumb, bridge }) => {
-      const s = thumb ? 1.04 : print ? 1 : min(1.29, (w / h) * 1.02);
+      const s = thumb ? 1.04 : print ? (w < h ? 0.86 : 1.17) : min(1.29, (w / h) * 1.02);
       const q = bridge?.q ?? 1;
       const outgoing = bridge?.reverse;
       const emerge = travel((q - 0.125) / 0.71, 0.26, 0.45);
@@ -138,7 +152,10 @@ window.FTStudio = (() => {
       // to eight degrees, keeping the axis upright even after a half turn.
       const pitch = 0.14 * sin(my * PI);
       const yaw = turn - 0.17 + 0.06 * sin(t * 0.44) + mx * (thumb ? 0.22 : 0.78) - spin * drift * 0.19;
-      emblem.rotation.set(pitch, yaw, 0, 'XYZ');
+      // The share photograph has its own three-axis pose. It doesn't
+      // inherit the user's last drag or change the interactive tilt limits.
+      if (print) emblem.rotation.set(-0.26, -0.55, -0.43, 'XYZ');
+      else emblem.rotation.set(pitch, yaw, 0, 'XYZ');
       emblem.position.set(
         outgoing ? -drift * drift * 1.6 : 0,
         outgoing ? drift * drift * 4.15 : 0,
@@ -155,14 +172,25 @@ window.FTStudio = (() => {
         );
         m.rotation.y = thumb ? (1 - i) * hover * 0.15 * sin(t * 2) : 0;
       });
-      rods.forEach(({ obj, axis, a, phase, radius }, i) => {
+      rods.forEach(({ obj, axis, a, phase, radius, len }, i) => {
+        if (print) {
+          const pose = (w < h ? borders.tall : borders.wide)[i];
+          obj.visible = !!pose;
+          if (!pose) return;
+          const [x, y, angle] = pose;
+          // The print lens sees four world units at the mark's centre.
+          obj.position.set((x - 0.5) * (w / h) * 4 / s, (0.5 - y) * 4 / s, 0);
+          obj.rotation.set(0.42 * sin(phase), 0, angle);
+          obj.scale.set(1, (w < h ? 0.8 : 1.06) / (len * s), 1);
+          return;
+        }
         const u = travel((q - 0.139 - (i % 5) * 0.022) / 0.64, 0.26, 0.45);
         const theta = a + t * (thumb ? 0.32 : 0.094) + turn * 0.3 + spin * 1.42 * (1 - u);
         const r =
           (thumb ? radius * 0.84 + hover * 0.1 * sin(t * 2 + phase) : radius) +
           flare * 0.65 +
           0.075 * sin(t + phase);
-        const aspect = print ? 1 : w / h;
+        const aspect = w / h;
         const reach = r * (1 + (1 - u) * (outgoing ? 1.26 : 0.72));
         obj.quaternion.setFromAxisAngle(
           axis,
@@ -1070,7 +1098,7 @@ window.FTStudio = (() => {
     }
     // Take one settled frame and reuse it for both privacy settings. The
     // story and share dialog never need separate WebGL contexts.
-    async function poster(kind) {
+    async function poster(kind, size) {
       const matched = kind === 'recap';
       if (matched) kind = 'style';
       if (!['style', 'crates', 'token'].includes(kind)) return null;
@@ -1078,14 +1106,13 @@ window.FTStudio = (() => {
       if (stopped) return null;
       if (!scenes.has(kind) || gl.getContext().isContextLost()) {
         // A local file from another opaque origin would block PNG export.
-        if (location.protocol === 'file:') return null;
+        if (kind === 'token' || location.protocol === 'file:') return null;
         const still = stillImage(kind, matched);
         await still.decode();
         return still;
       }
       const image = document.createElement('canvas');
-      const w = 1120,
-        h = kind === 'crates' ? 756 : 864;
+      const [w, h] = size || [1120, kind === 'crates' ? 756 : 864];
       image.width = w;
       image.height = h;
       const ctx = image.getContext('2d');

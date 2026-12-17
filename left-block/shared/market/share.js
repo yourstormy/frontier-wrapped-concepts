@@ -118,10 +118,13 @@ window.FTShare = (() => {
       }
     } else {
       const order = Object.keys(base).filter((k) => keys.has(k));
-      const rows = Math.ceil(order.length / 2);
+      // Two tall slivers leave the opened cases stranded in the middle.
+      // Give the pair two full-width rows on portrait exports instead.
+      const stack = order.length === 2 && keys.has('crates');
+      const rows = stack ? 2 : Math.ceil(order.length / 2);
       let i = 0;
       for (let row = 0; row < rows; row++) {
-        const n = order.length - i === 2 * (rows - row) ? 2 : 1;
+        const n = !stack && order.length - i === 2 * (rows - row) ? 2 : 1;
         const top = Math.round(row * 1100 / rows);
         const h = Math.round((row + 1) * 1100 / rows) - top - 8;
         for (let j = 0; j < n; j++) cells[order[i++]] = [54 + j * 490, 132 + top, 980 / n - 8, h];
@@ -152,14 +155,15 @@ window.FTShare = (() => {
     const recap = kind === 'recap';
     const selected = (k) => recap ? selection.keys.has(k) : kind === k;
     const portrait = selected('style') && (recap ? report.identity.match : type) !== 0;
-    const cases = selected('crates') && (tier > 0 || report.season.crates[0] !== 'Silver');
+    const cases = selected('crates') && (recap || tier > 0 || report.season.crates[0] !== 'Silver');
     const symbol = report.favorite[0];
     const token = selected('token') && symbol !== 'SOL';
     const tokenFiles = { PUMP: 'PUMP.jpg', JTO: 'JTO.png', USDC: 'USDC.png', HNT: 'HNT.png', USELESS: 'USELESS.png' };
     const tokenFile = Object.hasOwn(tokenFiles, symbol) && tokenFiles[symbol];
+    const emblem = kind === 'token' && !token ? await poster('token') : null;
     const chart = marketScenes.includes(kind);
     const live = ['ranking', 'rhythm', 'venues'].includes(kind) || (chart && !report.demoArtwork) ||
-      (!recap && (portrait || cases || token));
+      (!recap && (portrait || cases || token || emblem));
     const custom = recap && selection.keys.size < presets.All.length;
     const [background, style, crates, icon, sol] = await Promise.all([
       live ? null : bitmap(artDir + kind + '-' + format + '.jpg'),
@@ -168,7 +172,7 @@ window.FTShare = (() => {
       token && tokenFile ? bitmap('../../assets/tokens/' + tokenFile) : null,
       custom && selected('token') && !token ? bitmap(artDir + 'token-wide.jpg') : null,
     ]);
-    return { background, style, crates, icon, token, sol };
+    return { background, style, crates, icon, token, sol, emblem };
   }
 
   function compose(c, report, book, selection, fmt, logo, image, hide, format) {
@@ -421,6 +425,13 @@ window.FTShare = (() => {
           c.clip();
           const replace = (key === 'style' && image.style) || (key === 'crates' && image.crates) ||
             (key === 'token' && image.token);
+          const labelSize = dim(20, 26);
+          const base = h - dim(24, 31);
+          const room = (base - dim(34, 43.4) - 9) / 0.73;
+          const size = Math.min(room, (valueSizes[key] || dim(32, 44)) * (full ? 1 : Math.min(1.65, h / dim(110, 175))));
+          // A short landscape Crates tile uses two columns. For portrait
+          // tiles, reserve the label and value bands before fitting the stack.
+          const sideBySide = key === 'crates' && w >= 1.35 * h;
           const liveWin = key === 'winner' && !report.demoArtwork;
           if (!full || replace || !image.background || liveWin) {
             box(0, 0, w, h, colors[key] || '#0d0d0d');
@@ -431,7 +442,17 @@ window.FTShare = (() => {
               });
             } else if (replace) {
               if (key === 'token') tokenIcon(w / 2, h * 0.46, Math.min(w, h) * 0.23);
-              else object(replace, w / 2, h / 2, Math.min(h, w * 0.88));
+              else if (key === 'crates') {
+                c.globalCompositeOperation = 'lighten';
+                // The visible stack occupies 84% × 60% of the render height.
+                const top = sideBySide ? 0 : dim(34, 43.4) + pad * 0.55;
+                const bottom = sideBySide ? h : base - size * 0.73 - pad * 0.55;
+                const height = sideBySide ? Math.min(h * 1.24, w * 0.48)
+                  : Math.min((bottom - top) / 0.6, w);
+                const cx = w * (sideBySide ? 0.74 : 0.5);
+                object(replace, cx - height * 0.012, (top + bottom) / 2 - height * 0.045, height);
+                c.globalCompositeOperation = 'source-over';
+              } else object(replace, w / 2, h / 2, Math.min(h, w * 0.88));
             } else if (image.background && ['winner', 'style', 'token', 'venues', 'crates'].includes(key)) {
               const [sx, sy, sw, sh] = frames[format][key];
               const scale = key === 'winner' ? Math.max(w / sw, h / sh)
@@ -448,7 +469,7 @@ window.FTShare = (() => {
                 c.globalCompositeOperation = 'source-over';
               }
             }
-            if (['token', 'venues', 'style', 'crates', 'winner'].includes(key)) {
+            if (!sideBySide && ['token', 'venues', 'style', 'crates', 'winner'].includes(key)) {
               const shade = c.createLinearGradient(0, 0, 0, h);
               const color = colors[key] || '#0d0d0d';
               shade.addColorStop(0, color + 'cc');
@@ -459,12 +480,8 @@ window.FTShare = (() => {
               box(0, 0, w, h, shade);
             }
           }
-          const labelSize = dim(20, 26);
-          const base = h - dim(24, 31);
-          const room = (base - dim(34, 43.4) - 9) / 0.73;
-          const size = Math.min(room, (valueSizes[key] || dim(32, 44)) * (full ? 1 : Math.min(1.65, h / dim(110, 175))));
           text(label, pad, dim(34, 43.4), labelSize, light ? '#0009' : muted, w - 2 * pad, 400, 'left', -0.02);
-          const max = key === 'venues' && full ? w * 0.59 : w - 2 * pad + 2;
+          const max = sideBySide ? w * 0.48 - pad : key === 'venues' && full ? w * 0.59 : w - 2 * pad + 2;
           text(value, pad - 1, base, size, light ? black : key === 'return' ? lime : white, max, 450, 'left', -0.02);
         });
       }
@@ -498,15 +515,24 @@ window.FTShare = (() => {
         const info = winner ? row.venue + ' · ' + date(row.start) + ' – ' + date(row.end)
           : (1 + row.change).toFixed(1) + '× in ' + daysHeld + (daysHeld === 1 ? ' day' : ' days');
         c.globalCompositeOperation = 'difference';
-        headline(hide ? row.pair : winner ? profit(row) : percent.format(row.change), dim(243.5, 469.7), dim(140, 204));
-        note(hide ? row.venue : row.pair + ' · ' + info, dim(298.5, 553.1));
+        headline(hide ? row.pair : winner ? profit(row) : percent.format(row.change), dim(243.5, winner ? 469.7 : 372), dim(140, 204));
+        note(hide ? row.venue : row.pair + ' · ' + info, dim(298.5, winner ? 553.1 : 455));
         break;
       }
       case 'style':
         title = type === identity.match ? 'My trader type' : 'Frontier archetype';
         object(image.style, center, dim(329, 666), dim(554, 1010));
-        headline(types[type].name, dim(413.5, 1089), dim(140, 186.25), white, dim(1080, 942));
-        note(habits[type], dim(468.5, 1172));
+        if (tall) {
+          const shade = c.createLinearGradient(0, 0, 0, H);
+          shade.addColorStop(0, '#000c');
+          shade.addColorStop(0.11, '#0000');
+          shade.addColorStop(0.35, '#0000');
+          shade.addColorStop(0.54, '#0008');
+          shade.addColorStop(0.74, '#0000');
+          box(0, 0, W, H, shade);
+        }
+        headline(types[type].name, dim(413.5, 705), dim(140, 186.25), white, dim(1080, 942));
+        note(habits[type], dim(468.5, 787));
         break;
       case 'crates': {
         title = 'My Frontier crates';
@@ -524,6 +550,7 @@ window.FTShare = (() => {
         break;
       case 'token':
         title = 'Most traded token';
+        if (image.emblem) c.drawImage(image.emblem, 0, 0, W, H);
         if (image.token) {
           c.globalAlpha = 0.32;
           tokenIcon(center, dim(307, 640), dim(205, 390));
@@ -549,7 +576,7 @@ window.FTShare = (() => {
           c.scale(1, dim(0.65, 1.5));
           plates.week(c, W, H, book, day, normal, true, true);
         });
-        headline(identity.rhythms[day].name, dim(231.3, 469), dim(118, 140));
+        headline(identity.rhythms[day].name, dim(259, 545), dim(118, 140));
         note(hide ? (day === identity.peak ? 'Most active on ' : '') + weekday
           : weekday + ' · ' + count + (count === 1 ? ' entry' : ' entries') +
             ' · ' + Math.round(count / Math.max(1, lots.length) * 100) + '% of trades', dim(500, 1010));
@@ -768,8 +795,10 @@ window.FTShare = (() => {
         : selection;
       const logo = paper[options.kind] ? darkLogo : q('.share-logo');
       const poster = (key) => {
-        if (!posters.has(key)) posters.set(key, studio.poster(key));
-        return posters.get(key);
+        const size = key === 'token' ? sizes[format] : null;
+        const id = size ? key + format : key;
+        if (!posters.has(id)) posters.set(id, studio.poster(key, size));
+        return posters.get(id);
       };
       // Never expose the previous PNG or draft while a different selection
       // or a private preview is being prepared.

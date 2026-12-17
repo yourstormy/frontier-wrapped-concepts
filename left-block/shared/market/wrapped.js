@@ -535,6 +535,94 @@ window.FTWrapped = (() => {
       .join('')}</div>`;
   }
 
+  // Both controls navigate the same stops as the wheel and the final grid.
+  function storyNavigation(stage, items, jump) {
+    const names = {
+      intro: 'Overview', style: 'Trader type', crates: 'Frontier crates',
+      venues: 'Where you traded', rhythm: 'Trading rhythm', rank: 'PnL rank', recap: 'Highlights',
+    };
+    const labels = items.map((item) => names[item.kind] || item.share);
+    const last = items.length - 1;
+    const number = (index) => String(index + 1).padStart(2, '0');
+    const count = `<span class="chapter-count" aria-hidden="true"><b></b><span>/</span>${number(last)}</span>`;
+    const grid = `<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+      <rect x="1" y="1" width="8" height="6" rx="1"/><rect x="11" y="1" width="4" height="6" rx="1"/>
+      <rect x="1" y="9" width="4" height="6" rx="1"/><rect x="7" y="9" width="8" height="6" rx="1"/></svg>`;
+    const open = `<button type="button" class="chapter-open" aria-haspopup="dialog" aria-controls="chapters">${count}</button>`;
+    const rail = document.createElement('nav');
+    rail.className = 'chapter-rail';
+    rail.setAttribute('aria-label', 'Wrapped chapters');
+    const menu = document.createElement('dialog');
+    menu.id = 'chapters';
+    menu.setAttribute('aria-labelledby', 'chapter-title');
+    const links = (compact) => labels.map((name, i) => {
+      const icon = i === last ? grid : '<i aria-hidden="true"></i>';
+      return `<button type="button" data-stop="${i}" aria-label="${i + 1} of ${items.length}, ${name}">
+        ${compact ? '<span class="chapter-no">' + number(i) + '</span>' : ''}
+        <span class="chapter-name">${name}</span>${icon}</button>`;
+    }).join('');
+    rail.innerHTML = open + links(false);
+    menu.innerHTML = `<div class="chapter-head">
+      <h2 id="chapter-title">Chapters</h2>
+      <button type="button" aria-label="Close chapters">${ui.icon('share-close')}</button>
+      </div><nav aria-label="Wrapped chapters">${links(true)}</nav>`;
+    const footer = stage.querySelector('.story-bottom');
+    footer.insertAdjacentHTML('beforeend', `${open}
+      <button class="chapter-skip" type="button">${grid}<span>Highlights</span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M8 14V2m-5 5 5-5 5 5"/></svg>
+      </button>`);
+    stage.append(rail, menu);
+    const openers = [rail, footer].map((node) => node.querySelector('.chapter-open'));
+    const skip = footer.querySelector('.chapter-skip');
+    const rows = [...menu.querySelectorAll('[data-stop]')];
+    const ticks = [...rail.querySelectorAll('[data-stop]')];
+    let index = -1;
+    for (const button of openers) {
+      button.onclick = () => {
+        menu.showModal();
+        rows[index].focus({ preventScroll: true });
+        rows[index].scrollIntoView({ block: 'nearest' });
+      };
+    }
+    skip.onclick = () => jump(index === last ? 0 : last);
+    menu.querySelector('.chapter-head button').onclick = () => menu.close();
+    menu.addEventListener('keydown', (event) => {
+      const i = rows.indexOf(document.activeElement);
+      const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: last }[event.key];
+      if (target == null) return;
+      event.preventDefault();
+      rows[Math.max(0, Math.min(last, target))].focus();
+    });
+    menu.addEventListener('click', (event) => {
+      if (event.target === menu) menu.close();
+    });
+    for (const node of [rail, menu]) {
+      node.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-stop]');
+        if (!button) return;
+        if (menu.open) menu.close();
+        jump(Number(button.dataset.stop));
+      });
+    }
+    return (next) => {
+      index = next;
+      const label = `Open chapters, ${labels[next]}, ${next + 1} of ${items.length}`;
+      for (const opener of openers) {
+        opener.querySelector('b').textContent = number(next);
+        opener.setAttribute('aria-label', label);
+      }
+      skip.setAttribute('aria-label', next === last ? 'Back to overview' : 'Jump to highlights');
+      for (const [i, tick] of ticks.entries()) {
+        tick.classList.toggle('passed', i < next);
+        for (const button of [tick, rows[i]]) {
+          if (i === next) button.setAttribute('aria-current', 'step');
+          else button.removeAttribute('aria-current');
+        }
+      }
+    };
+  }
+
   function openStory(name, count, restore, previewChapter) {
     const report = sampleReport();
     const items = chapters(report, name, count);
@@ -753,6 +841,11 @@ window.FTWrapped = (() => {
     function go(i) {
       art.go(current, Math.max(0, Math.min(i, items.length - 1)));
     }
+    const chapterAt = storyNavigation(stage, items, (destination) => {
+      if (opening || destination === current) return;
+      revisit = null;
+      go(destination);
+    });
     const slider = q('.price-history input'),
       readout = q('.trade-day');
     const winningChapter = items.find((item) => item.kind === 'winner');
@@ -789,6 +882,7 @@ window.FTWrapped = (() => {
         section = sections[i],
         last = i === items.length - 1;
       stage.dataset.scene = item.kind;
+      chapterAt(i);
       const backButton = q('.story-back');
       const destination = revisit && !last ? 'Highlights' : 'Wallets';
       backButton.querySelector('span').textContent = destination;
@@ -872,7 +966,7 @@ window.FTWrapped = (() => {
           easing: 'cubic-bezier(.18,.8,.24,1)',
           fill: 'backwards',
         });
-        for (const el of stage.querySelectorAll('.story-bottom, .story-top button')) {
+        for (const el of stage.querySelectorAll('.story-bottom, .story-top button, .chapter-rail')) {
           el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 490, delay: 300, fill: 'backwards' });
         }
         if (innerWidth > 900)

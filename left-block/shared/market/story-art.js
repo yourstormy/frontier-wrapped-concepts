@@ -639,6 +639,7 @@ window.FTStoryArt = (() => {
       return { input: inputs[index], content: sections[index].querySelector('.story-content') };
     });
     const header = reel.parentElement.querySelector('.story-top');
+    const chapters = reel.parentElement.querySelector('.chapter-rail');
     const followInputs = inputs.map(pointerMotion);
     const laneMotion = focus.lanes.map(follower);
     const shareMotion = focus.shares.map(follower);
@@ -1338,6 +1339,14 @@ window.FTStoryArt = (() => {
         inputs[ranking].ledgerSlot = {
           height: max(76, bottom - top),
           center: (top + bottom - h) / 2 - min(w * 0.03, 12),
+        };
+      } else {
+        // Share the list's actual inset, including the extra gutters on
+        // ultrawide screens, with the interactive five-band projection.
+        inputs[ranking].ledgerSlot = {
+          centerX: (w / 2 - rankingList.offsetLeft) / 2,
+          height: max(76, h - 2 * (focus.footerInset + 12)),
+          right: chapters?.offsetWidth ? chapters.offsetLeft - w / 2 - 14 : w / 2,
         };
       }
       const plate = window.FTPlates.rankPlateSize(w, h);
