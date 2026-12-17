@@ -630,9 +630,8 @@ window.FTStoryArt = (() => {
     const controller = new AbortController();
     const { signal } = controller;
     const inputs = sections.map(inputState);
-    const handoff = sections.findIndex(
-      (s, i) => s.dataset.kind === 'style' && sections[i + 1]?.dataset.kind === 'crates',
-    );
+    const portrait = sections.findIndex((s) => s.dataset.kind === 'style');
+    const handoff = sections[portrait + 1]?.dataset.kind === 'crates' ? portrait : -1;
     const ranking = sections.findIndex((s) => s.dataset.kind === 'ranking');
     const rankingList = sections[ranking].querySelector('.story-content');
     const readouts = ['return', 'volume'].map((kind) => {
@@ -1244,6 +1243,13 @@ window.FTStoryArt = (() => {
         active = index;
       }
       focus.input = inputs[index];
+      // A partial scroll can still reverse. Only release the previous drag
+      // once the portrait is completely off screen, in either direction.
+      const portraitVisible = (i === portrait && phase < 1) || (j === portrait && phase > 0);
+      if (portrait >= 0 && !portraitVisible) {
+        inputs[portrait].turn = 0;
+        inputs[portrait].velocity = 0;
+      }
       // Let the outgoing hover and inertia settle while it is still visible.
       advance(index, dt, target);
       if (i !== j) advance(index === i ? j : i, dt, null);

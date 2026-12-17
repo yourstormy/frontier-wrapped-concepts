@@ -566,7 +566,10 @@ window.FTStudio = (() => {
       // Split the shortest rotation at the cervical joint. A portrait turned
       // away from the crates recruits the shoulders earlier to limit neck twist.
       const pivot = body.position;
-      const yaw = faceTurn(1.59 - body.rotation.y - head.rotation.y, look < 0.001);
+      // Discard any accumulated revolutions behind the cases, so a return
+      // to the resting pose cannot inherit the previous drag's long arc.
+      actor.visible = p < 0.6;
+      const yaw = faceTurn(1.59 - body.rotation.y - head.rotation.y, look < 0.001 || !actor.visible);
       const catchUp = (look - shoulder) * ease(0.55, 2.95, abs(yaw)) * 0.73;
       const trunk = shoulder + catchUp;
       const split = blend(head.rotation.y, 0.5, trunk);
@@ -590,7 +593,6 @@ window.FTStudio = (() => {
         1.74 * depart * depart;
       actor.position.y += blend(pivot.y, 0.053 + thin * 0.53, track) + dolly * (0.83 - 0.671 * thin);
       actor.position.z += 1.57 * dolly;
-      actor.visible = p < 0.6;
       // Move the silver case into the portrait's plane. Gold drops under
       // gravity, settles on the lid, then contact releases both seals.
       const frame = 1 - arrive;

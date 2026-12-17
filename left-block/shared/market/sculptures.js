@@ -17,10 +17,10 @@ window.FTSculptures = (() => {
 
   // Cross sections for a faceless portrait. Radii and centres follow the skull,
   // cheekbones, jaw, neck and shoulder girdle. The face points towards +Z.
+  const samples = 128;
   function skin(rows, face = false) {
     const pts = rows.map(([y, rx, rz, z]) => new T.Vector4(y, rx, rz, z));
-    const samples = 128,
-      rings = face ? 140 : 96,
+    const rings = face ? 140 : 96,
       p = [],
       indices = [],
       uv = [];
@@ -69,7 +69,6 @@ window.FTSculptures = (() => {
     g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     g.setIndex(indices);
-    g.computeVertexNormals();
     // A second pose for the same vertices. Resample the silhouette by
     // height so the Builder's plates have real caps and bevels, including
     // over the brow and the curve of the shoulders. The seams close on
@@ -103,6 +102,78 @@ window.FTSculptures = (() => {
     g.setAttribute('slab', new T.BufferAttribute(layers, 4));
     return g;
   }
+  // Meet the jaw on a sloped loop, low under the chin and high at the
+  // nape. Preserve the plate buffers and ring counts used by the scan.
+  function joinNeck(skull, torso) {
+    const face = skull.attributes.position,
+      chest = torso.attributes.position;
+    const stride = samples + 1,
+      top = chest.count / stride - 1,
+      base = 61,
+      brow = 78;
+    const weights = new Float32Array(chest.count);
+    const at = (data, i, j) => new T.Vector3().fromBufferAttribute(data, i * stride + j);
+    // Reparameterize just the lower face. Each column advances from its
+    // cut towards the original brow, so no triangles fold under the chin.
+    const original = face.clone();
+    const p = new T.Vector3(),
+      q = new T.Vector3(),
+      next = new T.Vector3();
+    function sampleRow(v, row, col, t) {
+      const index = row * stride + col;
+      return v.fromBufferAttribute(original, index).lerp(next.fromBufferAttribute(original, index + 1), t);
+    }
+    for (let j = 0; j <= samples; j++) {
+      const angle = tau * j / samples;
+      const cut = 8 + 21 * (1 - cos(angle));
+      const shift = (0.4 * sin(angle) * samples) / tau;
+      for (let i = 0; i < brow; i++) {
+        const f = 1 - i / brow;
+        const row = i + cut * f,
+          col = j + shift * f;
+        const a = Math.floor(row),
+          b = min(samples - 1, Math.floor(col));
+        sampleRow(p, a, b, col - b);
+        sampleRow(q, a + 1, b, col - b);
+        p.lerp(q, row - a);
+        face.setXYZ(i * stride + j, p.x, p.y, p.z);
+      }
+      // A tangent-matched cubic continues the neck up to that same loop.
+      const lower = at(chest, base, j),
+        upper = at(face, 0, j);
+      const c1 = lower.clone().sub(at(chest, base - 1, j)).setLength(0.22 - 0.09 * cos(angle)).add(lower);
+      const c2 = upper.clone().sub(at(face, 1, j)).setLength(0.12 - 0.032 * cos(angle)).add(upper);
+      const curve = new T.CubicBezierCurve3(lower, c1, c2, upper);
+      for (let i = base + 1; i <= top; i++) {
+        const u = (i - base) / (top - base),
+          k = i * stride + j;
+        curve.getPoint(u, p);
+        chest.setXYZ(k, p.x, p.y, p.z);
+      }
+      // Spread the bend by height, even under a deeply tucked chin.
+      for (let k = j; k < chest.count; k += stride) {
+        weights[k] = smooth((chest.getY(k) + 0.26) / (upper.y + 0.23));
+      }
+    }
+    torso.setAttribute('neckMix', new T.BufferAttribute(weights, 1));
+    skull.setAttribute('neckMix', new T.BufferAttribute(new Float32Array(face.count), 1));
+    for (const geometry of [skull, torso]) {
+      geometry.computeVertexNormals();
+      // The coincident first and last columns run down the chin.
+      const normal = geometry.attributes.normal;
+      for (let k = 0; k < normal.count; k += stride) {
+        p.fromBufferAttribute(normal, k).add(q.fromBufferAttribute(normal, k + samples)).normalize();
+        normal.setXYZ(k, p.x, p.y, p.z);
+        normal.setXYZ(k + samples, p.x, p.y, p.z);
+      }
+    }
+    for (let j = 0; j <= samples; j++) {
+      const n = at(skull.attributes.normal, 0, j).add(at(torso.attributes.normal, top, j)).normalize();
+      skull.attributes.normal.setXYZ(j, n.x, n.y, n.z);
+      torso.attributes.normal.setXYZ(top * stride + j, n.x, n.y, n.z);
+    }
+  }
+
   // A single continuous surface from the forearm to the fingertips. Tapered
   // fields give the palm its webbing without overlapping knuckle meshes.
   // Units are hand lengths, +X points to the latch, +Z faces the lens.
@@ -567,6 +638,7 @@ window.FTSculptures = (() => {
       uniforms: {
         clock: { value: 0 },
         weights: { value: new Float32Array(10) },
+        headPose: { value: head.matrix },
         morph: { value: 0 },
         exposure: { value: 1 },
         pulse: { value: 0 },
@@ -577,6 +649,8 @@ window.FTSculptures = (() => {
       varying vec3 norm,eye,positionOS;
       varying float layer;
       attribute vec4 slab;
+      attribute float neckMix;
+      uniform mat4 headPose;
       uniform float clock;
       uniform vec3 pointer;
       void main(){
@@ -589,10 +663,15 @@ window.FTSculptures = (() => {
         float offset=sin(9.8*layer+clock*.65)*(.042+.144*lift);
         p.xz+=stack*vec2(offset+pointer.x*.17*layer,.054*lift);
         p.y+=stack*(.061*layer+.038*lift);
- positionOS=p;
- vec4 v=modelViewMatrix*vec4(p,1.);
- norm=normalize(normalMatrix*normal);eye=-v.xyz;
- gl_Position=projectionMatrix*v;}`,
+        positionOS=p;
+        // Skin the collar between the chest and the live head pivot.
+        float joint=neckMix*(1.-stack);
+        p=mix(p,(headPose*vec4(p,1.)).xyz,joint);
+        vec3 n=mix(normal,mat3(headPose)*normal,joint);
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        norm=normalize(normalMatrix*n);eye=-v.xyz;
+        gl_Position=projectionMatrix*v;
+      }`,
       fragmentShader: `
  uniform float clock,morph,exposure,pulse,weights[10];
  varying float layer;
@@ -686,12 +765,18 @@ window.FTSculptures = (() => {
     );
 
     scene.userData.surfaces = [head.children[0], body.children[1]];
+    joinNeck(head.children[0].geometry, body.children[1].geometry);
     // Reuse the skin buffers and shader. Both partners follow the current
     // pose, even when another archetype interrupts a transition.
     const partners = [0, 1].map(() => {
       const figure = body.clone();
       const surface = mat.clone();
-      surface.uniforms = { ...mat.uniforms, exposure: { value: 0 }, pulse: { value: 0 } };
+      surface.uniforms = {
+        ...mat.uniforms,
+        headPose: { value: figure.children[0].matrix },
+        exposure: { value: 0 },
+        pulse: { value: 0 },
+      };
       figure.traverse((node) => {
         if (node.isMesh) node.material = surface;
       });
@@ -995,7 +1080,7 @@ window.FTSculptures = (() => {
       [1.33, -0.055, -0.055, -0.21, 1.18, 9],
       [1.34, 0.05, -0.052, -0.05, 0.96, 10],
       [-0.69, 0.085, 0, -0.04, 0.94, 10],
-      [1.78, -0.39, -0.23, 0.044, 0.89, 11],
+      [1.32, -0.39, -0.23, 0.044, 0.89, 11],
       [0.02, -0.06, 0, -0.01, 0.91, 11],
       [-1.27, -0.2, 0.12, -0.1, 1.07, 4],
       [-0.34, -0.12, 0, 0, 0.755, 2],
