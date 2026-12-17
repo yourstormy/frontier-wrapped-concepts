@@ -65,7 +65,17 @@ window.FTComponents = (() => {
   }
   function loader(count) {
     return `<section class="story-opening" tabindex="-1" aria-label="Scanning Solana demo">
-      ${logo(true)}
+      <div class="scan-header">
+        ${logo(true)}
+        <p class="scan-headphones">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+            <path d="M2 10V8a6 6 0 0 1 12 0v2"/>
+            <rect x="2" y="8.5" width="3.5" height="5.5" rx="1.25"/>
+            <rect x="10.5" y="8.5" width="3.5" height="5.5" rx="1.25"/>
+          </svg>
+          Best experienced with headphones
+        </p>
+      </div>
       <div class="scan-center">
         <h2>Scanning Solana</h2>
         <p class="scan-count"><strong>0</strong> <span>trades scanned</span></p>
