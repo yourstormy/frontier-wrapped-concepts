@@ -822,7 +822,7 @@ body.show-story {
 }
 .scan-sources {
   position: absolute;
-  bottom: calc(max(24px, env(safe-area-inset-bottom)) + 18px + min(5vh, 48px));
+  bottom: max(32px, env(safe-area-inset-bottom));
 }
 .scan-sources :is(div, span) {
   display: flex;
@@ -856,26 +856,20 @@ body.show-story {
   .story-opening .lockup {
     top: max(12px, env(safe-area-inset-top));
   }
-  .scan-sources {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 30px);
-  }
-  .scan-sources p {
-    display: none;
-  }
   .scan-center h2,
   .scan-count {
     font-size: 28px;
   }
 }
-@media (max-height: 385px) {
+@media (max-height: 430px) {
   .scan-sources {
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: 12px;
+  }
+  .scan-sources p {
+    display: none;
   }
 }
 @media (max-height: 360px) and (max-width: 529px) {
-  .scan-sources span {
-    padding-block: 8px;
-  }
   .scan-track {
     margin-block: 12px;
   }
