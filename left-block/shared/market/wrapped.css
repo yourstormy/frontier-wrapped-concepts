@@ -741,7 +741,13 @@ body.show-story {
   letter-spacing: -0.01em;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .story-opening :is(.scan-count, .scan-label, .scan-center h2, .scan-detail, .scan-sources, .scan-headphones) {
+  .scan-headphones svg {
+    animation: scan-copy 540ms cubic-bezier(0.22, 0.74, 0.22, 1) 100ms both;
+  }
+  .scan-headphones span {
+    animation: scan-copy 560ms cubic-bezier(0.22, 0.74, 0.22, 1) 190ms both;
+  }
+  .story-opening :is(.scan-count, .scan-label, .scan-center h2, .scan-track, .scan-detail, .scan-sources) {
     animation: scan-copy 470ms cubic-bezier(0.22, 0.74, 0.22, 1) both;
   }
   .story-opening .scan-count {
@@ -760,7 +766,7 @@ body.show-story {
       transform: translateY(10px);
     }
   }
-  .story-opening.completing :is(.scan-count, .scan-label, .scan-center h2, .scan-detail, .scan-sources, .scan-headphones) {
+  .story-opening.completing :is(.scan-count, .scan-label, .scan-center h2, .scan-detail, .scan-sources) {
     animation: scan-clear 270ms cubic-bezier(0.52, 0, 0.82, 0.56) forwards;
   }
   @keyframes scan-clear {
@@ -775,9 +781,9 @@ body.show-story {
   top: max(32px, env(safe-area-inset-top));
 }
 .scan-center {
-  position: relative;
   width: min(440px, calc(100% - 40px));
 }
+.scan-headphones,
 .scan-center h2,
 .scan-count {
   font-weight: 450;
@@ -809,16 +815,16 @@ body.show-story {
 .scan-detail {
   min-height: 14px;
 }
-/* Keep the progress bar fixed at the start of the chart transition. */
 .scan-headphones {
-  position: absolute;
-  top: calc(100% + 32px);
-  inset-inline: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  line-height: 18px;
+  display: grid;
+  justify-items: center;
+  gap: clamp(16px, 2.7vh, 24px);
+  line-height: 1.05;
+}
+.scan-headphones svg {
+  width: clamp(40px, 12vw, 54px);
+  height: auto;
+  color: var(--ft-brand);
 }
 .scan-sources {
   position: absolute;
@@ -844,10 +850,6 @@ body.show-story {
   backdrop-filter: blur(12.5px);
 }
 @media (max-height: 620px) {
-  .scan-headphones {
-    position: static;
-    margin-top: 16px;
-  }
   .scan-track {
     margin-block: 16px;
   }
@@ -856,6 +858,7 @@ body.show-story {
   .story-opening .lockup {
     top: max(12px, env(safe-area-inset-top));
   }
+  .scan-headphones,
   .scan-center h2,
   .scan-count {
     font-size: 28px;

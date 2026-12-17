@@ -909,25 +909,50 @@ window.FTWrapped = (() => {
     const counter = q('.scan-count strong'),
       noun = q('.scan-count span'),
       detail = q('.scan-detail');
-    const secondVenue = q('.scan-sources span:last-child');
+    const tip = q('.scan-headphones'),
+      scanCenter = q('.scan-center'),
+      sources = q('.scan-sources');
+    const secondVenue = sources.querySelector('span:last-child');
     const rows = [...report.lots].sort((a, b) => a.end - b.end);
     const start = performance.now();
-    let previous = -1,
+    const tipDuration = 2050;
+    let scanStart,
+      previous = -1,
       lastCut = -1;
     const ease = (t) => t * t * (3 - 2 * t);
     const unit = (t) => Math.max(0, Math.min(1, t));
     function scan(now) {
       if (stopped) return;
-      const ms = Math.max(0, now - start);
-      const travel = window.FTMotion.travel(ms / 770, 0.135, 0.715);
-      const run = unit(ms / 2530);
-      const fraction = run * 0.36 + ease(run) * 0.64;
+      const elapsed = Math.max(0, now - start);
+      const travel = window.FTMotion.travel(elapsed / 770, 0.135, 0.715);
       const cut = innerWidth <= 900 ? 0 : Math.round(((1 - travel) * (innerWidth - 16)) / 2);
       if (cut !== lastCut) {
         openingPanel.style.left = cut + 'px';
         hero.style.setProperty('--scan-width', Math.max(0, cut - 8) + 'px');
         lastCut = cut;
       }
+      // Slide the hero away during the listening cue. Start the scan clock
+      // only when the counter is visible, so its first frame is always zero.
+      if (scanStart == null) {
+        if (!reduced.matches && elapsed < tipDuration) {
+          const remaining = tipDuration - elapsed;
+          if (remaining < 380) {
+            const exit = ease(1 - remaining / 380);
+            tip.style.opacity = 1 - exit;
+            tip.style.transform = 'translateY(' + -14 * exit + 'px)';
+          }
+          scanFrame = requestAnimationFrame(scan);
+          return;
+        }
+        openingPanel.removeAttribute('aria-labelledby');
+        tip.remove();
+        scanCenter.hidden = false;
+        sources.hidden = false;
+        scanStart = now;
+      }
+      const ms = now - scanStart;
+      const run = unit(ms / 2530);
+      const fraction = run * 0.36 + ease(run) * 0.64;
       fill.style.transform = 'scaleX(' + fraction + ')';
       const n = Math.floor(rows.length * fraction);
       if (ms >= 2780 && !openingPanel.classList.contains('completing'))

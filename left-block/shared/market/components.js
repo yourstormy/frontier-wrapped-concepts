@@ -64,22 +64,22 @@ window.FTComponents = (() => {
     return `<button type="button" class="${cls}" ${props}>${icon(name)}<span>${label}</span></button>`;
   }
   function loader(count) {
-    return `<section class="story-opening" tabindex="-1" aria-label="Scanning Solana demo">
+    return `<section class="story-opening" tabindex="-1" aria-labelledby="listening-tip" aria-label="Scanning Solana demo">
       ${logo(true)}
-      <div class="scan-center">
+      <p class="scan-headphones" id="listening-tip">
+        <svg aria-hidden="true" width="54" height="54" viewBox="0 0 18 18" fill="currentColor">
+          <path d="M1 9a8 8 0 0 1 16 0v4a3 3 0 0 1-3 3h-1a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h1a3 3 0 0 1 1.5.4V9a6.5 6.5 0 0 0-13 0v.4A3 3 0 0 1 4 9h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a3 3 0 0 1-3-3Z"/>
+        </svg>
+        <span>Best experienced<br>with headphones</span>
+      </p>
+      <div class="scan-center" hidden>
         <h2>Scanning Solana</h2>
         <p class="scan-count"><strong>0</strong> <span>trades scanned</span></p>
         <p class="scan-label">Pricing each trade at the moment it happened.</p>
         <div class="scan-track" role="progressbar" aria-label="Demo trades scanned" aria-valuemin="0" aria-valuenow="0" aria-valuemax="${count}"><div></div></div>
         <div class="scan-detail"></div>
-        <p class="scan-headphones">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
-            <path d="M1 9a8 8 0 0 1 16 0v4a3 3 0 0 1-3 3h-1a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h1a3 3 0 0 1 1.5.4V9a6.5 6.5 0 0 0-13 0v.4A3 3 0 0 1 4 9h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a3 3 0 0 1-3-3Z"/>
-          </svg>
-          Best experienced with headphones
-        </p>
       </div>
-      <div class="scan-sources"><p>Venues found</p>
+      <div class="scan-sources" hidden><p>Venues found</p>
         <div><span>${icon('ui-jupiter', 16.133)}Jupiter</span><span hidden>${icon('ui-raydium', 13.858)}Raydium</span></div>
       </div>
     </section>`;
