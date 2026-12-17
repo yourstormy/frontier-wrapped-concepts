@@ -14,8 +14,6 @@ window.FTSculptures = (() => {
   }
   const group = (r, ...p) => attach(r, new T.Group(), ...p);
   const mesh = (r, g, m, ...p) => attach(r, new T.Mesh(g, m), ...p);
-  const basic = (color) => new T.MeshBasicMaterial({ color });
-  const orbit = (root, r, width, mat) => mesh(root, new T.TorusGeometry(r, width, 6, 180), mat);
 
   // Cross sections for a faceless portrait. Radii and centres follow the skull,
   // cheekbones, jaw, neck and shoulder girdle. The face points towards +Z.
@@ -365,16 +363,20 @@ window.FTSculptures = (() => {
   // of travel. A short core exposure retains the structure of the original mesh.
   function exposure() {
     const target = new T.WebGLRenderTarget(2, 2, { depthBuffer: true, stencilBuffer: false });
+    // Expose the skin separately. Its depth still hides the far halves of the
+    // instruments when they are drawn into the antialiased canvas afterwards.
+    target.depthTexture = new T.DepthTexture(2, 2);
     const post = new T.Scene(),
       eye = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const shader = new T.ShaderMaterial({
-      depthTest: false,
-      depthWrite: false,
+      depthFunc: T.AlwaysDepth,
       uniforms: {
         source: { value: target.texture },
+        depthMap: { value: target.depthTexture },
+        wind: { value: new T.Vector2() },
         develop: { value: new T.Vector2(-1, 2) },
         caseMix: { value: 0 },
-        diffusion: { value: new T.Vector3() },
+        diffusion: { value: new T.Vector4() },
         pull: { value: 0 },
         drift: { value: 1 },
         dir: { value: new T.Vector2() },
@@ -386,30 +388,44 @@ window.FTSculptures = (() => {
       vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
  varying vec2 st;
- uniform sampler2D source; uniform vec3 diffusion;uniform float caseMix,pull,drift;uniform vec2 develop;uniform vec2 dir,texel;uniform float time,gain,opening;
+ uniform sampler2D source,depthMap; uniform vec4 diffusion;uniform vec2 wind;uniform float caseMix,pull,drift;uniform vec2 develop;uniform vec2 dir,texel;uniform float time,gain,opening;
  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  void main(){
   vec2 uv=st;
   float seed=hash(floor(gl_FragCoord.xy)+floor(time*12.));
+  gl_FragDepth=texture2D(depthMap,uv).r;
   vec4 sampleColor=texture2D(source,uv);
   vec3 base=sampleColor.rgb;
   vec2 d=texel*(2.5+opening*5.);
   vec3 local=(base*2.+texture2D(source,uv+d).rgb+texture2D(source,uv-d).rgb+texture2D(source,uv+vec2(-d.x,d.y)).rgb+texture2D(source,uv+vec2(d.x,-d.y)).rgb)/6.;
-  // Diffuse the solid figure before the halftone pass. The opposing
-  // profiles share a bed of light only at the shoulder intersection.
-  float seam=diffusion.z*(1.-smoothstep(.075,.49,uv.y));
+  // Widen the shutter from the crown downwards. On the Drifter the
+  // longest exposure follows the trailing edge as the profile turns.
+  float torso=1.-smoothstep(.10,.64,uv.y);
+  float seam=diffusion.z*(1.-smoothstep(.09,.48,uv.y));
   float sprint=diffusion.y;
-  vec2 spread=texel*min(1./texel.y,1152.)*vec2(
-    .0055*diffusion.x+(.030+.004*sin(4.*time))*sprint+.053*seam,
-    .0046*diffusion.x+.004*sprint+.028*seam);
+  float behind=(.5-uv.x)*texel.y/texel.x*wind.x;
+  float wake=diffusion.w*smoothstep(-.046,.092,behind)*(1.-smoothstep(.17,.39,behind));
+  float softness=diffusion.x;
+  float velocity=opening*1.8+abs(wind.y);
+  float tall=1.-smoothstep(.45,1.,texel.y/texel.x);
+  vec2 size=texel*min(1./texel.y,1260.);
+  vec2 spread=size*vec2(.007+.022*torso+.023*seam+.01*sprint+.009*wake,
+                         .006+.013*torso+.012*seam+.004*sprint)*softness;
   vec3 mist=vec3(0.),trail=vec3(0.);
   vec2 delta=dir*(1.+opening*1.65);
+  vec2 smear=dir*(.13+torso*.87+.24*sprint+velocity);
+  smear=mix(smear,size*vec2(.165*wind.x,-.045),wake);
+  smear.x+=size.x*(.086*seam+.056*wind.y);
+  smear.x*=1.-.34*tall;
   for(int i=0;i<14;i++){
    float k=(float(i)+seed)/14.;
-   vec2 q=uv+(k-.13)*delta;
    vec2 spiral=vec2(cos(35.*k),sin(35.*k));
    vec2 shift=d*(1.+k*4.)*spiral;
-   if(caseMix<1.) mist+=texture2D(source, uv+spread*sqrt(k)*spiral).rgb;
+   if(caseMix<1.) {
+     vec2 offset=spread*sqrt(k)*spiral+(k*k-.12)*smear;
+     mist+=texture2D(source,uv+offset).rgb;
+   }
+   vec2 q=uv+(k-.13)*delta;
    vec3 a=texture2D(source,q+shift).rgb;
    trail+=(a*a)*(.143-.13*k);
   }
@@ -421,21 +437,22 @@ window.FTSculptures = (() => {
     float silver=dot(sourceLight,vec3(.26,.59,.15));
     light=mix(light,mix(vec3(silver),sourceLight,.76),caseMix);
   }
-  float scatter=(1.-caseMix)*min(.97,.39*diffusion.x+.38*sprint+.8*seam);
-  light=mix(light,mist*(gain/14.),scatter)*(1.-.42*seam*(1.-caseMix));
+  float scatter=(1.-caseMix)*min(.985,.55*softness+.42*torso+.22*sprint+.61*seam+.62*wake+.26*velocity);
+  vec3 veil=mist*(gain/14.)*(1.06+.5*torso+.42*wake);
+  light=mix(light,veil+.12*trail*gain,scatter)*(1.-.31*seam*(1.-caseMix));
   // Rack focus follows the hand. Gather on both sides of its moving
   // silhouette, then converge on the fingertip at the moment of contact.
-  float softness=min(1.,pull)*(1.-smoothstep(.46,.78,uv.x));
-  if(softness>.001){
+  float defocus=min(1.,pull)*(1.-smoothstep(.46,.78,uv.x));
+  if(defocus>.001){
     vec3 exposure=vec3(0.);
     vec2 axis=normalize(vec2(1.,.23));
-    vec2 stepSize=texel*softness*min(1./texel.y,1152.);
+    vec2 stepSize=texel*defocus*min(1./texel.y,1152.);
     for(int i=0;i<18;i++){
       float f=(float(i)+seed)/18.;
       vec2 offset=axis*((f-.5)*.093-.023*drift)+vec2(0.,.017*cos(f*44.));
       exposure+=texture2D(source,uv-offset*stepSize).rgb;
     }
-    light=mix(light,exposure*(gain/17.),min(.98,1.16*sqrt(softness)));
+    light=mix(light,exposure*(gain/17.),min(.98,1.16*sqrt(defocus)));
   }
   float gate=smoothstep(.11,.94,light.g);
   vec3 v=mix(light,vec3(1.),.095*gate);
@@ -444,12 +461,14 @@ window.FTSculptures = (() => {
   vec2 cell=gl_FragCoord.xy*mat2(.85,.53,-.53,.85);
   float screen=cos(cell.x*1.55)*cos(cell.y*1.55);
   v*=.94+.14*screen;
-  float portrait=.33+.67*smoothstep(.136,.339,abs(uv.y-.51));
+  // Keep the drifting grains below the contrast of the centre copy.
+  float clearZone=smoothstep(.162,.337,abs(uv.y-.51));
+  float portrait=mix(.24-.09*diffusion.w,1.,clearZone);
   float enclosure=.83+.18*smoothstep(.09,.38,abs(uv.y-.5));
   // Leave a quiet margin behind the lockup, including on narrow screens.
   portrait*=1.-.93*smoothstep(.874,.961,uv.y);
   v*=mix(portrait,enclosure,caseMix);
-  grain*=1.+.38*caseMix;
+  grain*=mix(.41+.56*clearZone,1.38,caseMix);
   // Leave the gaps between the two enclosures transparent for the
   // seven projected wires. Keep the illuminated edges premultiplied.
   float coverage=max(sampleColor.a,smoothstep(.001,.09,light.g));
@@ -467,7 +486,9 @@ window.FTSculptures = (() => {
     return {
       render(gl, scene, camera, width, height, time, style, stroke, develop, metal = style === 10 ? 1 : 0) {
         shader.uniforms.caseMix.value = metal;
-        shader.uniforms.diffusion.value.set(...(scene.userData.diffusion || [0, 0, 0]));
+        const optics = scene.userData.optics;
+        shader.uniforms.diffusion.value.set(...(scene.userData.diffusion || [0, 0, 0, 0]));
+        shader.uniforms.wind.value.set(...(scene.userData.wind || [0, 0]));
         shader.uniforms.pull.value = scene.userData.focusPull || 0;
         shader.uniforms.drift.value = scene.userData.direction ?? 1;
         shader.uniforms.develop.value.set(develop?.low ?? -1, develop?.high ?? 2);
@@ -482,6 +503,20 @@ window.FTSculptures = (() => {
         shader.uniforms.opening.value = stroke * 0.23;
         shader.uniforms.texel.value.set(1 / width, 1 / height);
         gl.render(post, eye);
+        if (optics && metal < 1) {
+          optics.screen.value.set(1 / width, 1 / height, 1 - metal);
+          optics.scan.value.copy(shader.uniforms.develop.value);
+          const mask = camera.layers.mask;
+          const clear = gl.autoClear;
+          camera.layers.set(1);
+          gl.autoClear = false;
+          try {
+            gl.render(scene, camera);
+          } finally {
+            gl.autoClear = clear;
+            camera.layers.mask = mask;
+          }
+        }
       },
       dispose() {
         target.dispose();
@@ -691,8 +726,8 @@ window.FTSculptures = (() => {
             p.y+=.055*pull*sin(11.*p.x+clock);
             vec4 mv=modelViewMatrix*vec4(p,1.);
             gl_Position=projectionMatrix*mv;
-            gl_PointSize=(1.2+2.4*seed)*(1.-.48*u);
-            alpha=amount*.72*(1.-smoothstep(.32,1.,u))*smoothstep(.0,.13,u);
+            gl_PointSize=(1.45+2.35*seed)*(1.-.39*u);
+            alpha=amount*.81*(1.-smoothstep(.39,1.,u))*smoothstep(.025,.24,u);
           }`,
         fragmentShader: `varying float alpha;void main(){
           float d=length(gl_PointCoord-.5);
@@ -704,16 +739,75 @@ window.FTSculptures = (() => {
       fragments.push(cloud);
     }
 
-    // Different arrangements of the same instruments accompany each pose.
-    const rig = group(scene);
-    const wires = Array.from({ length: 13 }, (_, i) => {
-      const ring = orbit(rig, 1, i === 0 ? 0.005 : 0.00185, basic(i === 0 ? '#bcff38' : '#eaeaea'));
-      ring.material.transparent = true;
-      ring.material.depthWrite = false;
-      mesh(ring, new T.SphereGeometry(i === 0 ? 0.023 : 0.012, 14, 12), ring.material, 1);
-      return ring;
+    // The focal plane cuts across the rig. Each arc drifts in and out
+    // according to its own eye-space depth, including during a drag.
+    const optics = (scene.userData.optics = {
+      screen: { value: new T.Vector3() },
+      scan: { value: new T.Vector2() },
+      focalPlane: { value: 0 },
     });
-    scene.userData.wires = wires;
+    const lens = `
+      uniform vec3 screen;
+      uniform vec2 scan;
+      uniform float focalPlane;
+      varying float distanceZ;
+      float defocus(){
+        float depth=distanceZ-focalPlane;
+        return smoothstep(.26,1.7,abs(depth));
+      }
+      float visibleInk(){
+        vec2 uv=gl_FragCoord.xy*screen.xy;
+        float y=uv.y+.027*(uv.x-.5);
+        float coverage=smoothstep(-.09,.09,min(y-scan.x,scan.y-y));
+        float shade=.26+.74*smoothstep(.128,.287,abs(uv.y-.5));
+        float margin=smoothstep(.04,.15,uv.y)*(1.-smoothstep(.86,.965,uv.y));
+        return screen.z*coverage*shade*margin;
+      }`;
+    const rig = group(scene);
+    const band = new T.RingGeometry(0.89, 1.11, 192);
+    const wires = Array.from({ length: 11 }, (_, i) => {
+      const material = new T.ShaderMaterial({
+        uniforms: {
+          ...optics,
+          ink: { value: new T.Color(0xeaeaea) },
+          strength: { value: 0 },
+          marker: { value: new T.Vector2() },
+          weight: { value: i ? 0.42 : 0.81 },
+        },
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        vertexShader: `
+          varying vec2 point;
+          varying float distanceZ;
+          void main(){
+            point=position.xy;
+            vec4 p=modelViewMatrix*vec4(position,1.);
+            distanceZ=p.z+8.;
+            gl_Position=projectionMatrix*p;
+          }`,
+        fragmentShader: `${lens}
+          varying vec2 point;
+          uniform vec3 ink;
+          uniform float strength, weight;
+          uniform vec2 marker;
+          void main(){
+            float radius=length(point);
+            float blur=defocus();
+            float px=clamp(length(vec2(dFdx(radius),dFdy(radius))),.0005,.055);
+            float edge=(radius-1.)/px;
+            float width=weight+.97*blur;
+            float stroke=exp(-.5*edge*edge/(width*width))*weight/width;
+            // A pin and a short highlight ride along each bearing.
+            vec2 pin=vec2(cos(marker.x),sin(marker.x));
+            float d=length(point-pin);
+            float bead=1.-smoothstep(marker.y,marker.y+px*(1.+blur*2.),d);
+            float light=stroke*(.88+.48*exp(-d*7.))+bead*(1.-.58*blur);
+            gl_FragColor=vec4(ink,min(1.,light*strength)*visibleInk());
+          }`,
+      });
+      return mesh(rig, band, material);
+    });
     // The moving instrument belongs to the lead orbit. Its graduations,
     // sight and markers stay in perspective throughout a change of pose.
     const instrument = mesh(
@@ -723,13 +817,16 @@ window.FTSculptures = (() => {
         transparent: true,
         depthWrite: false,
         side: T.DoubleSide,
-        uniforms: mat.uniforms,
+        uniforms: { ...mat.uniforms, ...optics },
         vertexShader: `varying vec2 point;
+        varying float distanceZ;
         void main(){
           point=position.xy;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          vec4 p=modelViewMatrix*vec4(position,1.);
+          distanceZ=p.z+8.;
+          gl_Position=projectionMatrix*p;
         }`,
-        fragmentShader: `
+        fragmentShader: `${lens}
         varying vec2 point;
         uniform float weights[10], clock;
         uniform vec3 pointer;
@@ -738,7 +835,8 @@ window.FTSculptures = (() => {
         }
         void main(){
           float r=length(point);
-          float aa=clamp(fwidth(r),.003,.034);
+          float blur=defocus();
+          float aa=clamp(fwidth(r)*(.78+1.3*blur),.002,.032);
           float a=atan(point.y,point.x+.000001)/6.2831853;
           float phase=fract(clock*.051+pointer.x*.32-a);
           float edge=r-1.;
@@ -763,19 +861,57 @@ window.FTSculptures = (() => {
           float places=abs(fract(3.*a+.17)-.5);
           float stops=weights[5]*line(places,.005,.008);
           bright+=stops*line(edge,.047,aa);
-          float scale=weights[0]+weights[4]+weights[6]+weights[8];
+          float scale=weights[0]+weights[4]+weights[6]+.34*weights[3];
+          // A second set of marks on the slipstream and paired route segments.
+          float chequer=1.-smoothstep(.28,.35,abs(fract(24.*a)-.5));
+          ink+=chequer*line(edge+.062,.003,aa)*(.72*weights[1]+.65*weights[5]);
+          bright+=weights[7]*line(edge+.044,.004,aa)*exp(-phase*6.);
           float period=abs(fract(72.*a+.5)-.5);
           float major=1.-smoothstep(.04,.08,abs(fract(12.*a+.5)-.5));
           float mark=line(period,.083,.082);
           ink+=scale*mark*line(edge-.034,.024+major*.055,aa)*(.44+.55*major);
           float alpha=clamp(bright+ink,0.,1.);
-          gl_FragColor=vec4(mix(vec3(.94,.96,.91),vec3(.59,1.,.067),min(1.,bright/(alpha+.001))),alpha);
+          gl_FragColor=vec4(mix(vec3(.94,.96,.91),vec3(.59,1.,.067),min(1.,bright/(alpha+.001))),alpha*visibleInk()*(1.-.54*blur));
         }`,
       }),
     );
 
+    // Instanced graduations widen and soften with the orbit beneath them.
+    function graduations(colored) {
+      return new T.ShaderMaterial({
+        uniforms: { ...optics, tint: { value: new T.Color() }, strength: { value: 1 } },
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        vertexShader: `
+          uniform float focalPlane;
+          varying float distanceZ;
+          varying vec3 colorInk;
+          varying float across;
+          void main(){
+            mat4 matrix=modelViewMatrix*instanceMatrix;
+            distanceZ=matrix[3].z+8.;
+            float blur=smoothstep(.26,1.7,abs(distanceZ-focalPlane));
+            across=position.x*2.;
+            vec3 pos=position;
+            pos.x*=1.+blur*2.;
+            colorInk=${colored ? 'instanceColor' : 'vec3(1.)'};
+            gl_Position=projectionMatrix*matrix*vec4(pos,1.);
+          }`,
+        fragmentShader: `${lens}
+          uniform float strength;
+          uniform vec3 tint;
+          varying vec3 colorInk;
+          varying float across;
+          void main(){
+            float blur=defocus();
+            float alpha=mix(1.,.58*exp(-across*across*2.),blur);
+            gl_FragColor=vec4(colorInk*tint,alpha*visibleInk()*strength);
+          }`,
+      });
+    }
     // Short etched marks form a sight for the Scout and a meridian for the Keeper.
-    const ticks = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), basic('#eceeea'), 120);
+    const ticks = new T.InstancedMesh(new T.PlaneGeometry(), graduations(false), 120);
     const tick = new T.Object3D();
     for (let i = 0; i < ticks.count; i++) {
       const a = (tau * i) / ticks.count;
@@ -786,32 +922,32 @@ window.FTSculptures = (() => {
       tick.updateMatrix();
       ticks.setMatrixAt(i, tick.matrix);
     }
-    ticks.material.transparent = true;
-    ticks.material.opacity = 0.58;
+
     rig.add(ticks);
     // One row of equally spaced beats per figure. The moving crest
     // reaches each crown exactly when that silhouette catches the light.
-    const cadence = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), basic('#ffffff'), 147);
-    cadence.material.transparent = true;
-    cadence.material.depthWrite = false;
+    const beats = 25;
+    const cadence = new T.InstancedMesh(new T.PlaneGeometry(), graduations(true), 3 * beats);
     cadence.frustumCulled = false;
     scene.add(cadence);
+    rig.traverse((part) => part.layers.set(1));
+    cadence.layers.set(1);
     const ink = new T.Color();
     const trio = [body, partners[0].figure, partners[1].figure];
     function drawCadence(amount, phase, span) {
       cadence.visible = amount > 0.002;
       if (!cadence.visible) return;
-      cadence.material.opacity = amount * 0.91;
+      cadence.material.uniforms.strength.value = amount * 0.85;
       for (let j = 0; j < 3; j++) {
         const side = j === 0 ? 0 : j === 1 ? 1 : -1,
           actor = trio[j],
           scale = actor.scale.x;
         const center = actor.position;
-        for (let k = 0; k < 49; k++) {
-          const f = k / 48 - 0.5;
+        for (let k = 0; k < beats; k++) {
+          const f = k / (beats - 1) - 0.5;
           const wave = pow(0.5 + 0.5 * cos(phase - ((side + f) * tau) / 3), 11);
-          const major = k % 8 === 0;
-          const len = scale * (0.047 + (major ? 0.099 : 0) + 0.245 * wave);
+          const major = k % 6 === 0;
+          const len = scale * (0.042 + (major ? 0.068 : 0) + 0.154 * wave);
           const x = span * f;
           tick.position.set(
             center.x + x,
@@ -821,7 +957,7 @@ window.FTSculptures = (() => {
           tick.scale.set((major ? 0.016 : 0.01) * scale, len, 0.017 * scale);
           tick.rotation.z = 0;
           tick.updateMatrix();
-          const index = 49 * j + k;
+          const index = beats * j + k;
           cadence.setMatrixAt(index, tick.matrix);
           ink.setRGB(0.56 + 0.1 * wave, 0.56 + 0.44 * wave, 0.56 - 0.52 * wave);
           cadence.setColorAt(index, ink);
@@ -861,12 +997,13 @@ window.FTSculptures = (() => {
       [-0.69, 0.085, 0, -0.04, 0.94, 10],
       [1.78, -0.39, -0.23, 0.044, 0.89, 11],
       [0.02, -0.06, 0, -0.01, 0.91, 11],
-      [-1.27, -0.2, 0.12, -0.1, 1.07, 2],
-      [-0.34, -0.12, 0, 0, 0.755, 5],
-      [1.33, -0.24, -0.28, -0.12, 1.13, 0],
+      [-1.27, -0.2, 0.12, -0.1, 1.07, 4],
+      [-0.34, -0.12, 0, 0, 0.755, 2],
+      [1.33, -0.24, -0.28, -0.12, 1.13, 3],
     ];
     let animation = 1.32,
-      lastTick = null;
+      lastTick = null,
+      turnSpeed = 0;
     const offsets = [0, -0.13, -0.25, 0.07, 0, 0.08, 0, -0.12, 0, 0.18];
     const softness = [0.89, 1.23, 1, 0.98, 0.73, 1.23, 1.16, 1.12, 0.86, 1.12];
     const tempos = window.FTIdentity.types.map((item) => item.pace);
@@ -875,6 +1012,7 @@ window.FTSculptures = (() => {
       h,
       t,
       turn,
+      velocity = 0,
       mx,
       my,
       hover = 0,
@@ -895,7 +1033,9 @@ window.FTSculptures = (() => {
       // portrait through many revolutions when browsing after a long session.
       const pace = weighted(tempos);
       if (!still && !thumb) {
-        animation += max(0, min(0.065, t - (lastTick ?? t))) * pace;
+        const dt = max(0, min(0.065, t - (lastTick ?? t)));
+        animation += dt * pace;
+        turnSpeed = mix(turnSpeed, velocity, 1 - Math.exp(-12 * dt));
         lastTick = t;
       }
       const t1 = still || thumb ? t * pace : animation;
@@ -907,7 +1047,12 @@ window.FTSculptures = (() => {
       const sprint = weights[1] * ensemble,
         swap = weights[7] * ensemble,
         regular = weights[8] * ensemble;
-      scene.userData.diffusion = [weighted(softness), sprint, swap];
+      const drift = weights[9];
+      const yaw = cfg[0] + turn + mx * 0.49;
+      const flow = sin(yaw);
+      scene.userData.diffusion = [weighted(softness), sprint, swap, drift];
+      scene.userData.wind = [flow, still || thumb ? 0 : min(1, max(-1, turnSpeed * 0.16))];
+      optics.focalPlane.value = 0.36 + 0.56 * sin(yaw * 1.23 + t1 * 0.59) + my * 0.57;
       const spread = min(1, (w / h) * 1.22);
       const rhythm = t1 * 3.1 + mx * 2;
       body.scale.setScalar(size * (1 - (1 - spread) * (0.32 * swap + 0.21 * sprint + 0.19 * regular)));
@@ -915,7 +1060,7 @@ window.FTSculptures = (() => {
       body.position.x = size * (weighted(offsets) * min(1, w / h) - 0.046 * sin(cfg[0]) + 0.57 * cfg[2]);
       body.position.x -= size * spread * (0.69 * sprint + 0.62 * swap);
       // Keep the Scout's eyepiece and both profiles of the Switch in frame.
-      body.position.x -= size * (1 - spread) * (0.245 * weights[2] + 0.15 * swap);
+      body.position.x -= size * (1 - spread) * (0.285 * weights[2] + 0.15 * swap - 0.12 * sprint);
       body.rotation.set(
         my * 0.19,
         cfg[0] * 0.65 + 0.089 * sin(t1 * 0.66) + turn + mx * 0.49,
@@ -979,15 +1124,15 @@ window.FTSculptures = (() => {
       }
       // One moving graduated scale, carried between the instruments. It
       // becomes a horizontal bearing, a viewfinder or a tilted orbital dial.
-      instrument.visible = weights[9] < 0.999;
+      instrument.visible = weights[9] + weights[8] < 0.999;
       const marks = weights[0] + weights[2] + weights[3] + weights[6];
       ticks.visible = marks > 0.001;
       if (ticks.visible) {
         const anchor = weights[0] / marks,
           aim = weights[2] / marks,
           loyal = weights[3] / marks;
-        ticks.material.opacity = 0.86 * marks;
-        ticks.material.color.setRGB(1 - aim * 0.33, 1, 1 - aim * 0.85);
+        ticks.material.uniforms.strength.value = 0.91 * marks;
+        ticks.material.uniforms.tint.value.setRGB(1 - aim * 0.33, 1, 1 - aim * 0.85);
         ticks.scale.setScalar(1.176 - 0.75 * aim + 0.124 * anchor + 0.184 * loyal);
         ticks.position.set(0.665 * aim, 0.78 * aim - 0.65 * anchor + 0.12 * loyal, 0);
         ticks.rotation.set(1.21 * anchor + 0.49 * loyal, 0.16 + 0.03 * aim + 0.66 * loyal, 0, 'YXZ');
@@ -995,7 +1140,7 @@ window.FTSculptures = (() => {
       }
       rig.position.copy(body.position);
       rig.scale.setScalar(size);
-      rig.rotation.set(my * 0.13, turn * 0.28 + mx * 0.29, 0.13 * stroke);
+      rig.rotation.set(my * 0.13, turn * 0.38 + mx * 0.37, 0.13 * stroke);
       const dustFactor = 0.082 + 0.47 * weights[9] + 0.358 * weights[5] + 0.208 * weights[1] + 0.19 * marks;
       const N = Math.floor(min(1, dustFactor + 0.15 * stroke + 0.8 * jolt) * 6400);
       for (let i = 0; i < N; i++) {
@@ -1050,7 +1195,7 @@ window.FTSculptures = (() => {
               break;
             case 1:
               // Slipstream follows the line of the three receding heads.
-              r = 1.16 + j * 0.62;
+              r = (1.16 + j * 0.62) * (0.46 + 0.54 * spread);
               X = 1.501;
               Z = -0.21;
               y = 1.1 - j * 1.67 + 0.039 * sin(2.8 * t1 - i);
@@ -1093,20 +1238,25 @@ window.FTSculptures = (() => {
               Z = i ? j * 0.88 - 0.45 : 0;
               break;
             case 7:
-              r = 1.29;
-              Z = (i ? 1 : -1) * (0.72 + 0.13 * cos(t));
-              X = 1.41;
+              // Crossed paths, one pair per profile.
+              r = 0.43 + 1.39 * spread + (i > 1 ? 0.095 : 0);
+              x = 0.68 * spread;
+              Z = (i % 2 ? 1 : -1) * (0.47 + 0.09 * cos(t) + 0.53 * (1 - spread));
+              X = 1.34 + (i > 1 ? 0.058 : 0);
               break;
             case 8:
-              r = 2.31 * spread;
+              r = 2.26 * spread;
               X = 1.45;
-              y = -1.09 + j * 0.41;
+              y = -0.95 + j * 0.13;
               break;
             case 9:
-              r = 0.59 + 0.37 * j;
-              X = 0.89 + sin(p);
-              Z = 0.51;
-              Y = t * 0.21 + j;
+              // Wind contours follow the stream behind the head.
+              x = -0.52 * flow;
+              y = 0.49 + j * 0.25;
+              r = 0.96 + j * 0.34;
+              X = 1.37 + 0.11 * sin(p);
+              Z = -flow * (0.24 + j * 0.09);
+              Y = 0.08 * sin(t1 + j);
               break;
           }
           strength += weight;
@@ -1120,22 +1270,23 @@ window.FTSculptures = (() => {
         g.visible = strength > 0.001;
         if (!g.visible) return;
         const level = weights[4] * (1 - Math.min(1, Math.abs(v / strength - 0.24 + 0.97 * cos(t1 * 1.18))));
-        g.material.opacity =
-          (i ? 0.235 + 0.155 * marks + 0.54 * level + 0.23 * (regular + sprint) : 0.88) * strength;
+        const { strength: alpha, marker, ink } = g.material.uniforms;
+        const lead = 0.91 - 0.42 * drift - 0.23 * regular;
+        alpha.value = (i ? 0.29 + 0.12 * marks + 0.51 * level + 0.14 * sprint : lead) * strength;
         // The illuminated path passes from one profile to the other.
         const swapPhase = 0.5 + 0.5 * sin(t1 * 1.17);
         if (i < 2) {
           const pulse = swap * (i ? swapPhase : 1 - swapPhase);
           const lime = (i ? 0 : 1 - swap) + pulse;
-          g.material.color.setRGB(0.84 - 0.34 * lime, 0.84 + 0.16 * lime, 0.84 - 0.8 * lime);
-          g.material.opacity = mix(g.material.opacity, 0.29 + 0.62 * (i ? swapPhase : 1 - swapPhase), swap);
+          ink.value.setRGB(0.88 - 0.16 * lime, 0.9 + 0.1 * lime, 0.88 - 0.68 * lime);
+          alpha.value = mix(alpha.value, 0.42 + 0.54 * (i ? swapPhase : 1 - swapPhase), swap);
         }
         g.position.set(u / strength, v / strength, 0);
         g.scale.setScalar((radius / strength) * (1 + 0.018 * sin(p) + 0.14 * jolt));
         g.rotation.set(pitch / strength, bend / strength, roll / strength, 'ZYX');
-        g.children[0].position.set(cos(p), sin(p), 0);
-        g.children[0].scale.setScalar(
-          1 + weights[2] * 1.8 + weights[3] * 0.92 + weights[4] * 0.93 - regular * 0.39,
+        marker.value.set(
+          p,
+          (i === 0 ? 0.019 : 0.011) * (1 + weights[2] * 1.8 + weights[3] * 0.92 + weights[4] * 0.93 - regular * 0.48),
         );
       });
     };

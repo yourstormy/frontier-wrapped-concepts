@@ -126,6 +126,7 @@ window.FTPlates = (() => {
       days,
       best: report.best,
       pulses,
+      rhythms: report.identity.rhythms,
       peakEntries: max(1, ...pulses.map((row) => max(...row))),
     };
   }
@@ -1032,24 +1033,16 @@ window.FTPlates = (() => {
       disks.findIndex(({ x, y, r }) => Math.hypot((px + 0.5) * w - x, (py + 0.5) * h - y) <= r);
   }
 
-  // The seven volume tracks converge into a twelve-month pulse trace.
-  // A change of weekday runs left to right. The studio samples this
-  // same curve when a second selection interrupts the first.
-  const dayProgress = (age, month) => settle((age - month * 0.008) / 0.4);
-  // Four paired beats travel along the trace on each pass.
-  const pulsePeriod = 0.85;
-  const pulseGap = 0.276;
-  function week(c, w, h, book, selected, input, t, beat, still, print = false) {
-    const { unspool: guide, flatten = 0, origin, px, py, hover } = input;
-    const curve = flatten;
-    const unfurl = guide?.amount ?? 1;
-    const flat = unfurl * (1 - curve);
+  // The moving stroke has no underlying plot. One beat represents an
+  // active month, with an attack, a brief undershoot and a recovery wave.
+  // In print, keep the twelve fixed calendar positions for comparison.
+  function week(c, w, h, book, selected, input, still, print = false) {
+    const { unspool: guide, flatten = 0, px, py, hover } = input;
+    const flat = (guide?.amount ?? 1) * (1 - flatten);
     const short = h <= 520;
-    const baseline = print ? 0 : h * mix(short ? 0.076 : 0.105, short ? 0.032 : 0.058, curve);
-    const height = print ? w * 0.097 : h * (short ? 0.105 : 0.123);
-    const gap = w / 12;
-    const trace = book.pulses[selected];
-    const value = (i) => (still || !origin ? trace[i] : mix(origin[i], trace[i], dayProgress(beat, i)));
+    const baseline = print ? 0 : h * mix(short ? 0.047 : 0.062, short ? 0.032 : 0.058, flatten);
+    const height = print ? w * 0.097 : h * (short ? 0.092 : 0.119);
+    const mode = book.rhythms[selected];
     c.save();
     if (guide && flat < 1) {
       // Reproject only during a handoff. There are no idle 3D rails.
@@ -1072,86 +1065,77 @@ window.FTPlates = (() => {
     }
     const strength = guide?.sweep ?? 1;
     if (strength > 0.001) {
-      // One pulse per calendar month. Keep the sample positions and peaks
-      // fixed, animate the attack and recovery to preserve a readable scale.
-      const inspecting = !print && hover > 0.28 && abs(py - 0.048) < 0.125 && !guide && !curve;
-      const hot = inspecting ? min(11, max(0, floor((px + 0.5) * 12))) : -1;
-      const strengthY = strength * (1 - curve);
-      const fs = min(16, max(10, w / 76), h * 0.033);
-      const X = (i) => (i - 5.5) * gap;
-      const Y = (i) => (-height * strengthY * value(i)) / book.peakEntries;
-      // A beat advances through the months. The narrow attack opens into
-      // a broad recovery, followed by a smaller echo on the same trace.
-      // The labelled apex is always the measured value, including zero.
-      const energy = (i) => {
-        if (still) return 0;
-        const phase = tau(t / (4 * pulsePeriod) - i / 12 + 0.24) - 0.24;
-        return (
-          (exp(-pow(phase * (phase < 0 ? 21 : 11), 2)) + 0.48 * exp(-pow((phase - 0.168) * 18, 2))) *
-          strengthY
-        );
-      };
-      // A small double impulse travels through the return stroke. Never
-      // displace a measured high, a zero month or the labels above it.
-      const phase = tau((t - (input.pulseStart ?? 0)) / pulsePeriod) * pulsePeriod;
-      const impulse =
-        still || guide || print
-          ? 0
-          : min(4, h * 0.0046) *
-            strengthY *
-            (exp(-pow((phase - 0.06) * 27, 2)) - 0.48 * exp(-pow((phase - pulseGap - 0.06) * 34, 2)));
+      const extent = strength * (1 - flatten);
+      const pointer = !print && hover > 0.28 && abs(py - 0.035) < 0.125 && !guide && !flatten;
+      const size = min(16, max(10, w / 76), h * 0.033);
+      const beats = still ? 12 : mix(2.25, 4.85, ease(330, 1480, w));
+      const gap = w / beats;
+      const phase = still ? 0 : input.phase;
+      const mixDay = (read) => still ? read(mode, selected)
+        : input.weights.reduce((sum, weight, day) =>
+            weight ? sum + weight * read(book.rhythms[day], day) : sum, 0);
+      const width = mixDay((r) => r.width);
+      const dip = mixDay((r) => r.dip);
+      const echo = mixDay((r) => r.echo);
+      const slot = (r, i) => still ? i : r.months[i % max(1, r.months.length)];
+      const first = floor(phase);
+      const last = still ? 12 : Math.ceil(phase + beats);
+      const hot = pointer ? floor((px + 0.5) * beats + phase) : -1;
+      const impulse = still ? 0 : pow(0.5 + 0.5 * cos(T * (phase - 0.11)), 13);
+      const rebound = still ? 0 : pow(0.5 + 0.5 * cos(T * (phase - 0.34)), 9);
+      const labels = [];
       c.translate(0, baseline);
-      if (!print && strengthY > 0.001) {
-        for (let i = 0; i < 12; i++) {
-          const x = X(i);
-          line(c, [x, 0], [x, -height], ink, (hot === i ? 0.37 : 0.095) * strengthY, 0.85);
-          for (let k = -2; k <= 2; k++) {
-            const u = x + (k * gap) / 5;
-            line(c, [u, 0], [u, (k ? 3 : 7) * strengthY], ink, (k ? 0.22 : 0.62) * strengthY);
-          }
-          txt(c, month[i], [x, fs * 1.56], fs, hot === i ? lime : ink, (hot === i ? 1 : 0.64) * strengthY);
-        }
-      }
       c.beginPath();
-      c.moveTo(-w / 2, 0);
-      for (let i = 0; i < 12; i++) {
-        const x = X(i),
-          y = Y(i);
-        const kick = energy(i);
-        // Two smooth halves meet at the measured high. The flat ends join
-        // the next beat without a seam, even for a month with no trades.
-        const width = 0.073 + kick * 0.234;
-        const steps = 24;
-        for (let k = -steps + 1; k <= steps; k++) {
-          const u = k / (2 * steps);
-          const edge = 1 - 4 * u * u;
-          const z = u / (width * (u > 0 ? 1.27 : 1));
-          const echo = y && u > 0 ? impulse * sin(5 * T * u) * sin(T * u) : 0;
-          c.lineTo(x + gap * u, (y * edge * edge) / (1 + z * z * 1.52) + echo);
+      c.moveTo(-w / 2 - gap, 0);
+      for (let i = first; i < last; i++) {
+        const x = (i + 0.5 - phase) * gap - w / 2;
+        const amplitude = mixDay((r, day) => {
+          const n = book.pulses[day][slot(r, i)] || 0;
+          if (!n) return 0;
+          const amount = n / book.peakEntries;
+          return still ? amount : 0.43 + 0.57 * amount;
+        });
+        // The crest contracts first. The softer recovery follows a
+        // fraction of a beat later, so the trace itself breathes in motion.
+        const y = -height * extent * amplitude * (1 + 0.065 * impulse - 0.026 * rebound);
+        const rise = gap * width * (still ? 0.071 : 0.05 - 0.009 * impulse);
+        const tail = gap * (0.23 + 0.017 * rebound);
+        // All joins live in the moving beat's coordinate system. The
+        // main crest never stretches or stops as it crosses the viewport.
+        c.lineTo(x - gap * 0.41, 0);
+        c.bezierCurveTo(x - gap * 0.30, 0, x - gap * 0.31, y * 0.11, x - gap * 0.25, y * 0.11);
+        c.bezierCurveTo(x - gap * 0.2, y * 0.11, x - gap * 0.22, 0, x - gap * 0.14, 0);
+        c.bezierCurveTo(x - rise, 0, x - rise * 0.99, -y * 0.1, x - rise * 0.79, -y * 0.1);
+        c.bezierCurveTo(x - rise * 0.46, -y * 0.1, x - rise * 0.15, y, x, y);
+        c.bezierCurveTo(x + rise * 0.15, y, x + rise * 0.45, -y * dip, x + rise * 0.77, -y * dip);
+        c.bezierCurveTo(x + rise, -y * dip, x + rise, 0, x + gap * 0.13, 0);
+        c.bezierCurveTo(x + tail * 0.9, 0, x + tail * 0.95, y * echo, x + tail * 1.22, y * echo);
+        c.bezierCurveTo(x + tail * 1.53, y * echo, x + tail * 1.49, 0, x + gap * 0.48, 0);
+        if (!print && (still || hot === i)) {
+          const m = slot(mode, i);
+          if (m !== undefined) labels.push({ x, y, m, focused: i === hot });
         }
       }
-      c.globalAlpha = strength;
-      c.lineWidth = print ? 4 : min(3.2, max(1.85, w / 470));
+      c.lineTo(w / 2 + gap, 0);
       c.lineJoin = 'round';
       c.strokeStyle = lime;
+      const pen = print ? 4 : min(3.4, max(2, w / 470));
+      if (!still) {
+        c.globalAlpha = (0.095 + 0.056 * impulse) * extent;
+        c.lineWidth = pen * 3;
+        c.stroke();
+      }
+      c.globalAlpha = strength;
+      c.lineWidth = pen * (1 + 0.071 * impulse);
       c.stroke();
-      if (!print && strengthY > 0.001) {
-        for (let i = 0; i < 12; i++) {
-          const p = [X(i), Y(i)];
-          const glow = energy(i),
-            focus = hot === i;
-          circle(c, p, (focus ? 5 : 2.5 + 2.4 * glow) * strengthY, focus ? ink : lime, strengthY);
-          const count = round(value(i));
-          const label = focus && w > 820 ? count + (count === 1 ? ' entry' : ' entries') : String(count);
-          txt(
-            c,
-            label,
-            [p[0], p[1] - fs * 1.25],
-            fs * 1.16,
-            focus ? ink : lime,
-            strengthY * (focus || count ? 1 : 0.48),
-          );
-        }
+      for (const { x, y, m, focused } of labels) {
+        const count = book.pulses[selected][m];
+        const label = still ? String(count) : month[m] + ' · ' + count + (count === 1 ? ' entry' : ' entries');
+        const left = w * 0.5 - size * 4;
+        const cx = still ? x : max(-left, min(left, x));
+        const tone = focused ? ink : lime;
+        txt(c, label, [cx, y - size * 1.17], size * 1.08, tone, extent * (focused || count ? 1 : 0.5));
+        if (still) txt(c, month[m], [x, height * 0.39 + size], size, focused ? lime : ink, extent * 0.68);
       }
     }
     c.restore();
@@ -1408,7 +1392,6 @@ window.FTPlates = (() => {
     venueLinks,
     bubbleLayout,
     foldCandle,
-    dayProgress,
     week,
     standings,
     rankScale,

@@ -115,7 +115,7 @@ window.FTStoryArt = (() => {
         const dx = (w * x - cx) / r,
           dy = (cy - h * y) / (r * squash);
         const distance = Math.hypot(dx, dy);
-        if (distance < 0.57 || distance > 1.17) return -1;
+        if (distance < 0.69 || distance > 1.13) return -1;
         const u = (Math.atan2(dx, dy) - axis) / TAU;
         let v = (u - Math.floor(u)) * report.volume;
         return rows.findIndex(([, amount]) => (v -= amount) <= 0);
@@ -144,7 +144,6 @@ window.FTStoryArt = (() => {
     const count = still ? 156 : compact ? 200 : 360;
     const ribs = [];
     const trades = [];
-    const points = [];
     let cursor = 0;
     rows.forEach(([, amount], i) => {
       const part = amount / report.volume;
@@ -160,7 +159,6 @@ window.FTStoryArt = (() => {
       const gap = min(0.0045, part * 0.08);
       const step = (part - gap * 2) / n;
       const mid = cursor + part * 0.5;
-      points.push({ mid, active, color });
       // The ribs of one sector fan out around its own midpoint. The
       // endpoints stay registered to the exact, area-scaled bubble.
       const disk = disks?.[i];
@@ -213,7 +211,7 @@ window.FTStoryArt = (() => {
         const u = cursor + gap + ((k + 0.5) * (part - gap * 2)) / profile.length;
         trades.push({ u, weight, active, color });
       });
-      rule(at(cursor, 0.68), at(cursor, 1.11), 0.57);
+      rule(at(cursor, 0.774), at(cursor, 1.104), 0.45);
       cursor += part;
     });
     if (winding) {
@@ -315,71 +313,28 @@ window.FTStoryArt = (() => {
       }
     }
     if (marks) {
-      // Draw each graduation from the same projection as the sector.
-      for (const d of [0.687, 0.715, 1.052]) {
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, r * d, r * d * squash, 0, 0, TAU);
-        ctx.lineWidth = 0.85;
-        ctx.strokeStyle = '#fff';
-        ctx.globalAlpha = marks * opacity * (d === 0.715 ? 0.17 : 0.32);
-        ctx.stroke();
-      }
+      // Keep the scale on the outside of the volume band.
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * 1.052, r * 1.052 * squash, 0, 0, TAU);
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = '#fff';
+      ctx.globalAlpha = marks * opacity * 0.28;
+      ctx.stroke();
       for (let k = 0; k < count; k++) {
         const u = k / count;
         const major = k % (compact || still ? 5 : 10) === 0;
         rule(at(u, 1.052), at(u, major ? 1.114 : 1.075), major ? 0.78 : 0.32, major ? 1.05 : 0.77);
       }
       for (const { u, weight, color, active } of trades) {
-        const low = at(u, 0.717);
-        const high = at(u, compact ? 0.69 - 0.016 * weight : 0.677 - 0.032 * weight);
+        if (weight <= 0.26) continue;
         const peak = at(u, 1.06 + 0.052 * weight);
         const hot = 0.5 + 0.5 * cos(TAU * u - clock * 1.25);
         const shine = 0.36 + active * (0.32 + 0.32 * hot ** 8);
-        rule(low, high, shine, 1.1);
-        rule(at(u, 0.738), at(u, 0.985, squash * (0.069 + 0.04 * weight)), 0.36);
         ctx.fillStyle = color;
         ctx.globalAlpha = opacity * marks * shine;
-        ctx.beginPath();
-        ctx.arc(...high, still ? 1.6 : compact ? 1.25 : 2.25, 0, TAU);
-        ctx.fill();
-        if (weight > 0.26) {
-          const size = compact || still ? 2.1 : 3.5;
-          ctx.fillRect(peak[0] - size / 2, peak[1] - size / 2, size, size);
-        }
+        const size = compact || still ? 2.1 : 3.5;
+        ctx.fillRect(peak[0] - size / 2, peak[1] - size / 2, size, size);
       }
-    }
-    if (!still) {
-      const show =
-        glide(0.78, 1, bridge.amount ?? 1) *
-        (1 - glide(1, 1.3, bridge.size ?? 1)) *
-        (1 - glide(0, 0.18, morph));
-      const size = min(16, max(10, w * 0.025), h * 0.029);
-      ctx.font = '450 ' + size + 'px "ABC Schengen A",sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      ctx.letterSpacing = '0px';
-      points.forEach(({ mid, active, color }, i) => {
-        const [x, y] = at(mid, 0.856, squash * (0.041 + 0.026 * active));
-        ctx.globalAlpha = opacity * show;
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.arc(x, y, size * (1.09 + 0.12 * active), 0, TAU);
-        ctx.fill();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(x, y, size * (0.94 + 0.09 * active), 0, TAU);
-        ctx.stroke();
-        ctx.fillStyle = active > 0.45 ? color : 'white';
-        // Centre the visible glyph, including the asymmetric bearings of “1”.
-        const label = String(i + 1);
-        const m = ctx.measureText(label);
-        ctx.fillText(
-          label,
-          x + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
-          y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
-        );
-      });
     }
     ctx.restore();
   }
@@ -1276,10 +1231,6 @@ window.FTStoryArt = (() => {
       }
       if (reduced.matches) phase = Math.round(phase);
       const index = shortcut ? (phase < 0.5 ? i : j) : chapter;
-      if (stops[index].kind === 'rhythm') {
-        if (index !== active) inputs[index].pulseStart = null;
-        if ((i === index ? phase : 1 - phase) < 0.08) inputs[index].pulseStart ??= elapsed;
-      }
       // Begin counting once the ruler has settled. A reverse trip from
       // the ranking opens at the final value and can be replayed on tap.
       if (reduced.matches) focus.counter = leverageEnd;

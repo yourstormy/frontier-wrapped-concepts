@@ -504,28 +504,15 @@ window.FTShare = (() => {
       case 'rhythm': {
         const count = identity.week[day];
         const weekday = days[day] + 's';
-        const label = day === identity.peak ? identity.title : days[day] + ' pulse';
-        const detail =
-          day === identity.peak
-            ? hide
-              ? 'Most active on ' + weekday
-              : weekday +
-                ' · ' +
-                count +
-                ' entries · ' +
-                Math.round((count / lots.length) * 100) +
-                '% of trades'
-            : hide
-              ? 'January – December'
-              : count +
-                (count === 1 ? ' entry' : ' entries') +
-                ' · ' +
-                Math.round((count / lots.length) * 100) +
-                '% of trades';
+        const label = identity.rhythms[day].name;
+        const detail = hide
+          ? day === identity.peak ? 'Most active on ' + weekday : weekday
+          : weekday + ' · ' + count + (count === 1 ? ' entry' : ' entries') +
+            ' · ' + Math.round((count / lots.length) * 100) + '% of trades';
         title('My trading rhythm', 168);
         large(label, 292, 130, 1082);
         note(detail, 350, 950);
-        plot(600, 504, () => plates.week(c, W, H, book, day, normal, 1.54, 10, true, true));
+        plot(600, 504, () => plates.week(c, W, H, book, day, normal, true, true));
         for (let i = 0; i < 12; i++) {
           const x = ((i + 0.5) * W) / 12;
           const y = 504 - (W * 0.097 * book.pulses[day][i]) / book.peakEntries;
@@ -730,7 +717,7 @@ window.FTShare = (() => {
                 if (key === 'rhythm')
                   plot(w / 2, h * 0.86, () => {
                     c.scale(1, 2.3);
-                    plates.week(c, w, h, book, identity.peak, normal, 1.54, 10, true, true);
+                    plates.week(c, w, h, book, identity.peak, normal, true, true);
                   });
                 if (key === 'ranking')
                   plot(w / 2, h * 0.77, () =>

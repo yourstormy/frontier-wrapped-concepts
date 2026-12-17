@@ -1257,21 +1257,7 @@ h2 + .story-sub,
   }
 }
 .venue-list b {
-  display: flex;
-  gap: 0.4em;
-  align-items: center;
   font-weight: 450;
-}
-.venue-list i {
-  display: grid;
-  place-items: center;
-  font-size: 0.67em;
-  line-height: 1;
-  width: 1.44em;
-  height: 1.44em;
-  font-style: normal;
-  border-radius: 50%;
-  background: #ffffff29;
 }
 .venue-list small {
   font-size: min(66px, 9.2cqw, 8dvh);
@@ -1284,10 +1270,6 @@ h2 + .story-sub,
 }
 .wrapped-stage .venue-list button[aria-pressed='true'] {
   color: var(--accent);
-}
-.venue-list button[aria-pressed='true'] i {
-  background: var(--accent);
-  color: black;
 }
 .venue-list button[aria-pressed='true'] span {
   opacity: 1;
@@ -1641,6 +1623,19 @@ h2 + .story-sub,
   letter-spacing: -0.01em;
   border-radius: 8px;
   color: var(--muted);
+}
+.week .peak-day {
+  position: relative;
+}
+.week .peak-day[aria-pressed='false']::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .week button:is(:hover, [aria-pressed='true']) {
   background: var(--field-hover);

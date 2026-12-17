@@ -283,7 +283,7 @@ window.FTWrapped = (() => {
       .map(
         ([venue, amount], i) =>
           `<button type="button" aria-pressed="${i === 0}">
-          <b><i aria-hidden="true">${i + 1}</i>${venue}</b><small>${Math.round((100 * amount) / volume)}%</small><span>${usd.format(amount)}</span>
+          <b>${venue}</b><small>${Math.round((100 * amount) / volume)}%</small><span>${usd.format(amount)}</span>
         </button>`,
       )
       .join('');
@@ -314,7 +314,14 @@ window.FTWrapped = (() => {
         <span></span><span>/</span><span>${types.length}</span>
       </button>
       <button type="button" aria-label="Next archetype">${ui.icon('ui-chevron', 14, 14)}</button></div>`;
-    const week = `<div class="week" role="group" aria-label="Entries by weekday in UTC">${days.map((day, i) => `<button type="button" aria-label="${day}, ${identity.week[i]} entries" aria-pressed="${i === identity.peak}">${day.slice(0, 3)}</button>`).join('')}</div><div class="week-readout" aria-live="polite"></div>`;
+    const week = `<div class="week" role="group" aria-label="Entries by weekday in UTC">${days
+      .map((day, i) => {
+        const count = identity.week[i];
+        const peak = i === identity.peak;
+        const label = day + ', ' + count + (count === 1 ? ' entry' : ' entries') + (peak ? ', your match' : '');
+        return `<button type="button" class="${peak ? 'peak-day' : ''}" aria-label="${label}" aria-pressed="${peak}">${day.slice(0, 3)}</button>`;
+      })
+      .join('')}</div><div class="week-readout" role="status" aria-live="polite"></div>`;
     const firstPair = season.crates.slice(0, 2).join(' & ');
     const tiers = `<div class="tiers" role="group" aria-label="Replay crate openings">${season.crates
       .map(
@@ -601,13 +608,25 @@ window.FTWrapped = (() => {
     navButtons[2].onclick = () => chooseType(controls.type + 1);
     navButtons[1].onclick = () => chooseType(report.identity.match);
     const week = [...q('.week').children];
+    const rhythmTitle = q('.rhythm .story-big');
     function weekday(i) {
+      const next = report.identity.rhythms[i];
+      if (i !== controls.day) {
+        rhythmTitle.textContent = next.name;
+        if (!reduced.matches) {
+          rhythmTitle.animate(
+            [{ transform: 'translateY(0.055em)', opacity: 0.67 }, { transform: 'none', opacity: 1 }],
+            { duration: 275, easing: 'cubic-bezier(.22,.7,.15,1)' },
+          );
+        }
+      }
       controls.day = i;
       const amount = report.identity.week[i];
       const day = window.FTIdentity.days[i];
       const pct = Math.round((amount * 100) / report.lots.length);
       q('.week-readout').textContent =
         day + 's · ' + amount + (amount === 1 ? ' entry' : ' entries') + ' · ' + pct + '% of trades';
+      q('.week-readout').setAttribute('aria-label', next.name + '. ' + q('.week-readout').textContent);
       q('.week').setAttribute(
         'aria-label',
         'Entries by weekday in UTC. ' +

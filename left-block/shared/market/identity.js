@@ -2,6 +2,17 @@
 window.FTIdentity = (() => {
   'use strict';
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  // The weekday picker previews the same seven signatures used for a match.
+  // Pulse width, recovery and the second crest give each tempo its own shape.
+  const signatures = [
+    ['Monday kick', 0.90, 0.31, 0.14],
+    ['Early groove', 1.15, 0.17, 0.26],
+    ['Midweek pulse', 1, 0.26, 0.20],
+    ['Second wind', 0.93, 0.23, 0.37],
+    ['Friday rush', 0.76, 0.34, 0.18],
+    ['Weekend wave', 1.47, 0.16, 0.30],
+    ['Sunday drift', 1.62, 0.12, 0.16],
+  ];
   // The portrait blends between poses at the selected pace.
   const types = [
     ['The Anchor', 'You give most trades at least a week to play out.', 0.87],
@@ -74,21 +85,24 @@ window.FTIdentity = (() => {
     ][match];
     const peak = week.indexOf(Math.max(...week));
     const tie = week.filter((v) => v === week[peak]).length > 1;
-    const title = tie
-      ? 'Mixed tempo'
-      : [
-          'Monday kick',
-          'Early groove',
-          'Midweek pulse',
-          'Thursday surge',
-          'Friday rush',
-          'Weekend wave',
-          'Sunday drift',
-        ][peak];
+    const rhythms = signatures.map(([name, width, dip, echo], day) => {
+      const months = Array.from(pulses[day].keys()).filter((m) => pulses[day][m] > 0);
+      return {
+        name: tie && week[day] === week[peak] ? 'Mixed tempo' : name,
+        width,
+        dip,
+        echo,
+        // More entries produce a faster beat. Skip quiet months in the
+        // moving strip and retain all twelve in the accessible summary.
+        speed: 0.62 + 0.58 * Math.sqrt(week[day] / week[peak]),
+        months,
+      };
+    });
+    const title = rhythms[peak].name;
     const phrase = tie
       ? 'Your busiest days were ' + days.filter((_, i) => week[i] === week[peak]).join(' / ') + '.'
       : 'You opened more positions on ' + days[peak] + 's than on any other day.';
-    return { match, evidence, week, pulses, peak, title, phrase };
+    return { match, evidence, week, pulses, peak, title, phrase, rhythms };
   }
   return { days, types, describe };
 })();

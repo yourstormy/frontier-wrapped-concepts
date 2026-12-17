@@ -622,6 +622,8 @@ window.FTStudio = (() => {
         ease(0.277, 0.387, p) * (1 - ease(0.393, 0.531, p)) +
         0.57 * ease(0.623, 0.725, p) * (1 - ease(0.725, 0.912, p));
       scene.userData.diffusion = portrait.userData.diffusion;
+      scene.userData.optics = portrait.userData.optics;
+      scene.userData.wind = portrait.userData.wind;
       scene.userData.light = portrait.userData.light.map((v, i) => blend(v, vault.userData.light[i], metal));
       scene.userData.light[0] = blend(scene.userData.light[0], 0.186, blur);
       scene.userData.blur = blur;
@@ -655,7 +657,6 @@ window.FTStudio = (() => {
     let stopped = false,
       selected = controls.type,
       change = -10000,
-      beat = -10000,
       active = 'intro';
     // Freeze the current blend, including in-flight poses, on an interruption.
     const unitPose = (index) => Float32Array.from({ length: 10 }, (_, i) => Number(i === index));
@@ -669,8 +670,10 @@ window.FTStudio = (() => {
     const book = charts.data(report),
       chartsToPick = { ranking: [] };
     let probePoint = null;
-    let activeDay = controls.day;
-    const originTrace = book.pulses[activeDay].slice();
+    // Integrate the velocity, never the absolute time multiplied by a
+    // new tempo. Rapid weekday changes keep the same stroke under the eye.
+    const rhythmWeights = book.rhythms.map((_, day) => Number(day === controls.day));
+    let rhythmPhase = 0, lastPulse = null;
     let aspect = 1,
       held = null; // Briefly retain a tap after touch release.
     const cart = { open: [1, 0], rare: 0 };
@@ -801,19 +804,24 @@ window.FTStudio = (() => {
       const retained = held && now < held.until && input.hover < 0.25 && active === kind;
       const probe = retained ? { ...input, px: held.px, py: held.py, hover: 1 } : input;
       const inspect = active === kind && (retained || input.hover > 0.25) && !print ? probePoint : null;
-      if (kind === 'rhythm')
-        return charts.week(
-          ctx,
-          w,
-          h,
-          book,
-          print ? report.identity.peak : controls.day,
-          { ...probe, origin: print ? undefined : originTrace },
-          time,
-          (now - beat) / 1000,
-          still,
-          print,
-        );
+      if (kind === 'rhythm') {
+        if (!still) {
+          const dt = min(0.064, max(0, t - (lastPulse ?? t)));
+          lastPulse = t;
+          const k = 1 - Math.exp(-11 * dt);
+          let speed = 0;
+          for (let day = 0; day < rhythmWeights.length; day++) {
+            const weight = blend(rhythmWeights[day], Number(day === controls.day), k);
+            rhythmWeights[day] = weight < 0.0001 ? 0 : weight;
+            speed += weight * book.rhythms[day].speed;
+          }
+          // Hold the moving label in reach during inspection.
+          const inspect = smooth((0.14 - abs(probe.py - 0.035)) / 0.05) * probe.hover;
+          rhythmPhase += dt * speed * (1 - 0.79 * inspect);
+        }
+        return charts.week(ctx, w, h, book, print ? report.identity.peak : controls.day,
+          { ...probe, phase: rhythmPhase, weights: rhythmWeights }, still, print);
+      }
       if (kind === 'rank') return charts.standings(ctx, w, h, report.season);
       if (kind === 'ranking')
         return charts.ledger(
@@ -871,6 +879,7 @@ window.FTStudio = (() => {
         thumb,
         bridge: input.bridge,
         turn,
+        velocity: input.velocity,
         hover,
         age,
         mx: px * hover,
@@ -1114,17 +1123,7 @@ window.FTStudio = (() => {
       play,
       poster,
       dispose,
-      changeDay() {
-        const now = performance.now();
-        const target = book.pulses[activeDay];
-        for (let i = 0; i < originTrace.length; i++) {
-          const q = charts.dayProgress((now - beat) / 1000, i);
-          originTrace[i] = blend(originTrace[i], target[i], q);
-        }
-        beat = now;
-        activeDay = controls.day;
-        invalidate();
-      },
+      changeDay: invalidate,
       changeType() {
         const now = performance.now();
         origin = poseAt(now);
