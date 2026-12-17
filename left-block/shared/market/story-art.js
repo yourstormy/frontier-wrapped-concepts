@@ -773,7 +773,19 @@ window.FTStoryArt = (() => {
     const shareButton = reel.parentElement.querySelector('.story-share');
     const dialogs = [...reel.parentElement.querySelectorAll('dialog')];
     const dialogOpen = () => dialogs.some((dialog) => dialog.open);
-    const gallery = [...reel.querySelectorAll('.highlight')];
+    const strip = reel.querySelector('.highlights');
+    const gallery = [...strip.children];
+    const scrollbar = reel.querySelector('.highlight-scrollbar');
+    const thumb = scrollbar.firstElementChild;
+    let stripWidth = 0, overflow = 0;
+    // One viewport of horizontal travel moves the thumb by its own width.
+    // Clamp native bounce without altering the scroll position or momentum.
+    function positionThumb() {
+      if (!overflow) return;
+      const offset = max(0, min(overflow, strip.scrollLeft));
+      thumb.style.transform = 'translateX(' + (100 * offset) / stripWidth + '%)';
+    }
+    strip.addEventListener('scroll', positionThumb, { passive: true, signal });
     const previews = highlightPreviews(gallery, report, studio, camera, reduced, signal, invalidate);
     let growth = -1;
     // Offset a card by its position in the grid, independent of DOM order.
@@ -1360,6 +1372,13 @@ window.FTStoryArt = (() => {
       board.style.setProperty('--board-w', plate.width + 'px');
       board.style.setProperty('--board-h', plate.height + 'px');
       board.style.setProperty('--board-y', plate.center + 'px');
+      stripWidth = strip.clientWidth;
+      overflow = stripWidth ? max(0, strip.scrollWidth - stripWidth) : 0;
+      scrollbar.hidden = !overflow;
+      if (overflow) {
+        thumb.style.width = (100 * stripWidth) / strip.scrollWidth + '%';
+        positionThumb();
+      }
       for (const tile of gallery) {
         tile.dataset.delay = String(
           (0.12 * tile.offsetTop) / tile.parentElement.offsetHeight +
@@ -1386,6 +1405,7 @@ window.FTStoryArt = (() => {
     }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    observer.observe(strip);
     observer.observe(rankingList);
     for (const { content } of readouts) observer.observe(content);
     sections.forEach((el) => observer.observe(el));

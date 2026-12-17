@@ -2061,8 +2061,10 @@ h2 + .story-sub,
   justify-content: space-between;
 }
 .highlight-label img {
-  width: min(16 * var(--sheet), 10cqw);
+  align-self: center;
+  width: 0.75em;
   height: auto;
+  flex: none;
   transition: transform 0.36s cubic-bezier(0.23, 0.74, 0.22, 1);
 }
 .highlight-value {
@@ -2327,7 +2329,7 @@ h2 + .story-sub,
   .highlights {
     --track: clamp(126px, 36vw, 195px);
     grid-template-columns: repeat(6, var(--track));
-    height: min(100dvh - 2 * max(92px, var(--edge) + 76px), 166vw, 680px);
+    height: min(100dvh - 2 * max(100px, var(--edge) + 84px), 166vw, 680px);
     padding-inline: var(--gutter);
     overflow-x: auto;
     overflow-y: hidden;
@@ -2338,6 +2340,21 @@ h2 + .story-sub,
   }
   .highlights::-webkit-scrollbar {
     display: none;
+  }
+  .highlight-scrollbar {
+    width: calc(100% - 2 * var(--gutter));
+    height: 4px;
+    margin-top: 12px;
+    background: rgb(255 255 255 / 18%);
+    border-radius: 4px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .highlight-scrollbar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: rgb(255 255 255 / 80%);
   }
   .story-bottom .story-share {
     --final-height: 52px;
@@ -2369,7 +2386,7 @@ h2 + .story-sub,
   /* Unfold the lower half of the grid to the right on short screens. */
   .highlights {
     --track: clamp(126px, 18vw, 180px);
-    height: calc(100dvh - 2 * max(63px, env(safe-area-inset-bottom) + 50px));
+    height: calc(100dvh - 2 * max(66px, env(safe-area-inset-bottom) + 53px));
     grid-template-columns: repeat(12, var(--track));
     grid-template-rows: repeat(2, minmax(0, 1fr));
     grid-template-areas:
@@ -2377,14 +2394,16 @@ h2 + .story-sub,
       'winner winner ranking ranking style style token rhythm rhythm leverage rank crates';
     padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
   }
+  .highlight-scrollbar {
+    margin-top: 8px;
+  }
   .story-bottom .story-share {
     --final-height: 38px;
     --font-step: 0px;
   }
 }
 @container (height < 90px) or (width < 126px) {
-  .highlight-pair,
-  .highlight-label img {
+  .highlight-pair {
     display: none;
   }
   .highlights .highlight[data-chapter] .highlight-label {

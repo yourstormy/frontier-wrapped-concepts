@@ -533,7 +533,8 @@ window.FTWrapped = (() => {
           ${captions[key] ? '<span class="highlight-more"><span>' + captions[key][0] + '<b>' + captions[key][1] + '</b></span></span>' : ''}
         </button>`,
       )
-      .join('')}</div>`;
+      .join('')}</div>
+      <div class="highlight-scrollbar" aria-hidden="true" hidden><span></span></div>`;
   }
 
   // Both controls navigate the same stops as the wheel and the final grid.

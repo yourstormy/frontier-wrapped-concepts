@@ -627,6 +627,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         const height = k === 2 ? 30 : 17;
         for (let j = -height; j <= height; j += 12) occupied.push({ x: pos.x, y: pos.y + j, pad });
       });
+      // The mobile hero keeps the endpoints on the chart without price callouts.
+      if (paper && mobile.matches) return labels;
       projected.forEach((pos, k) => {
         const p = endpoints[k].p;
         if (k && from === to) return;

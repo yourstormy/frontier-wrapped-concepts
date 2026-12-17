@@ -177,6 +177,9 @@
     touch-action: pan-y;
     mask-image: linear-gradient(to bottom, #0005, #000 20%, #000 55%, #0005 72%, #0001 82%, transparent 96%);
   }
+  #ft-market-replay :is(.ft-quote, .ft-price) {
+    display: none;
+  }
   .art-light .title .row {
     margin-top: 6px;
   }
