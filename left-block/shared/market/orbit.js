@@ -528,7 +528,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         wick: mix(Math.max(0.9, scale * 0.004), 0.8, flat),
         edge: mix(Math.max(0.68, scale * 0.0011), 0.52, flat),
         alpha: opacity * power * (d.up || inspect ? 1 : 0.86),
-        material, core, depth: normal, fill, pulse,
+        material, core, depth: normal, fill, pulse, falling: !d.up,
       });
     }
     // Project annotation anchors, rejecting collisions with UI or other text.

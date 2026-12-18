@@ -9,8 +9,8 @@ window.FTGlass = (() => {
   };
   // On the light hero, compensate for the wick's higher opacity (78% vs 62%).
   const paper = {
-    rim: '#606165', glint: '#505154', wick: '#797a7e', volume: '#252629', tint: reflections('19,20,24'),
-    core: '#98d526', light: '#d2ff77', side: '#55751b', lip: '#507309',
+    rim: '#515256', glint: '#414245', wick: '#6e6e72', volume: '#252629', tint: reflections('19,20,24'),
+    core: '#8ac418', light: '#d2ff77', side: '#55751b', lip: '#507309', down: '#243608',
   };
   const inverse = {
     rim: '#242529', glint: '#101114', wick: '#252629', tint: paper.tint,
@@ -45,7 +45,7 @@ window.FTGlass = (() => {
 
   function draw(c, {
     front, side, cap, high, low, wick, alpha, fill, material = night,
-    core = material.core, pulse = 0, depth = 1, edge = 0.72, underside = false,
+    core = material.core, pulse = 0, depth = 1, edge = 0.72, underside = false, falling = false,
   }) {
     if (alpha < 0.003) return;
     const [a, b, d, e] = front;
@@ -93,10 +93,19 @@ window.FTGlass = (() => {
         c.restore();
       }
       paint(c, core, alpha);
-      if (full) {
-        stroke(c, material.lip, alpha * 0.35 * depth, edge);
-        return;
+      if (full) stroke(c, material.lip, alpha * 0.35 * depth, edge);
+      // Inset the down-day mark within the filled face, fading it out edge-on.
+      if (falling && material.down) {
+        const height = Math.sqrt(dx * dx + dy * dy);
+        const span = Math.abs((b[0] - a[0]) * dy - (b[1] - a[1]) * dx) / height;
+        const weight = Math.min(0.36 * span, Math.max(0.85, wick));
+        const inset = Math.max(0.9, weight * 0.75) / height;
+        if (span > 1.5 && fill > 2 * inset) {
+          line(c, mix(bottom, top, inset), mix(bottom, top, fill - inset),
+            material.down, alpha * 0.86 * Math.min(1, (span - 1.5) / 2), weight);
+        }
       }
+      if (full) return;
       line(c, l, r, '#fff', alpha * 0.94, Math.max(0.95, edge * 1.6));
     }
 
