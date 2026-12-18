@@ -609,7 +609,7 @@ window.FTStoryArt = (() => {
     input: inputState(),
   });
 
-  function start(canvas, reel, sections, reduced, report, onChapter, studio, scanLine) {
+  function start(canvas, reel, sections, reduced, report, onChapter, studio, scanLine, onLeverage) {
     const camera = marketCamera(
       report,
       document.getElementById('ft-market-replay').dataset.geometry !== 'helix',
@@ -803,6 +803,7 @@ window.FTStoryArt = (() => {
       travel = null;
     const jumpDuration = 880;
     const leverageEnd = window.FTPlates.leverageDuration;
+    let pendingCount = false;
     focus.counter = 0;
 
     function interrupt() {
@@ -877,6 +878,7 @@ window.FTStoryArt = (() => {
     }
 
     function wheel(e) {
+      if (e.target.closest?.('.ft-mix')) return;
       const mode = e.deltaMode;
       const dy = e.deltaY;
       if (e.ctrlKey || e.metaKey || !dy || !stops.length || dialogOpen()) return;
@@ -1245,12 +1247,23 @@ window.FTStoryArt = (() => {
       }
       if (reduced.matches) phase = Math.round(phase);
       const index = shortcut ? (phase < 0.5 ? i : j) : chapter;
-      // Begin counting once the ruler has settled. A reverse trip from
-      // the ranking opens at the final value and can be replayed on tap.
-      if (reduced.matches) focus.counter = leverageEnd;
-      else if (stops[index].kind === 'leverage') {
-        if (index !== active) focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
-        if (!shortcut && (i === index || phase > 0.86)) focus.counter = min(leverageEnd, focus.counter + dt);
+      // Start the sound and the counter together after the ruler arrives,
+      // including reverse navigation and direct jumps from Highlights.
+      if (reduced.matches) {
+        focus.counter = leverageEnd;
+        if (index !== active && stops[index].kind === 'leverage') onLeverage?.();
+      } else if (stops[index].kind === 'leverage') {
+        if (index !== active) {
+          pendingCount = true;
+          focus.counter = stops[active].kind === 'rank' ? leverageEnd : 0;
+        }
+        if (pendingCount && !shortcut && (i === index ? phase < .015 : phase > .86)) {
+          pendingCount = false;
+          focus.counter = 0;
+          onLeverage?.();
+        }
+        if (!pendingCount && !shortcut && (i === index || phase > .86))
+          focus.counter = min(leverageEnd, focus.counter + dt);
       } else if (stops[index].kind === 'rhythm') focus.counter = 0;
       else if (stops[index].kind === 'rank') focus.counter = leverageEnd;
       if (index !== active) {
@@ -1491,7 +1504,9 @@ window.FTStoryArt = (() => {
       go,
       stepBy,
       replayLeverage() {
+        pendingCount = false;
         focus.counter = reduced.matches ? leverageEnd : 0;
+        onLeverage?.();
         invalidate();
       },
       select(index) {

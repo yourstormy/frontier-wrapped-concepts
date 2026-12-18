@@ -701,6 +701,14 @@ window.FTStudio = (() => {
     const book = charts.data(report),
       chartsToPick = { ranking: [] };
     let probePoint = null;
+    // Only sample a highlighted datum after input. Ambient chart motion must stay silent.
+    let probeUntil = 0;
+    function inspectChart(point) {
+      if (probeUntil && performance.now() <= probeUntil) {
+        if (point >= 0) probeUntil = 0;
+        controls.chartPoint(active, point);
+      }
+    }
     // Integrate the velocity, never the absolute time multiplied by a
     // new tempo. Rapid weekday changes keep the same stroke under the eye.
     const rhythmWeights = book.rhythms.map((_, day) => Number(day === controls.day));
@@ -732,13 +740,16 @@ window.FTStudio = (() => {
       return images[path];
     }
     function pick({ px, py }, tap = false) {
+      if (tap && active === 'token') controls.onInteraction?.('token');
+      if (active === 'return' || active === 'volume' || active === 'rhythm')
+        probeUntil = performance.now() + 160;
       // The two cases themselves are the replay targets. Keep horizontal
       // drags on the same surface available to the orbit controller.
       if (tap && active === 'crates' && Math.abs(px) * aspect < 0.26 && py > -0.18 && py < 0.25)
         play(controls.tier - (controls.tier % 2) + (py < 0.03 ? 1 : 0));
       if (active === 'venues') {
         const index = api.venueAt?.(px, py);
-        if (index >= 0) controls.inspectPlate(active, index);
+        controls.inspectPlate(active, index >= 0 ? index : -1);
       }
       const areas = chartsToPick[active];
       if (areas) {
@@ -751,7 +762,7 @@ window.FTStudio = (() => {
             probePoint = p;
           }
         }
-        if (probePoint) controls.inspectPlate(active, probePoint[2]);
+        controls.inspectPlate(active, probePoint ? probePoint[2] : -1, probePoint?.[3]);
       }
       if (tap && (areas || active === 'rhythm' || active === 'volume' || active === 'return')) {
         held = { px, py, until: performance.now() + 2600 };
@@ -788,6 +799,8 @@ window.FTStudio = (() => {
         .catch(() => invalidate());
     }
     function play(i, auto = false) {
+      // The hit test and the four tier buttons both replay the opening here.
+      if (!auto) controls.onInteraction?.('crates');
       action = { i, auto, elapsed: 0, lastFrame: performance.now(), last: cart.open.slice(), rare: cart.rare };
       controls.select(i);
       invalidate();
@@ -833,7 +846,11 @@ window.FTStudio = (() => {
       const time = still ? 1.54 : t;
       if (!print && !thumb) aspect = w / h;
       const retained = held && now < held.until && input.hover < 0.25 && active === kind;
-      const probe = retained ? { ...input, px: held.px, py: held.py, hover: 1 } : input;
+      let probe = retained ? { ...input, px: held.px, py: held.py, hover: 1 } : input;
+      if (!print && !thumb && active === kind && probeUntil) {
+        if (now > probeUntil) probeUntil = 0;
+        else probe = { ...probe, inspectChart };
+      }
       const inspect = active === kind && (retained || input.hover > 0.25) && !print ? probePoint : null;
       if (kind === 'rhythm') {
         if (!still) {
@@ -1163,6 +1180,7 @@ window.FTStudio = (() => {
       },
       enter(kind) {
         active = kind;
+        probeUntil = 0;
         held = null;
         probePoint = null;
       },

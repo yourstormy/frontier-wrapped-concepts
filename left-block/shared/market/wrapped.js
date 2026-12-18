@@ -638,7 +638,7 @@ window.FTWrapped = (() => {
       <header class="story-top">
         <button class="story-back" type="button" aria-label="Back to wallets">${ui.icon('ui-back', 14, 14)}<span>Wallets</span></button>
         ${ui.logo(true)}
-        <button class="story-sound" type="button" aria-label="Sound" aria-pressed="false" title="Turn sound on">
+        <button class="story-sound" type="button" hidden aria-label="Sound" aria-pressed="false" title="Turn sound on">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"
             stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <mask id="story-sound-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
@@ -671,6 +671,7 @@ window.FTWrapped = (() => {
     frame.inert = true;
     document.body.append(stage);
     document.body.classList.add('show-story');
+    const audio = window.FTAudio?.create(stage);
     const reel = q('.story-scroll'),
       share = q('.story-share');
     const sections = items.map((item, i) => {
@@ -691,13 +692,20 @@ window.FTWrapped = (() => {
       return section;
     });
     const controls = { type: report.identity.match, day: report.identity.peak, tier: 0 };
+    controls.onInteraction = audio?.interaction;
+    controls.chartPoint = (kind, point) => {
+      if (stage.dataset.scene === kind)
+        audio?.chart(point == null || point === -1 ? null : kind + ':' + point);
+    };
     const studio = window.FTStudio.create(report, controls, reduced, () => art?.invalidate());
     const typeItem = items.find((item) => item.kind === 'style');
     const navButtons = q('.type-nav').querySelectorAll('button');
     q('.style .story-big').setAttribute('aria-live', 'polite');
-    function chooseType(index) {
+    function chooseType(index, manual = false) {
       const { types } = window.FTIdentity;
+      const previous = controls.type;
       controls.type = (index + types.length) % types.length;
+      if (manual && previous !== controls.type) audio?.interaction('style');
       const example = controls.type !== report.identity.match;
       const type = types[controls.type];
       q('.style .story-big').textContent = type.name;
@@ -712,9 +720,9 @@ window.FTWrapped = (() => {
       typeItem.share = example ? 'Frontier archetypes' : 'My Frontier archetype';
       studio.changeType();
     }
-    navButtons[0].onclick = () => chooseType(controls.type - 1);
-    navButtons[2].onclick = () => chooseType(controls.type + 1);
-    navButtons[1].onclick = () => chooseType(report.identity.match);
+    navButtons[0].onclick = () => chooseType(controls.type - 1, true);
+    navButtons[2].onclick = () => chooseType(controls.type + 1, true);
+    navButtons[1].onclick = () => chooseType(report.identity.match, true);
     const week = [...q('.week').children];
     const rhythmTitle = q('.rhythm .story-big');
     function weekday(i) {
@@ -746,7 +754,10 @@ window.FTWrapped = (() => {
       studio.changeDay();
     }
     week.forEach((btn, i) => {
-      btn.onclick = () => weekday(i);
+      btn.onclick = () => {
+        audio?.chart('week:' + i);
+        weekday(i);
+      };
       btn.onpointermove = (e) => {
         if (e.pointerType === 'mouse' && controls.day !== i) weekday(i);
       };
@@ -793,14 +804,17 @@ window.FTWrapped = (() => {
       q('.trade-info').innerHTML = items.find((item) => item.kind === 'ranking').details[index];
     }
     tradeBtns.forEach((button, i) => {
-      button.onclick = button.onfocus = () => inspectTrade(i);
+      button.onclick = button.onfocus = () => {
+        audio?.chart('trade-list:' + i);
+        inspectTrade(i);
+      };
       button.onpointermove = (e) => {
         if (e.pointerType === 'mouse' && button.getAttribute('aria-pressed') !== 'true') inspectTrade(i);
       };
     });
-    controls.inspectPlate = (kind, index) => {
-      if (kind === 'venues' && venues[index]?.getAttribute('aria-pressed') === 'false')
-        venues[index].onclick();
+    controls.inspectPlate = (kind, index, candle) => {
+      if (kind === 'ranking') controls.chartPoint(kind, index < 0 ? null : index + ':' + candle);
+      if (kind === 'venues') selectVenue(index);
       if (kind === 'ranking' && tradeBtns[index]?.getAttribute('aria-pressed') === 'false')
         inspectTrade(index);
     };
@@ -808,6 +822,7 @@ window.FTWrapped = (() => {
     const panel = q('.venues');
     function setView(mode) {
       const view = mode.dataset.view;
+      if (view !== controls.view) audio?.venue(-1);
       controls.view = view;
       for (const tab of modes) tab.setAttribute('aria-pressed', String(tab === mode));
       if (art) art.venueView(view);
@@ -817,15 +832,26 @@ window.FTWrapped = (() => {
     const preferredView = previewChapter != null && new URLSearchParams(location.search).get('view');
     setView(modes.find((tab) => tab.dataset.view === preferredView) || modes[0]);
     const venues = [...q('.venue-list').children];
+    // Keep each sound attached to the same venue in the legend, ring and bubbles.
+    function selectVenue(index) {
+      audio?.venue(index);
+      if (!venues[index] || controls.venue === index) return;
+      venues.forEach((row, j) => row.setAttribute('aria-pressed', String(index === j)));
+      controls.venue = index;
+      art.venue(index);
+    }
     venues.forEach((button, i) => {
-      button.onclick = button.onfocus = () => {
-        venues.forEach((row, j) => row.setAttribute('aria-pressed', String(i === j)));
-        controls.venue = i;
-        art.venue(i);
-      };
+      button.onclick = button.onfocus = () => selectVenue(i);
       button.onpointerenter = (e) => {
-        if (e.pointerType === 'mouse') button.onclick();
+        if (e.pointerType === 'mouse') selectVenue(i);
       };
+      button.onpointerleave = button.onblur = () => {
+        if (controls.venue === i) audio?.venue(-1);
+      };
+    });
+    reel.addEventListener('pointerleave', () => {
+      audio?.venue(-1);
+      audio?.chart(null);
     });
     let current = -1,
       stopped = false,
@@ -854,6 +880,7 @@ window.FTWrapped = (() => {
       readout = q('.trade-day');
     const winningChapter = items.find((item) => item.kind === 'winner');
     function inspectDay(day = null) {
+      controls.chartPoint('winner', day);
       const { start, end, symbol } = report.top;
       const key = start + (day ?? end - start);
       const value = date(key) + ' · ' + formatPrice(market(symbol).candles[key][3], symbol);
@@ -880,12 +907,14 @@ window.FTWrapped = (() => {
     };
     function update(i) {
       if (i === current || opening) return;
+      if (current >= 0) audio?.transition(i - current);
       const fromGrid = items[current]?.kind === 'recap';
       current = i;
       const item = items[i],
         section = sections[i],
         last = i === items.length - 1;
       stage.dataset.scene = item.kind;
+      audio?.selectScreen(item.kind, item.share, i, items.length);
       chapterAt(i);
       const backButton = q('.story-back');
       const destination = revisit && !last ? 'Highlights' : 'Wallets';
@@ -911,6 +940,7 @@ window.FTWrapped = (() => {
       stopped = true;
       cancelAnimationFrame(scanFrame);
       controller.abort();
+      audio?.destroy();
       studio.dispose();
       art?.stop();
       finishScan();
@@ -948,6 +978,7 @@ window.FTWrapped = (() => {
         update,
         studio,
         scanLine,
+        audio?.countLeverage,
       );
       inspectTrade(0);
       if (!reduced.matches) {
@@ -984,17 +1015,12 @@ window.FTWrapped = (() => {
         reel.addEventListener('scroll', () => copy.updatePlaybackRate(2), { once: true, signal });
       }
       update(startIndex);
+      audio?.reveal();
       reel.focus({ preventScroll: true });
     }
     if (location.protocol !== 'file:') history.pushState({ ftWrapped: true }, '', location.href);
     window.addEventListener('popstate', close, { signal });
     q('.story-back').onclick = () => (revisit ? go(gallery) : back());
-    const sound = q('.story-sound');
-    sound.onclick = () => {
-      const enabled = sound.getAttribute('aria-pressed') !== 'true';
-      sound.setAttribute('aria-pressed', String(enabled));
-      sound.title = enabled ? 'Turn sound off' : 'Turn sound on';
-    };
     q('.story-opening').focus({ preventScroll: true });
     share.onclick = () => shareBox(items[current]);
     document.addEventListener(
@@ -1069,6 +1095,7 @@ window.FTWrapped = (() => {
         scanCenter.hidden = false;
         sources.hidden = false;
         scanStart = now;
+        if (!reduced.matches) audio?.scan(scanStart);
       }
       const ms = now - scanStart;
       const run = unit(ms / 2530);

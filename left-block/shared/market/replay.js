@@ -520,6 +520,7 @@ function mountMarketReplay(root, panel) {
       if (e.pointerType !== 'touch' && !drag && !vx && !resetting) {
         const p = position(e);
         const i = orbit.nearest(p.x, p.y, w < 475 ? 14 : 18);
+        window.FTAudio?.market(i);
         if (i !== over) {
           over = i;
           refresh();
@@ -562,6 +563,7 @@ function mountMarketReplay(root, panel) {
       const p = position(e),
         i = orbit.nearest(p.x, p.y, e.pointerType === 'touch' ? 21 : 18);
       if (i >= 0) {
+        window.FTAudio?.market(i);
         vx = 0;
         if (anchor < 0) {
           anchor = i;
@@ -579,6 +581,7 @@ function mountMarketReplay(root, panel) {
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     scene.addEventListener(name, finish);
   scene.addEventListener('pointerleave', () => {
+    window.FTAudio?.market(-1);
     hover = null;
     over = -1;
     refresh();

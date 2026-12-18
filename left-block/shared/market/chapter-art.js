@@ -619,6 +619,7 @@ window.FTPlates = (() => {
       );
       marker(c, p, max(3.3, unit * 0.0066), t, ink);
     };
+    if (!print && !flight && hover > 0.32) input.inspectChart?.(hot);
     if (hot >= 0) annotate(hot);
     else {
       annotate(0);
@@ -692,6 +693,7 @@ window.FTPlates = (() => {
         }
       }
     }
+    if (!print && !bridge && hover > 0.29) input.inspectChart?.(dist < Infinity ? selected : -1);
     const picked = months[selected];
     const front = round(255 - (yaw * n) / T);
     // Two ordered half-runs, rear to front, avoid a depth sort on every frame.
@@ -1081,6 +1083,8 @@ window.FTPlates = (() => {
       const first = floor(phase);
       const last = still ? 12 : Math.ceil(phase + beats);
       const hot = pointer ? floor((px + 0.5) * beats + phase) : -1;
+      if (!print && !guide && !flatten && hover > 0.28)
+        input.inspectChart?.(hot < 0 ? -1 : (slot(mode, hot) ?? -1));
       const impulse = still ? 0 : pow(0.5 + 0.5 * cos(T * (phase - 0.11)), 13);
       const rebound = still ? 0 : pow(0.5 + 0.5 * cos(T * (phase - 0.34)), 9);
       const labels = [];

@@ -72,6 +72,12 @@ Address validation runs locally. The page sends no wallet addresses or handles t
 - For annual realized PnL, include quantities sold in the reporting year (UTC) and match them to their acquisition history, including earlier years. For a partial exit, allocate cost only to the closed quantity. Flag missing cost or quote history and exclude unpriced results from the ranking. Longer holding periods need price history beyond the demo snapshot, with weekly or monthly candles for long spans.
 - Look up token artwork by Solana mint address. Use a ticker or shortened mint if metadata or the image is missing. The sculpted SOL mark is a custom asset.
 
-Static HTML/CSS/JS opens straight from disk without a build step. Fonts are embedded in `shared/fonts.css` and `shared/base.css`. Three.js is bundled in `assets/three.bundle.js` (MIT).
+## Sound design v12
+
+With Python 3.11 or newer, run `python3 -m http.server 8000 --bind 127.0.0.1 --protocol HTTP/1.1` from this repository and [open the site](http://127.0.0.1:8000/left-block/). Select **Use demo wallet** and **Generate my Wrapped**. The headphone tip precedes the loading cue. Ten synchronized loops start when the first result is visible and the buffers are ready. The speaker button controls both music and effects. On direct demo links, tap it if the browser blocks autoplay.
+
+Serve the 25 OGG Vorbis files in `left-block/shared/audio/` as `audio/ogg`. The document base points at `left-block/shared/`. Keep filenames intact. Browsers without Vorbis support can view the story silently. Music presets live in `left-block/shared/market/audio-presets.js`. To inspect the mix locally, add `data-audio-mixer` to the opening HTML tag before loading the page. The public page ignores local mixer edits.
+
+Static HTML/CSS/JS needs no build step. Use HTTP for sound and image export. Fonts are embedded in `shared/fonts.css` and `shared/base.css`. Three.js is bundled in `assets/three.bundle.js` (MIT).
 
 Deploy: `vercel deploy --prod`
