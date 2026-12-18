@@ -8,11 +8,12 @@ window.FTGlass = (() => {
     core: '#bbff3d', light: '#dbff91', side: '#76a52b', lip: '#eaffb8',
   };
   const paper = {
-    rim: '#242529', glint: '#101114', wick: '#252629', tint: reflections('19,20,24'),
+    rim: '#444549', glint: '#333437', wick: '#252629', tint: reflections('19,20,24'),
     core: '#98d526', light: '#d2ff77', side: '#55751b', lip: '#507309',
   };
   const inverse = {
-    ...paper, core: '#10120e', light: '#709821', side: '#344411', lip: '#344411',
+    ...paper, rim: '#242529', glint: '#101114',
+    core: '#10120e', light: '#709821', side: '#344411', lip: '#344411',
   };
   const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   function path(c, a, b, d, e) {
