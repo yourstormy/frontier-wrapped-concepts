@@ -243,7 +243,7 @@ window.FTShare = (() => {
     const tokenFile = Object.hasOwn(tokenFiles, symbol) && tokenFiles[symbol];
     const emblem = kind === 'token' && !token ? await poster('token') : null;
     const chart = marketScenes.includes(kind);
-    const live = ['ranking', 'rhythm', 'venues'].includes(kind) || (chart && !report.demoArtwork) ||
+    const live = ['ranking', 'rhythm', 'venues'].includes(kind) || chart ||
       (!recap && (portrait || cases || token || emblem));
     const custom = recap && selection.keys.size < presets.All.length;
     const [background, style, crates, icon, sol] = await Promise.all([
@@ -317,26 +317,32 @@ window.FTShare = (() => {
         else box(-radius, -radius, radius * 2, radius * 2, '#999');
       });
     }
-    // The Figma crops show the fixture's actual candles. Other reports
-    // use the same camera and series as the corresponding story scene.
+    // Use the live candle material for demo and wallet exports alike.
     function marketLayer() {
       if (kind === 'intro' || kind === 'winner') {
         const winner = kind === 'winner';
-        plot(center, H * (winner ? 0.58 : 0.5), () =>
-          art.marketCamera(report, true)(c, W * 1.18, H * 1.2, 1.45, { input: normal, preview: 'orbit' },
-            Number(winner), 1, 1));
+        // The overview frames the title inside the ring. Raise the close-up
+        // so the winning window clears the footer in either aspect ratio.
+        const y = winner ? dim(0.46, 0.40) : dim(0.57, 0.46);
+        const scale = winner ? dim(1.18, 1.22) : dim(1.43, 1.02);
+        plot(center, H * y, () =>
+          art.marketCamera(report, true)(c, W * scale, H * scale, 1.45,
+            { input: normal, preview: 'orbit' }, Number(winner), 1, 1));
       } else if (kind === 'return' && book.trade.length > 1) {
-        plot(center, H * 0.73, () =>
-          plates.inside(c, W * 1.36, H * 0.62, book, normal, 1.5, 10, true, true));
+        plot(center, H * dim(0.77, 0.68), () =>
+          plates.inside(c, W * 1.25, H * 0.64, book, normal, 1.5, 10, true, true));
       } else if (kind === 'volume') {
-        plot(center, H * 0.5, () =>
-          plates.volume(c, W * 1.24, H * 1.33, book, normal, 1.54, 10, true, true));
+        plot(center, H * dim(0.455, 0.5), () =>
+          plates.volume(c, W * dim(1.51, 1.24), H * dim(1.58, 1.33), book, normal, 1.54, 10, true, true));
       }
       const contrast = c.createLinearGradient(0, 0, 0, H);
-      contrast.addColorStop(0, '#000c');
+      contrast.addColorStop(0, '#000e');
+      contrast.addColorStop(0.085, '#000a');
       contrast.addColorStop(0.18, '#0000');
-      contrast.addColorStop(0.81, '#0000');
-      contrast.addColorStop(1, '#000e');
+      contrast.addColorStop(0.84, '#0000');
+      contrast.addColorStop(0.92, '#000b');
+      contrast.addColorStop(0.96, '#000c');
+      contrast.addColorStop(1, '#000f');
       box(0, 0, W, H, contrast);
     }
     function lockup() {
@@ -558,7 +564,7 @@ window.FTShare = (() => {
           const valueTop = base - result.ascent;
           const copyEnd = pad + Math.max(heading.width, result.width);
           const cx = w * (0.5 + 0.25 * side);
-          const liveWin = key === 'winner' && !report.demoArtwork;
+          const liveWin = key === 'winner';
           if (!original || moving || replace || !image.background || liveWin) {
             box(0, 0, w, h, colors[key] || '#0d0d0d');
             if (liveWin) {
@@ -581,8 +587,7 @@ window.FTShare = (() => {
             } else if (image.background && key in copyWidth) {
               const [sx, sy, sw, sh] = frames[format][key];
               const custom = 1 - original;
-              const scale = key === 'winner' ? Math.max(w * (1 - side * 0.42) / sw, h / sh)
-                : key === 'venues' ? w / sw : Math.min((1 + 0.2 * custom) * w / sw, (1 + 0.08 * custom) * h / sh);
+              const scale = key === 'venues' ? w / sw : Math.min((1 + 0.2 * custom) * w / sw, (1 + 0.08 * custom) * h / sh);
               const dw = sw * scale, dh = sh * scale;
               const sol = key === 'token' && image.sol ? side : 0;
               if (sol < 1) {

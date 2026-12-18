@@ -7,9 +7,7 @@ window.FTPlates = (() => {
   const { travel, settle } = window.FTMotion;
   const lime = '#bbff3d',
     ink = '#e7e8e6',
-    black = '#10120e',
-    shade = '#6f9627',
-    steel = '#818582';
+    black = '#10120e';
   const clamp = (x) => min(1, max(0, x)),
     smooth = (x) => ((x = clamp(x)), x * x * (3 - 2 * x));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -335,18 +333,17 @@ window.FTPlates = (() => {
         const thick = R * 0.019;
         const alpha = visible * k * clamp((0.78 + 0.21 * weight + 0.24 * bright) * (d.p >= d.o ? 1 : 0.76));
         if (i > 0) line(c, pos(i - 1, rows[i - 1].p), pos(i, d.p), col, alpha * 0.32, 0.86);
-        line(c, pos(i, d.l), pos(i, d.h), col, alpha * 0.93, thin ? 0.65 : 1);
-        face(c, a, b, pos(i + 0.325, hi, -thick), pos(i - 0.325, hi, -thick), col, alpha * 0.68);
-        face(
-          c,
-          b,
-          D,
-          pos(i + 0.325, lo, -thick),
-          pos(i + 0.325, hi, -thick),
-          weight > 0.48 ? shade : steel,
-          alpha,
-        );
-        face(c, a, b, D, e, col, alpha);
+        const backA = pos(i - 0.325, hi, -thick), backB = pos(i + 0.325, hi, -thick);
+        const right = backB[0] > b[0];
+        window.FTGlass.draw(c, {
+          front: [a, b, D, e],
+          side: right
+            ? [b, backB, pos(i + 0.325, lo, -thick), D]
+            : [a, backA, pos(i - 0.325, lo, -thick), e],
+          cap: [a, b, backB, backA],
+          high: pos(i, d.h), low: pos(i, d.l),
+          wick: thin ? 0.75 : 1, fill: weight, alpha,
+        });
         line(c, pos(i, -0.108), pos(i, -0.108 + d.v * 0.117), col, v * 0.48, max(1, (span * 0.55) / n));
         if (i % 4 === 0) line(c, pos(i, 1.13, -swell), pos(i, -0.11, -swell), col, 0.14 * v, 0.64);
         const [x, y] = pos(i, 0.5);
@@ -518,20 +515,6 @@ window.FTPlates = (() => {
     for (let i = 0; i < n; i++) {
       const d = trade[i],
         up = d.p >= d.o;
-      const amber = ease(0.35, 0.85, carried);
-      const color = up
-        ? lime
-        : amber === 0
-          ? ink
-          : amber === 1
-            ? lime
-            : 'rgb(' +
-              round(mix(231, 187, amber)) +
-              ',' +
-              round(mix(232, 255, amber)) +
-              ',' +
-              round(mix(230, 61, amber)) +
-              ')';
       const k = 0.89 + 0.1 * exp(-abs(head - i) * 0.65);
       const r = 0.326;
       const wickHigh = P(i, d.h, 1, i),
@@ -541,7 +524,6 @@ window.FTPlates = (() => {
       const leftEnd = P(i - r, d.p, 3, i),
         rightEnd = P(i + r, d.p, 3, i);
       const width = Math.hypot(right[0] - left[0], right[1] - left[1]);
-      const height = Math.hypot(leftEnd[0] - left[0], leftEnd[1] - left[1]);
       const depth = min(0.033, (width * 0.42) / (h * 0.36 + abs(i / (n - 1) - 0.5) * w * 0.48));
       const back = (p, index, v) => {
         const a = project(index, 0.085 + 0.83 * v, depth);
@@ -558,34 +540,16 @@ window.FTPlates = (() => {
         lo = min(d.p, d.o);
       const rearD = back(D, i - r, lo),
         rearC = back(C, i + r, lo);
-      const side = up || amber > 0.5 ? shade : steel;
-      const weight = max(0.86, min(width * 0.14, 1.55));
-      // Hand off the projected faces, not a second estimate of the price path.
-      if (flight?.candles) {
-        const rightSide = rearC[0] > C[0];
-        const backTop = rightSide ? back(B, i + r, hi) : back(A, i - r, hi);
-        flight.candles.push({
-          points: [A, B, C, D, rearC, rearD],
-          rightSide,
-          backTop,
-          height,
-          wickHigh,
-          wickLow,
-          weight,
-          up,
-          k,
-        });
-        continue;
-      }
-      line(c, wickHigh, wickLow, color, k, weight);
-      face(c, D, C, rearC, rearD, side, k * 0.78);
-      if (rearC[0] > C[0]) face(c, B, C, rearC, back(B, i + r, hi), side, k);
-      else face(c, A, D, rearD, back(A, i - r, hi), side, k);
-      if (height < 1.65) line(c, between(A, D, 0.5), between(B, C, 0.5), color, k, 1.65);
-      else {
-        face(c, A, B, C, D, color, k);
-        line(c, A, B, up ? '#dbff91' : '#fff', k, min(1.3, height * 0.24));
-      }
+      const rightSide = rearC[0] > C[0];
+      const bar = {
+        points: [A, B, C, D, rearC, rearD],
+        rightSide,
+        backTop: rightSide ? back(B, i + r, hi) : back(A, i - r, hi),
+        wickHigh, wickLow, weight: max(0.86, min(width * 0.14, 1.55)), up, k,
+      };
+      // Carry both the projection and its material into the venue transition.
+      if (flight?.candles) flight.candles.push(bar);
+      else priceBody(c, bar, up ? 1 : ease(0.35, 0.85, carried));
     }
     if (print || flight?.mute) return;
     if (!still && hot < 0) marker(c, P(round(head), trade[round(head)].p), max(3, unit * 0.006), t, ink);
@@ -732,23 +696,15 @@ window.FTPlates = (() => {
         const dy = max(0.012, abs(d.o - d.p) * 0.37);
         const color = chosen ? lime : ink;
         const opacity = (chosen ? 0.97 * detail : power * 0.86) * (d.p > d.o ? 1 : 0.69);
-        line(
-          c,
-          pos(i, 0.267 - 0.74 * d.h),
-          pos(i, 0.267 - 0.74 * d.l),
-          color,
-          opacity,
-          max(0.75, unit * 0.00122),
-        );
-        face(
-          c,
-          pos(i - 0.34, mid - dy),
-          pos(i + 0.34, mid - dy),
-          pos(i + 0.34, mid + dy),
-          pos(i - 0.34, mid + dy),
-          color,
-          opacity,
-        );
+        window.FTGlass.draw(c, {
+          front: [
+            pos(i - 0.34, mid - dy), pos(i + 0.34, mid - dy),
+            pos(i + 0.34, mid + dy), pos(i - 0.34, mid + dy),
+          ],
+          high: pos(i, 0.267 - 0.74 * d.h), low: pos(i, 0.267 - 0.74 * d.l),
+          wick: max(0.75, unit * 0.00122), edge: 0.64,
+          alpha: opacity, fill: Number(chosen),
+        });
         if (i > 0)
           line(
             c,
@@ -805,34 +761,35 @@ window.FTPlates = (() => {
     return 'rgb(' + [187, 255, 61].map((v) => round(mix(neutral, v, active))).join(',') + ')';
   }
 
+  function priceBody(c, bar, fill, core, depth = 1) {
+    const [a, b, d, e, backD, backE] = bar.points;
+    window.FTGlass.draw(c, {
+      front: [a, b, d, e],
+      side: bar.rightSide ? [b, bar.backTop, backD, d] : [a, bar.backTop, backE, e],
+      cap: [e, d, backD, backE], underside: true,
+      high: bar.wickHigh, low: bar.wickLow, wick: bar.weight,
+      alpha: bar.k, fill, core, depth,
+    });
+  }
+
   // First bend each OHLC body onto a short arc. Keeping the left-to-right
   // order on the near side prevents bars crossing when the ends wrap round.
   function foldCandle(c, bar, t, corners, rgb, opacity = 1) {
-    const [A, B, C, D, backC, backD] = corners.map((p, i) => between(bar.points[i], p, t));
+    const points = corners.map((p, i) => between(bar.points[i], p, t));
+    const [a, b, d, e, backD, backE] = points;
     const source = bar.up ? [187, 255, 61] : [231, 232, 230];
     const col = 'rgb(' + rgb.map((v, i) => round(mix(source[i], v, t))).join(',') + ')';
     const k = mix(bar.k, 1, t) * opacity;
-    const target = between(between(corners[0], corners[1], 0.5), between(corners[3], corners[2], 0.5), 0.5);
+    face(c, e, d, backD, backE, col, k * 0.52 * t);
+    if (t === 1) return face(c, a, b, d, e, col, k);
     const wick = ease(0, 0.8, t);
-    line(
-      c,
-      between(bar.wickHigh, target, t),
-      between(bar.wickLow, target, t),
-      col,
-      k * (1 - wick),
-      bar.weight,
-    );
-    const side = bar.up ? shade : steel;
-    if (t < 1) {
-      const backTop = between(bar.backTop, corners[bar.rightSide ? 1 : 0], t);
-      if (bar.rightSide) face(c, B, C, backC, backTop, side, k * (1 - t));
-      else face(c, A, D, backD, backTop, side, k * (1 - t));
-    }
-    face(c, D, C, backC, backD, side, k * 0.78 * (1 - t));
-    face(c, D, C, backC, backD, col, k * 0.52 * t);
-    face(c, A, B, C, D, col, k);
-    if (bar.height < 1.65) line(c, between(A, D, 0.5), between(B, C, 0.5), col, (1 - t) * k, 1.65);
-    else line(c, A, B, bar.up ? '#dbff91' : '#fff', (1 - t) * k, min(1.3, bar.height * 0.24));
+    priceBody(c, {
+      points, k, rightSide: bar.rightSide,
+      backTop: between(bar.backTop, corners[bar.rightSide ? 1 : 0], t),
+      wickHigh: between(bar.wickHigh, between(a, b, 0.5), wick),
+      wickLow: between(bar.wickLow, between(e, d, 0.5), wick),
+      weight: bar.weight,
+    }, bar.up ? 1 : ease(0, 0.55, t), col, 1 - t);
   }
 
   // Area is proportional to volume. Fit the entire triplet between the

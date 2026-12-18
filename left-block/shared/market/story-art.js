@@ -61,6 +61,7 @@ window.FTStoryArt = (() => {
         from: start,
         to: end,
         head: end,
+        lightProgress: focus.lightProgress,
         over,
         story: true,
         titleInset: focus.footerInset,
@@ -1311,6 +1312,10 @@ window.FTStoryArt = (() => {
       if (from === 'recap' || (to === 'recap' && phase > 0.32)) {
         previews(dt, focus.view, !shortcut && stops[index].kind === 'recap');
       }
+      // No extra scroll lock. Scrubbing ahead completes the fill immediately.
+      focus.lightProgress = reduced.matches || i !== 0 || j === i
+        ? 1
+        : max(focus.lightProgress || 0, clamp((elapsed - 0.48) / 1.52 + phase * 2.4));
       const opening = reduced.matches || i !== 0 || j === i ? 1 : settle(elapsed / 1.08 + phase * 2.4);
       ctx.save();
       ctx.translate(w / 2, h / 2);

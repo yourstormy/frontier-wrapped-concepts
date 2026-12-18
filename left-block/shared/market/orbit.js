@@ -125,6 +125,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       from,
       to,
       head,
+      lightProgress = 1,
       over,
       fade = 1,
       rebuild = 1,
@@ -147,7 +148,14 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
         : 'color-mix(in srgb, ' + value + ' ' + fade * 100 + '%, ' + (paper ? '#454547' : '#dadadb') + ')';
     const litInk = tint(negative ? '#10120e' : paper ? '#73a315' : lime);
     const pendingInk = tint(pending);
-    const pendingDark = tint('#9ac959');
+    const glass = window.FTGlass;
+    const material = negative ? glass.inverse : paper ? glass.paper : glass.night;
+    // The hero follows the live quote. The recap reveals the winning range
+    // once, without changing the actual dates, labels or hit testing.
+    const spread = Math.max(1, (to - from) * 0.095);
+    const lightHead = story ? from + lightProgress * (to - from + spread) : head;
+    const core = paper ? tint(material.core) : material.core;
+    const xy = (p) => [p.x, p.y];
     const rule = negative ? litInk : paper ? '#4e4e50' : '#ccc';
     const axis = negative ? litInk : paper ? '#636366' : '#aaa';
     const small = w < 475,
@@ -372,15 +380,6 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       c.arc(p.x, p.y, radius, 0, TAU);
       c.fill();
     }
-    function face(points, color, alpha) {
-      c.globalAlpha = opacity * alpha;
-      c.fillStyle = color;
-      c.beginPath();
-      c.moveTo(points[0].x, points[0].y);
-      for (let j = 1; j < points.length; j++) c.lineTo(points[j].x, points[j].y);
-      c.closePath();
-      c.fill();
-    }
     function label(p, text, color, alpha = 1, align = 'center') {
       c.globalAlpha = opacity * alpha;
       c.font = (small ? '10.5' : '11.5') + 'px ' + typeface;
@@ -440,9 +439,10 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       );
       if (month) dot(point(1.55), 1.7, color, normal * 0.75);
     }
+    c.lineJoin = 'round';
     // Connect only the selected closes, leaving the rest of the year as candles.
     if (!landingArc?.split)
-      for (let i = from; i < Math.floor(head); i++)
+      for (let i = from; i < Math.floor(Math.min(lightHead, head)); i++)
         line(strip[i].p, strip[i + 1].p, litInk, 1.08, 0.4 * normal * band * fade);
     // The dark ring masks its far wall. The light ring uses candle depth alone
     // so its background stays uniform as the camera rotates.
@@ -475,28 +475,8 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
 
       const { d, i, point, p, depth, hi, lo, uz, vz, lit, focus } = q;
       if (landingArc?.split && focus) continue;
-      const inspect = i === over,
-        up = d.up;
-      let ink = paper
-        ? inspect
-          ? '#151516'
-          : lit
-            ? litInk
-            : focus
-              ? pendingInk
-              : up
-                ? '#323234'
-                : '#56565a'
-        : inspect
-          ? '#fff'
-          : lit
-            ? litInk
-            : focus
-              ? pendingDark
-              : up
-                ? '#fafafa'
-                : '#b4b6b7';
-      if (negative) ink = lit ? litInk : '#639022';
+      const inspect = i === over;
+      const ink = lit ? litInk : negative ? '#639022' : focus ? pendingInk : material.wick;
       const power =
         q.growth *
         clamp(0, 1, band * 3.4) *
@@ -518,7 +498,6 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       );
       if (p.x < -scale * 0.45 || p.x > w + scale * 0.45 || p.y < -scale * 0.45 || p.y > h + scale * 0.45)
         continue;
-      line(lo, hi, ink, mix(Math.max(0.9, scale * 0.004), 0.8, flat), power);
       // Three visible sides of a rectangular prism. Its footprint stays proportional
       // to one day of arc, including when the helix is viewed end-on or inverted.
       const barWidth = ring ? 0.0063 : (0.013 - density * 0.003) * d.p,
@@ -528,36 +507,28 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       const u = uz > 0 ? r1 : r0,
         t = vz > 0 ? barWidth : -barWidth,
         z = q.normalZ > 0 ? thickness : -thickness;
-      let light = lit
-        ? paper
-          ? lime
-          : '#dbff91'
-        : focus
-          ? paper
-            ? '#9fa871'
-            : '#bde280'
-          : paper
-            ? '#7d7d81'
-            : '#fff';
-      let shade = lit ? (paper ? '#55751b' : '#76a52b') : focus ? '#4d6d31' : paper ? '#353538' : '#777d81';
-      if (negative) {
-        light = lit ? '#709821' : '#94c62d';
-        shade = lit ? '#344411' : '#45571b';
-      }
-      face([point(r0, -t, z), point(r0, t, z), point(r1, t, z), point(r1, -t, z)], ink, power);
-      if (normal > 0.01) {
-        face([point(r0, t, z), point(r1, t, z), point(r1, t, -z), point(r0, t, -z)], shade, power * normal);
-        face([point(u, t, z), point(u, -t, z), point(u, -t, -z), point(u, t, -z)], light, power * normal);
-      }
-      if (!up && scale > 110 && r1 - r0 > 0.012) {
-        line(
-          point(r0 + 0.003, 0, z),
-          point(r1 - 0.003, 0, z),
-          '#111',
-          Math.max(0.8, scale * 0.006),
-          normal * power * 0.88,
-        );
-      }
+      const a = xy(point(r1, -t, z)), b = xy(point(r1, t, z));
+      const right = xy(point(r0, t, z)), left = xy(point(r0, -t, z));
+      const back = normal > 0.01;
+      const top = back && xy(point(r1, t, -z)), bottom = back && xy(point(r0, t, -z));
+      const age = story ? (lightHead - i) / spread : head - i + 1;
+      const fill = !focus ? 0 : i === from ? 1 : 1 - (1 - clamp(0, 1, age)) ** 3;
+      const pulse = focus && age > 0.65 && age < 3
+        ? ease((age - 0.65) / 0.2) * (1 - ease((age - 0.85) / 2.15)) *
+          ease(story ? (1 - lightProgress) * 8 : to - head)
+        : 0;
+      glass.draw(c, {
+        // Keep the highlight on the same edge when the visible side flips.
+        front: t > 0 ? [a, b, right, left] : [b, a, left, right],
+        side: back && [b, top, bottom, right],
+        cap: back && (uz > 0 ? [a, b, top, xy(point(u, -t, -z))] : [left, right, bottom, xy(point(u, -t, -z))]),
+        underside: uz <= 0,
+        high: xy(hi), low: xy(lo),
+        wick: mix(Math.max(0.9, scale * 0.004), 0.8, flat),
+        edge: mix(Math.max(0.68, scale * 0.0011), 0.52, flat),
+        alpha: opacity * power * (d.up || inspect ? 1 : 0.86),
+        material, core, depth: normal, fill, pulse,
+      });
     }
     // Project annotation anchors, rejecting collisions with UI or other text.
     // The leader and its text use the exact same projected close. Spread
