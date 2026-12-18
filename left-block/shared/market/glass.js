@@ -7,12 +7,13 @@ window.FTGlass = (() => {
     rim: '#f4f6f6', glint: '#fff', wick: '#e4e6e7', tint: reflections('255,255,255'),
     core: '#bbff3d', light: '#dbff91', side: '#76a52b', lip: '#eaffb8',
   };
+  // On the light hero, compensate for the wick's higher opacity (78% vs 62%).
   const paper = {
-    rim: '#444549', glint: '#333437', wick: '#252629', tint: reflections('19,20,24'),
+    rim: '#606165', glint: '#505154', wick: '#797a7e', volume: '#252629', tint: reflections('19,20,24'),
     core: '#98d526', light: '#d2ff77', side: '#55751b', lip: '#507309',
   };
   const inverse = {
-    ...paper, rim: '#242529', glint: '#101114',
+    rim: '#242529', glint: '#101114', wick: '#252629', tint: paper.tint,
     core: '#10120e', light: '#709821', side: '#344411', lip: '#344411',
   };
   const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];

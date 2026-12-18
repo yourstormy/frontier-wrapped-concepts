@@ -150,6 +150,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
     const pendingInk = tint(pending);
     const glass = window.FTGlass;
     const material = negative ? glass.inverse : paper ? glass.paper : glass.night;
+    const volumeInk = material.volume ?? material.wick;
     // The hero follows the live quote. The recap reveals the winning range
     // once, without changing the actual dates, labels or hit testing.
     const spread = Math.max(1, (to - from) * 0.095);
@@ -476,7 +477,7 @@ window.createMarketOrbit = function createMarketOrbit(market, dates, months, typ
       const { d, i, point, p, depth, hi, lo, uz, vz, lit, focus } = q;
       if (landingArc?.split && focus) continue;
       const inspect = i === over;
-      const ink = lit ? litInk : negative ? '#639022' : focus ? pendingInk : material.wick;
+      const ink = lit ? litInk : negative ? '#639022' : focus ? pendingInk : volumeInk;
       const power =
         q.growth *
         clamp(0, 1, band * 3.4) *
